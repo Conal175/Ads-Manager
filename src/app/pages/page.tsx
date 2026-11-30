@@ -7,7 +7,7 @@ export default function PagesManagement() {
  const [manualId,setManualId]=useState(''),[pageName,setPageName]=useState(''),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[morePages,setMorePages]=useState(false),[morePosts,setMorePosts]=useState(false);
  async function call(action:string,pageId?:string) {
   const res=await fetch('/api/meta/pages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,pageId}),cache:'no-store'});
-  const json=await res.json();if(!res.ok)throw new Error(`${json.error||'Không thể tải dữ liệu.'}${json.code?` (mã ${json.code})`:''}`);return json;
+  const json=await res.json();if(!res.ok){const stages:Record<string,string>={pages:'tải danh sách Trang',pageToken:'xin Page token',posts:'tải bài viết'};throw new Error(`${json.error||'Không thể tải dữ liệu.'}${json.stage?` · Bước: ${stages[json.stage]||'không rõ'}`:''}${json.code?` · Mã Meta ${json.code}`:''}${json.subcode?` · Mã phụ ${json.subcode}`:''}`);}return json;
  }
  async function loadPages(){setBusy(true);setError('');setPosts([]);setSelected('');setLoaded(false);setPages([]);try{const data=await call('pages');setPages(data.pages);setMorePages(data.more);setLoaded(true);}catch(e){setError(e instanceof Error?e.message:'Không thể tải Trang.');}finally{setBusy(false);}}
  async function loadPosts(id:string){setSelected(id);setPageName('');setPosts([]);setMorePosts(false);setError('');if(!id)return;setBusy(true);try{const data=await call('posts',id);setPosts(data.posts);setMorePosts(data.more);setPageName(data.page.name);}catch(e){setError(e instanceof Error?e.message:'Không thể tải bài viết.');}finally{setBusy(false);}}

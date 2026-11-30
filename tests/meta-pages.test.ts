@@ -28,3 +28,8 @@ test('opens a directly authorized Page even when accounts list is empty',async()
  const fake:typeof fetch=async(input)=>{const path=new URL(String(input)).pathname; if(path.endsWith('/me/accounts'))return Response.json({data:[]});if(path.endsWith('/123'))return Response.json({id:'123',name:'Test',access_token:'private'});return Response.json({data:[]});};
  const reader=await createPageReader('user','v24.0',fake);assert.deepEqual((await reader.listPages()).pages,[]);const result=await reader.listPosts('123');assert.equal(result.page.name,'Test');assert(!JSON.stringify(result).includes('private'));
 });
+test('reports safe stage and numeric error codes without returning upstream secrets',async()=>{
+ const fake:typeof fetch=async(input)=>{const path=new URL(String(input)).pathname;if(path.endsWith('/123'))return Response.json({id:'123',name:'Test',access_token:'page-secret'});return Response.json({error:{code:10,error_subcode:33,message:'page-secret'}},{status:403});};
+ const reader=await createPageReader('user-secret','v24.0',fake);
+ await assert.rejects(reader.listPosts('123'),(e:any)=>e.stage==='posts'&&e.code===10&&e.subcode===33&&!JSON.stringify(e).includes('secret'));
+});

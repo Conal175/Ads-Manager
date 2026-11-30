@@ -1,17 +1,17 @@
 /** All requests are read-only; Page tokens stay exclusively on the server. */
-type GraphData = {data?: unknown; paging?: {cursors?: {after?: unknown}; next?: unknown}; error?: {code?: unknown}};
-export class MetaPagesError extends Error { constructor(message: string, public code?: number) { super(message); } }
+type GraphData = {data?: unknown; paging?: {cursors?: {after?: unknown}; next?: unknown}; error?: {code?: unknown; error_subcode?: unknown}};
+export class MetaPagesError extends Error { constructor(message: string, public code?: number, public subcode?: number, public stage?: 'pages'|'pageToken'|'posts') { super(message); } }
 export type PageSummary = {id:string; name:string};
 export type PagePost = {id:string; message:string; createdTime:string|null; comments:{id:string;message:string;createdTime:string|null}[]; moreComments:boolean; commentsAvailable:boolean};
 export async function createPageReader(token:string, version:string, fetcher:typeof fetch=fetch) {
  if(!token.trim() || !/^v\d{2}\.0$/.test(version)) throw new MetaPagesError('Chưa cấu hình token hoặc phiên bản API hợp lệ.');
- async function get(path:string, params:Record<string,string>, bearer:string, list=true):Promise<GraphData & Record<string, unknown>> {
+ async function get(path:string, params:Record<string,string>, bearer:string, list=true, stage:'pages'|'pageToken'|'posts'='pages'):Promise<GraphData & Record<string, unknown>> {
   const url=new URL(`https://graph.facebook.com/${version}/${path}`);
   for(const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
   let response:Response, data:GraphData & Record<string, unknown>;
   try { response=await fetcher(url,{method:'GET',headers:{Authorization:`Bearer ${bearer}`},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)}); data=await response.json(); }
   catch {throw new MetaPagesError('Không thể kết nối Meta hoặc yêu cầu đã hết thời gian.');}
-  if(!response.ok || data.error) throw new MetaPagesError('Meta từ chối yêu cầu. Hãy kiểm tra token, quyền Trang và cấu hình ứng dụng.',typeof data.error?.code==='number'?data.error.code:undefined);
+  if(!response.ok || data.error) throw new MetaPagesError('Meta từ chối yêu cầu. Hãy kiểm tra token, quyền Trang và cấu hình ứng dụng.',typeof data.error?.code==='number'?data.error.code:undefined,typeof data.error?.error_subcode==='number'?data.error.error_subcode:undefined,stage);
   if(list && !Array.isArray(data.data)) throw new MetaPagesError('Meta trả về dữ liệu không hợp lệ.');
   return data;
  }
@@ -38,9 +38,9 @@ export async function createPageReader(token:string, version:string, fetcher:typ
   async listPosts(pageId:string):Promise<{posts:PagePost[];more:boolean;page:PageSummary}> {
    if(!/^\d{1,30}$/.test(pageId)) throw new MetaPagesError('ID Trang không hợp lệ.');
    // Ask Meta directly for this Page's token; a public Page lookup alone is insufficient.
-   const page=await get(pageId,{fields:'id,name,access_token'},token,false);
+   const page=await get(pageId,{fields:'id,name,access_token'},token,false,'pageToken');
    if(page.id!==pageId || typeof page.name!=='string' || typeof page.access_token!=='string' || !page.access_token) throw new MetaPagesError('Meta không cấp Page token cho Trang này. Kiểm tra quyền Trang và phạm vi token.');
-   const response=await get(`${pageId}/posts`,{fields:'id,message,created_time,comments.limit(10){id,message,created_time}',limit:'20'},page.access_token);
+   const response=await get(`${pageId}/posts`,{fields:'id,message,created_time,comments.limit(10){id,message,created_time}',limit:'20'},page.access_token,true,'posts');
    const posts:PagePost[]=(response.data as Record<string,unknown>[]).filter(p=>typeof p.id==='string').map(p=>{
     const edge=p.comments as {data?:unknown;paging?:{next?:unknown}}|undefined;
     const comments=Array.isArray(edge?.data)?edge.data.filter((c:Record<string,unknown>)=>typeof c.id==='string').map((c:Record<string,unknown>)=>({id:c.id as string,message:typeof c.message==='string'?c.message:'',createdTime:typeof c.created_time==='string'?c.created_time:null})):[];

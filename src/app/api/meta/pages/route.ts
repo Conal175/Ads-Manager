@@ -13,7 +13,7 @@ export async function POST(request:NextRequest) {
   if(body.action==='posts'&&typeof body.pageId==='string'&&/^\d{1,30}$/.test(body.pageId)) return response(await reader.listPosts(body.pageId));
   return response({error:'Yêu cầu không hợp lệ.'},400);
  } catch(error) {
-  if(error instanceof MetaPagesError)return response({error:error.message,...(error.code!==undefined?{code:error.code}:{})},502);
+  if(error instanceof MetaPagesError)return response({error:error.message,...(error.code!==undefined?{code:error.code}:{}),...(error.subcode!==undefined?{subcode:error.subcode}:{}),...(error.stage?{stage:error.stage}:{})},502);
   return response({error:'Không thể tải dữ liệu Trang.'},500);
  }
 }

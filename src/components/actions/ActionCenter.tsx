@@ -1,24 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Zap, Sliders, RefreshCw } from "lucide-react";
+import { Zap, RefreshCw } from "lucide-react";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { ModalShell } from "@/components/ui/ModalShell";
-import { RuleThresholdsForm } from "@/components/actions/RuleThresholdsForm";
 import {
   ACTION_CATEGORY_META,
   RecommendationCard,
 } from "@/components/actions/RecommendationCard";
-import type { ActionRecommendationDTO, RuleConfig } from "@/types/domain";
+import type { ActionRecommendationDTO } from "@/types/domain";
 
 export function ActionCenter() {
   const [recs, setRecs] = useState<ActionRecommendationDTO[]>([]);
-  const [ruleConfig, setRuleConfig] = useState<RuleConfig | null>(null);
   const [viewMode, setViewMode] = useState<"open" | "history">("open");
   const [filterCat, setFilterCat] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [showRulesPanel, setShowRulesPanel] = useState(false);
   const [dismissTarget, setDismissTarget] =
     useState<ActionRecommendationDTO | null>(null);
   const [dismissNote, setDismissNote] = useState("");
@@ -29,7 +26,6 @@ export function ActionCenter() {
       const res = await fetch("/api/actions");
       const json = await res.json();
       setRecs(json.recommendations || []);
-      setRuleConfig(json.ruleConfig || null);
     } finally {
       setLoading(false);
     }
@@ -75,24 +71,6 @@ export function ActionCenter() {
     }
   };
 
-  const handleSaveRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ruleConfig) return;
-    const res = await fetch("/api/actions", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "update_rules",
-        ruleConfigJson: ruleConfig,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setShowRulesPanel(false);
-      setBanner(json.message);
-    }
-  };
-
   const openRecs = recs.filter((r) => r.status === "open");
   const historyRecs = recs.filter((r) => r.status !== "open");
   const visibleList = (viewMode === "open" ? openRecs : historyRecs).filter(
@@ -107,17 +85,10 @@ export function ActionCenter() {
             Trung tâm Đề xuất Hành động (Action Center)
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Đề xuất từ bộ máy quy tắc và dữ liệu nội bộ đã lưu; nguồn này tách biệt với dữ liệu media Meta bên trên. Quét thủ công dùng dữ liệu PostgreSQL, không kéo Meta.
+            Đề xuất cũ từ dữ liệu nội bộ và ngưỡng quét cũ; chưa áp dụng quy tắc đánh giá media ở mục Quảng cáo. Quét chỉ dùng PostgreSQL, không kéo Meta.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setShowRulesPanel(!showRulesPanel)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            Tùy chỉnh ngưỡng quy tắc
-          </button>
           <button
             onClick={handleRunScan}
             disabled={scanning}
@@ -132,15 +103,6 @@ export function ActionCenter() {
       </div>
 
       <FeedbackBanner message={banner} onClose={() => setBanner(null)} />
-
-      {showRulesPanel && ruleConfig && (
-        <RuleThresholdsForm
-          ruleConfig={ruleConfig}
-          onChange={setRuleConfig}
-          onSubmit={handleSaveRules}
-          onClose={() => setShowRulesPanel(false)}
-        />
-      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {(["kill", "scale", "fatigue", "leakage"] as const).map((cat) => {
