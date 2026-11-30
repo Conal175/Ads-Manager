@@ -37,3 +37,11 @@ test('groups by campaign plus media and never sums reach across ads',async()=>{
  const grouped=groupInsights([row,{...row,ad_id:'11',reach:'20'},{...row,campaign_id:'2',ad_id:'12'}],sheet);
  assert.equal(grouped.groups.length,2);assert.equal(grouped.groups[0].reach,null);assert.equal(grouped.groups[1].reach,25);
 });
+
+test('matches exact detailed or legacy names after a Sheet naming change',()=>{
+ const rows=[{code:'M159',adName:'GI_M159_Kb4nam_VID',link:'https://example.test'}];
+ for(const name of ['GI_M159_Kb4nam_VID','GI_M159_VID']) assert.equal(matchMedia('2711_MESS_Gi_113_C01',name,rows).ok,true);
+ for(const name of ['GI_M159_wrong_VID','GI_M159_M160_VID','OTHER_M159_VID','GI_M159_IMG']) assert.equal(matchMedia('2711_MESS_Gi_113_C01',name,rows).ok,false);
+ assert.equal(matchMedia('2711_MESS_Gi_113_C01','GI_M159_VID',[...rows,...rows]).ok,false);
+ assert.equal(matchMedia('2711_MESS_Gi_113_C01','GI_M159_VID',[{...rows[0],adName:'GI_M159_M160_VID'}]).ok,false);
+});

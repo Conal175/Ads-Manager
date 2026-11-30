@@ -16,17 +16,22 @@ export function campaignObjective(name:unknown):Objective|null {
  return OBJECTIVES.includes(objective as Objective)?objective as Objective:null;
 }
 
-/** Require one exact code token and one unambiguous Sheet row with an identical generated ad name. */
+/** Match only a unique Sheet row. Accept the exact current name or its legacy
+ * PRODUCT_CODE_TYPE equivalent, so changing the Sheet does not orphan older ads. */
 export function matchMedia(campaignName:unknown,adName:unknown,sheet:SheetMedia[]):Match {
  const objective=campaignObjective(campaignName);
  if(!objective)return {ok:false,reason:'Tên chiến dịch hoặc mục tiêu không hợp lệ.'};
- if(typeof adName!=='string'||!adName.trim())return {ok:false,reason:'Thiếu tên quảng cáo.'};
+ if(typeof adName!== 'string'||!adName.trim())return {ok:false,reason:'Thiếu tên quảng cáo.'};
  const parts=norm(adName).split('_');
  const codes=parts.filter(p=>/^M\d+$/.test(p));
- if(parts.length!==3 || parts.some(p=>!p) || codes.length!==1 || codes[0]!==parts[1] || !['VID','IMG'].includes(parts[2]))return {ok:false,reason:'Tên quảng cáo không đúng cấu trúc hoặc mã media không rõ.'};
+ if(parts.length<3 || parts.some(p=>!p.trim()) || codes.length!==1 || codes[0]!==parts[1] || !['VID','IMG'].includes(parts[parts.length-1]))return {ok:false,reason:'Tên quảng cáo không đúng cấu trúc hoặc mã media không rõ.'};
  const matches=sheet.filter(row=>norm(row.code)===codes[0]);
  if(matches.length!==1)return {ok:false,reason:'Mã media không có hoặc bị trùng trong Sheet.'};
- if(norm(matches[0].adName)!==norm(adName))return {ok:false,reason:'Tên quảng cáo không khớp tên tự động trong Sheet.'};
+ const expected=norm(matches[0].adName), expectedParts=expected.split('_');
+ const expectedCodes=expectedParts.filter(p=>/^M\d+$/.test(p));
+ if(expectedParts.length<3 || expectedParts.some(p=>!p.trim()) || expectedCodes.length!==1 || expectedCodes[0]!==codes[0] || expectedParts[1]!==codes[0] || !['VID','IMG'].includes(expectedParts[expectedParts.length-1]))return {ok:false,reason:'Tên trong Sheet không hợp lệ hoặc mã media không rõ.'};
+ const legacy=[expectedParts[0],expectedParts[1],expectedParts[expectedParts.length-1]].join('_');
+ if(norm(adName)!==expected && norm(adName)!==legacy)return {ok:false,reason:'Tên quảng cáo không khớp tên trong Sheet hoặc tên cũ.'};
  if(!matches[0].link.trim())return {ok:false,reason:'Dòng media chưa có link Media / Post ID.'};
  return {ok:true,objective,code:codes[0],link:matches[0].link.trim()};
 }
