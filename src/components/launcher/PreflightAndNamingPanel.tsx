@@ -75,7 +75,7 @@ export function PreflightAndNamingPanel({
                 : "bg-red-50 text-red-700"
             }`}
           >
-            {canLaunch ? "Đủ điều kiện đẩy" : "Có lỗi cần sửa"}
+            {canLaunch ? "Kiểm tra nội bộ đạt" : "Chưa đạt kiểm tra nội bộ"}
           </span>
         </div>
 
@@ -136,13 +136,13 @@ export function PreflightAndNamingPanel({
           <button
             type="button"
             onClick={onLaunchPaused}
-            disabled={launching}
+            disabled={true}
             className="flex-[1.5] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
           >
             <Rocket className="w-4 h-4" />
             {launching
               ? "Đang đẩy lên Meta..."
-              : "Đẩy Ads (status = PAUSED)"}
+              : "Chưa hỗ trợ đẩy lên Meta"}
           </button>
         </div>
       </div>

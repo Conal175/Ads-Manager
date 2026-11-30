@@ -39,38 +39,27 @@ function LauncherInner() {
   const [draftsList, setDraftsList] = useState<AdDraftDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [productCode, setProductCode] = useState("SP01");
+  const [productCode, setProductCode] = useState("");
   const [objective, setObjective] = useState<
     "MESSAGES" | "CONVERSIONS" | "TRAFFIC"
   >("MESSAGES");
-  const [adAccountMetaId, setAdAccountMetaId] = useState("act_1029384756");
-  const [multiAccountIds, setMultiAccountIds] = useState<string[]>([
-    "act_1029384756",
-    "act_2048571934",
-  ]);
-  const [pageMetaId, setPageMetaId] = useState("109283746501");
+  const [adAccountMetaId, setAdAccountMetaId] = useState("");
+  const [multiAccountIds, setMultiAccountIds] = useState<string[]>([]);
+  const [pageMetaId, setPageMetaId] = useState("");
   const [creativeId, setCreativeId] = useState<string>("");
-  const [effectiveObjectStoryId, setEffectiveObjectStoryId] = useState(
-    "109283746501_8841209381"
-  );
-  const [selectedTargetCodes, setSelectedTargetCodes] = useState<string[]>([
-    "TGT_NU_2542_VN",
-  ]);
-  const [messagePresetCode, setMessagePresetCode] = useState("MSG_SP01_SIZE");
+  const [effectiveObjectStoryId, setEffectiveObjectStoryId] = useState("");
+  const [selectedTargetCodes, setSelectedTargetCodes] = useState<string[]>([]);
+  const [messagePresetCode, setMessagePresetCode] = useState("");
   const [copyVersion, setCopyVersion] = useState("BanChuA");
-  const [primaryText, setPrimaryText] = useState(
-    "☀️ NẮNG 40 ĐỘ VẪN MÁT LẠNH! Ưu đãi giảm 35% + Freeship hôm nay. Nhắn tin ngay nhận tư vấn size chuẩn!"
-  );
-  const [headline, setHeadline] = useState(
-    "Ưu Đãi Giảm 35% - Kiểm Hàng Trước Khi Trả"
-  );
+  const [primaryText, setPrimaryText] = useState("");
+  const [headline, setHeadline] = useState("");
   const [ctaType, setCtaType] = useState("SEND_MESSAGE");
-  const [dailyBudget, setDailyBudget] = useState(1500000);
+  const [dailyBudget, setDailyBudget] = useState(0);
 
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheckItem[]>(
     []
   );
-  const [canLaunch, setCanLaunch] = useState(true);
+  const [canLaunch, setCanLaunch] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [launchSteps, setLaunchSteps] = useState<
     Array<{ step: string; status: string; detail: string }>
@@ -278,6 +267,7 @@ function LauncherInner() {
       });
       const json = await res.json();
       if (!res.ok) {
+        setBanner(json.error || "Không thể tạo quảng cáo.");
         setTranslatedError(json.translatedError || null);
         if (json.preflight?.checks) setPreflightChecks(json.preflight.checks);
       } else {
@@ -363,11 +353,7 @@ function LauncherInner() {
       <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3 text-xs text-emerald-900">
         <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
         <span>
-          <strong>Chế độ an toàn PAUSED bắt buộc:</strong> Mọi chiến dịch, nhóm quảng cáo và bài quảng cáo đẩy từ AdsPulse OS lên Meta đều gắn cờ{" "}
-          <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100">
-            status = PAUSED
-          </code>{" "}
-          để bạn duyệt lần cuối rồi tự bấm bật thủ công trên Meta Ads Manager.
+          <strong>Chưa kết nối tạo quảng cáo thật:</strong> Màn hình chỉ hỗ trợ chuẩn bị và lưu nháp; chưa tạo chiến dịch trên Meta. Kiểm tra bên dưới chỉ dựa trên dữ liệu ứng dụng, không xác nhận quyền hoặc cấu hình với Meta.
         </span>
       </div>
 

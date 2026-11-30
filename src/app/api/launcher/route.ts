@@ -1,5 +1,5 @@
 import { authorizeApi } from "@/lib/auth/server";
-import { isDemoMode, demoOnlyError } from "@/lib/api-utils";
+
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
@@ -13,7 +13,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 import { runPreflightChecks, translateMetaError } from "@/lib/meta-errors";
 import { jsonError } from "@/lib/api-utils";
-import { executePausedCampaignLaunch } from "@/services/launcher-service";
+
 import type { LauncherFlowType } from "@/types/domain";
 
 export async function GET() {
@@ -146,25 +146,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!isDemoMode()) return demoOnlyError();
-    const result = await executePausedCampaignLaunch({
-      flowType,
-      body,
-      targetAccountIds,
-      primaryAccount,
-      creativeRecord,
-      cachedVideo,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      launch: result.savedLaunch,
-      steps: result.steps,
-      createdAdsSummary: result.createdAdsSummary,
-      effectiveObjectStoryId: result.effectiveObjectStoryId,
-      message:
-        "Đẩy chiến dịch thành công ở chế độ an toàn PAUSED! Kiểm tra lại trên Meta Ads Manager rồi bấm bật.",
-    });
+    return jsonError("Chức năng tạo quảng cáo thật chưa được kết nối. Không có quảng cáo nào được tạo trên Meta.", 501);
   } catch (err) {
     console.error("POST /api/launcher error:", err);
     return jsonError("Lỗi xử lý Trình Lên Ads.");

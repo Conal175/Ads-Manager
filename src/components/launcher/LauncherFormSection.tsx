@@ -100,19 +100,19 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
           {
             id: "flow1_drive" as const,
             title: "Luồng 1 — Video mới từ Drive",
-            desc: "Meta tự kéo file_url từ Drive → Poll mã hóa 5s → Lưu cache → Khóa tắt Advantage+ & Lưu Post ID.",
+            desc: "Dự kiến dùng video từ Drive để tạo quảng cáo. Chưa kết nối Meta.",
             icon: Film,
           },
           {
             id: "flow2_post_id" as const,
             title: "Luồng 2 — Scale đa TK bằng Post ID",
-            desc: "Bỏ qua Drive & mã hóa video. Chọn nhiều TKQC + nhiều Target Preset đẩy trong vài giây, dồn tương tác 1 bài.",
+            desc: "Dự kiến dùng bài viết có sẵn cho nhiều tài khoản và nhóm. Chưa kết nối Meta.",
             icon: Layers,
           },
           {
             id: "flow3_video_id" as const,
             title: "Luồng 3 — Test chữ mới trên Video cũ",
-            desc: "Tái sử dụng meta_video_id từ meta_media_cache (0ms đụng Drive) → Sinh Post ID bản chữ mới để A/B test.",
+            desc: "Dự kiến sử dụng video đã có để tạo nội dung mới. Chưa kết nối Meta.",
             icon: Sparkles,
           },
         ].map((f) => {
@@ -157,6 +157,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
               onChange={(e) => onChangeProductCode(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium"
             >
+              <option value="">Chọn sản phẩm</option>
               {productsList.map((p) => (
                 <option key={p.id} value={p.code}>
                   {p.code} — {p.name}
@@ -240,6 +241,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 onChange={(e) => onChangeAdAccountMetaId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
               >
+                <option value="">Chọn tài khoản</option>
                 {adAccounts.map((acc) => (
                   <option key={acc.metaId} value={acc.metaId}>
                     {acc.name} ({acc.metaId}){" "}
@@ -260,6 +262,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 onChange={(e) => onChangePageMetaId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
               >
+                <option value="">Chọn Trang</option>
                 {fanpages.map((p) => (
                   <option key={p.metaId} value={p.metaId}>
                     {p.name} ({p.metaId})
