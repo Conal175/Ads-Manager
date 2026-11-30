@@ -42,3 +42,12 @@ test('dedicated Page token is bound to configured Page and does not enumerate us
  const mismatch=await createPageReader('user-secret','v24.0',async()=>Response.json({id:'456',name:'Person'}),'123');
  await assert.rejects(mismatch.listPages(),/không khớp/);
 });
+test('retries without comments when Meta refuses the combined post request',async()=>{
+ const calls:string[]=[];
+ const fetcher:typeof fetch=async(input)=>{const url=new URL(String(input));if(url.pathname.endsWith('/me'))return Response.json({id:'123',name:'Test'});const fields=url.searchParams.get('fields')||'';calls.push(fields);if(fields.includes('comments'))return Response.json({error:{code:10}},{status:403});return Response.json({data:[{id:'123_1',message:'Post'}]});};
+ const reader=await createPageReader('page','v24.0',fetcher,'123');const data=await reader.listPosts('123');assert.equal(calls.length,2);assert.equal(data.posts[0].message,'Post');assert.equal(data.posts[0].commentsAvailable,false);
+});
+test('preserves Meta error when even posts without comments are denied',async()=>{
+ const fetcher:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me')?Response.json({id:'123',name:'Test'}):Response.json({error:{code:10}},{status:403});
+ const reader=await createPageReader('page','v24.0',fetcher,'123');await assert.rejects(reader.listPosts('123'),(e:any)=>e.code===10&&e.stage==='posts');
+});

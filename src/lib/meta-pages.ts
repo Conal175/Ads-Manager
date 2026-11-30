@@ -53,7 +53,13 @@ export async function createPageReader(token:string, version:string, fetcher:typ
     if(page.id!==pageId || typeof page.name!=='string' || typeof page.access_token!=='string' || !page.access_token) throw new MetaPagesError('Meta không cấp Page token cho Trang này. Kiểm tra quyền Trang và phạm vi token.');
     pageName=page.name;pageToken=page.access_token;
    }
-   const response=await get(`${pageId}/posts`,{fields:'id,message,created_time,comments.limit(10){id,message,created_time}',limit:'20'},pageToken,true,'posts');
+   let response:GraphData & Record<string,unknown>;
+   try {response=await get(`${pageId}/posts`,{fields:'id,message,created_time,comments.limit(10){id,message,created_time}',limit:'20'},pageToken,true,'posts');}
+   catch(e) {
+    // A missing comments permission must not hide posts that are independently readable.
+    if(!(e instanceof MetaPagesError)||e.code!==10)throw e;
+    response=await get(`${pageId}/posts`,{fields:'id,message,created_time',limit:'20'},pageToken,true,'posts');
+   }
    const posts:PagePost[]=(response.data as Record<string,unknown>[]).filter(p=>typeof p.id==='string').map(p=>{
     const edge=p.comments as {data?:unknown;paging?:{next?:unknown}}|undefined;
     const comments=Array.isArray(edge?.data)?edge.data.filter((c:Record<string,unknown>)=>typeof c.id==='string').map((c:Record<string,unknown>)=>({id:c.id as string,message:typeof c.message==='string'?c.message:'',createdTime:typeof c.created_time==='string'?c.created_time:null})):[];
