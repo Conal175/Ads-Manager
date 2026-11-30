@@ -33,3 +33,12 @@ test('reports safe stage and numeric error codes without returning upstream secr
  const reader=await createPageReader('user-secret','v24.0',fake);
  await assert.rejects(reader.listPosts('123'),(e:any)=>e.stage==='posts'&&e.code===10&&e.subcode===33&&!JSON.stringify(e).includes('secret'));
 });
+test('dedicated Page token is bound to configured Page and does not enumerate user pages',async()=>{
+ const calls:string[]=[];
+ const fake:typeof fetch=async(input,init)=>{const path=new URL(String(input)).pathname;calls.push(path);assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer page-secret');if(path.endsWith('/me'))return Response.json({id:'123',name:'My Page'});if(path.endsWith('/123/posts'))return Response.json({data:[]});throw new Error('Unexpected request');};
+ const reader=await createPageReader('page-secret','v24.0',fake,'123');
+ assert.deepEqual(await reader.listPages(),{pages:[{id:'123',name:'My Page'}],more:false});assert.equal((await reader.listPosts('123')).page.id,'123');
+ await assert.rejects(reader.listPosts('999'),/một Trang/);assert(!calls.some(p=>p.includes('/me/accounts')));
+ const mismatch=await createPageReader('user-secret','v24.0',async()=>Response.json({id:'456',name:'Person'}),'123');
+ await assert.rejects(mismatch.listPages(),/không khớp/);
+});
