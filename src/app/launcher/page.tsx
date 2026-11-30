@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
 import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
@@ -314,6 +315,7 @@ function LauncherInner() {
 
   return (
     <div className="space-y-6">
+      <WorkspaceTabs active="launcher"/>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">

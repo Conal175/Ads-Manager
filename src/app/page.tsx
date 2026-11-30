@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import {OverviewTabs} from "@/components/OverviewTabs";
+import {CampaignOverview} from "@/components/reports/CampaignOverview";
 import {
   Sparkles,
   RefreshCw,
@@ -174,6 +176,9 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <OverviewTabs active="dashboard"/>
+      <CampaignOverview embedded/>
+      <div className="rounded-xl border bg-slate-50 p-4 text-sm text-slate-600">Các chỉ số bên dưới là dữ liệu nội bộ / báo cáo cũ, không phải số liệu Meta trực tiếp ở trên và không cộng chung hai nguồn.</div>
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

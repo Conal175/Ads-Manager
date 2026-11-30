@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 test('campaign overview uses account and campaign Meta levels separately from stored history',()=>{
- const s=read('src/app/ad-accounts/overview/page.tsx');
+ const s=read('src/components/reports/CampaignOverview.tsx');
  assert.match(s,/level:'account'/);assert.match(s,/level:'campaign'/);
  assert.match(s,/accountPage\.rows\.length===1&&!loaded\.accountPage\.more/);
  assert.match(s,/MediaPeriodHistory account=\{account\}/);

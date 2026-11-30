@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import {OverviewTabs} from '@/components/OverviewTabs';
 import { Zap, Sliders, RefreshCw } from "lucide-react";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { ModalShell } from "@/components/ui/ModalShell";
@@ -101,6 +102,7 @@ export default function ActionCenterPage() {
 
   return (
     <div className="space-y-6">
+      <OverviewTabs active="actions"/>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
