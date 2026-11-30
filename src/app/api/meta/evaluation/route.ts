@@ -43,6 +43,11 @@ export async function POST(req:Request){
   if(!['admin','operator'].includes(identity.role||''))return reply({error:'Bạn không có quyền.'},403);
   const {data:{user}}=await client.auth.getUser();if(!user)return reply({error:'Vui lòng đăng nhập.'},401);
   const body=await req.json();
+  if(body.action==='storedAccounts'){
+   if(identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể xem tổng quan này.'},403);
+   const result=await pool.query(`select account_id,max(pulled_at) as latest from public.meta_media_periods group by account_id order by latest desc,account_id limit 501`);
+   return reply({accounts:result.rows.slice(0,500),more:result.rows.length>500});
+  }
   if(body.action==='rules')return reply({run:null,groups:[],review:[],rules:await readGlobalRules(),admin:identity.role==='admin'});
   if(body.action==='legacyRules'){
    const result=identity.role==='admin'
@@ -77,8 +82,11 @@ export async function POST(req:Request){
    const grant=await pool.query('select 1 from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]);
    if(!grant.rowCount)return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);
   }
-  if(body.action==='mediaHistory'){
-   const result=await pool.query(`select campaign_id,media_code,since_date::text as since,until_date::text as until,pulled_at,data from public.meta_media_periods where account_id=$1 order by until_date desc,pulled_at desc,id desc limit 501`,[body.accountId]);
+  if(body.action==='mediaHistory'||body.action==='latestMediaHistory'){
+   if(body.action==='latestMediaHistory'&&identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể xem tổng quan này.'},403);
+   const result=body.action==='latestMediaHistory'
+    ? await pool.query(`select campaign_id,media_code,since_date::text as since,until_date::text as until,pulled_at,data from public.meta_media_periods where account_id=$1 and pulled_at=(select max(pulled_at) from public.meta_media_periods where account_id=$1) order by campaign_id,media_code limit 501`,[body.accountId])
+    : await pool.query(`select campaign_id,media_code,since_date::text as since,until_date::text as until,pulled_at,data from public.meta_media_periods where account_id=$1 order by until_date desc,pulled_at desc,id desc limit 501`,[body.accountId]);
    const rules=await readGlobalRules();
    return reply({periods:result.rows.slice(0,500).map(r=>({...r,evaluation:evaluateMedia({objective:r.data.objective,spend:r.data.spend,results:r.data.results,reach:r.data.reach,complete:true,matched:true,rule:rules[r.data.objective as Objective]??null})})),more:result.rows.length>500});
   }

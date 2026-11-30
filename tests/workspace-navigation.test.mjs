@@ -19,7 +19,8 @@ test('launcher and proposals are grouped while original routes and operator acce
  const shell=read('src/components/AppShell.tsx');
  assert.match(shell,/pathname\.startsWith\('\/launcher'\)/);assert.match(shell,/canViewPage\(role, '\/actions'\)/);
  assert.match(read('src/app/launcher/page.tsx'),/WorkspaceTabs active="launcher"/);
- assert.match(read('src/app/actions/page.tsx'),/OverviewTabs active="actions"/);
- assert.match(read('src/app/page.tsx'),/CampaignOverview embedded/);
- assert.match(read('src/components/OverviewTabs.tsx'),/admin&&<Link href="\/"/);
+ assert.match(read('src/app/actions/page.tsx'),/ActionCenter/);
+ assert.match(read('src/app/page.tsx'),/StoredMediaOverview/);
+ assert.match(read('src/app/page.tsx'),/ActionCenter/);
+
 });

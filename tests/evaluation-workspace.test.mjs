@@ -92,7 +92,7 @@ test('completed matched pulls automatically save media periods and replace only 
  assert.match(save,/p\.pulled_at > \$5::timestamptz/);
  assert(save.indexOf('delete from public.meta_media_periods')<save.indexOf('insert into public.meta_media_periods'));
  assert.match(save,/db.query\('ROLLBACK'\)/);
- assert(api.indexOf("if(identity.role!=='admin'){\n   const grant")<api.indexOf("if(body.action==='mediaHistory')"));
+ assert(api.indexOf("if(identity.role!=='admin'){\n   const grant")<api.indexOf("if(body.action==='mediaHistory'||body.action==='latestMediaHistory')"));
  const migration=read('supabase/migrations/20261121170000_meta_media_periods.sql');
  assert.match(migration,/enable row level security/);
  assert.match(migration,/revoke all on public.meta_media_periods/);

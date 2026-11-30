@@ -15,5 +15,5 @@ test('campaign overview uses account and campaign Meta levels separately from st
 test('existing account grants protect Meta and stored history requests',()=>{
  const api=read('src/lib/meta-ad-management-handler.ts'),history=read('src/app/api/meta/evaluation/route.ts');
  assert(api.indexOf('meta_ad_account_grants')<api.indexOf("if(body.action==='insights')"));
- assert(history.indexOf("if(identity.role!=='admin'){\n   const grant")<history.indexOf("if(body.action==='mediaHistory')"));
+ assert(history.indexOf("if(identity.role!=='admin'){\n   const grant")<history.indexOf("if(body.action==='mediaHistory'||body.action==='latestMediaHistory')"));
 });
