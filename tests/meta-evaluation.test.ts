@@ -45,3 +45,23 @@ test('matches exact detailed or legacy names after a Sheet naming change',()=>{
  assert.equal(matchMedia('2711_MESS_Gi_113_C01','GI_M159_VID',[...rows,...rows]).ok,false);
  assert.equal(matchMedia('2711_MESS_Gi_113_C01','GI_M159_VID',[{...rows[0],adName:'GI_M159_M160_VID'}]).ok,false);
 });
+
+test('optional gates do not block, but target is mandatory and no warning margin is invented',()=>{
+ const base={objective:'MESS' as const,spend:100,results:4,reach:null,complete:true,matched:true,rule:{target:20,minSpend:null,minResults:null,warningMarginPct:null}};
+ assert.equal(evaluateMedia(base).status,'chưa đạt');
+ assert.equal(evaluateMedia({...base,results:5}).status,'đạt');
+ assert.equal(evaluateMedia({...base,results:0}).status,'chưa đủ dữ liệu');
+ assert.equal(evaluateMedia({...base,rule:{...base.rule,target:0}}).status,'chưa đủ dữ liệu');
+});
+test('product must agree across campaign, ad and sheet',async()=>{
+ const {groupInsights}=await import('../src/lib/meta-evaluation');
+ const row={campaign_name:'2711_MESS_Other_113_C01',campaign_id:'1',ad_name:'GI_M001_VID',ad_id:'10',spend:'10'};
+ assert.equal(groupInsights([row],sheet).review.length,1);
+ assert.equal(matchMedia('2711_MESS_Gi_113_C01','GI_M001_VID',[{...sheet[0],product:'Other'}]).ok,false);
+});
+test('secondary metrics use totals, never average per-ad rates or sum reach',async()=>{
+ const {secondaryMetrics}=await import('../src/lib/meta-evaluation');
+ const rows=[{spend:'100',impressions:'1000',inline_link_clicks:'10',reach:'700'},{spend:'200',impressions:'3000',inline_link_clicks:'20',reach:'2000'}];
+ assert.deepEqual(secondaryMetrics(rows),{impressions:4000,linkClicks:30,cpm:75,linkCtr:0.75,linkCpc:10,frequency:null});
+ assert.equal(secondaryMetrics([{...rows[0],inline_link_clicks:undefined}]).linkClicks,null);
+});

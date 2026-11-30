@@ -1,4 +1,4 @@
-export const INSIGHT_FIELDS='account_id,account_name,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,frequency,clicks,ctr,cpc,cpm,actions,cost_per_action_type,date_start,date_stop';
+export const INSIGHT_FIELDS='account_id,account_name,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,frequency,clicks,ctr,cpc,cpm,inline_link_clicks,actions,cost_per_action_type,date_start,date_stop';
 export const INSIGHT_LEVELS=['account','campaign','adset','ad'] as const;
 export function validInsightRequest(level:unknown,since:unknown,until:unknown): boolean {
  if(typeof level!=='string'||!INSIGHT_LEVELS.includes(level as typeof INSIGHT_LEVELS[number])||typeof since!=='string'||typeof until!=='string')return false;

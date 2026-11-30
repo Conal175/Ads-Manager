@@ -9,11 +9,11 @@ test('account selection does not itself load account data',()=>{
  assert.match(src,/onClick=\{\(\)=>load\(\)\}/);
 });
 test('global rules table needs no account and evaluation sync stays manual',()=>{
- const ui=read('src/components/reports/GlobalRules.tsx');
+ const ui=read('src/components/reports/ProductRules.tsx');
  const evalUi=read('src/components/reports/EvaluationWorkspace.tsx');
- assert.match(ui,/action:'rules'/);
- assert.match(ui,/action:'saveRules'/);
- assert.match(ui,/request\(\{action:'rules'\}\)/);
+ assert.match(ui,/action:'productRules'/);
+ assert.match(ui,/action:'saveProductRules'/);
+ assert.match(ui,/request\(\{action:'productRules'\}\)/);
  assert.match(ui,/objectives\.map/);
  assert.match(evalUi,/onClick=\{pull\}/);
  assert.equal((evalUi.match(/action:'sync'/g)||[]).length,1);
@@ -27,7 +27,7 @@ test('global rule writes require admin and all report reads use global rules',()
  assert.match(save,/OBJECTIVES.some/);
  assert.match(save,/db.query\('BEGIN'\)/);
  assert.match(save,/db.query\('ROLLBACK'\)/);
- assert.match(src,/const ruleMap=await readGlobalRules\(\)/);
+ assert.match(src,/const ruleMap=await readProductRules\(\)/);
  assert.doesNotMatch(src.slice(src.indexOf('async function buildReport')),/from public.meta_evaluation_rules/);
 });
 test('pull is temporary and explicit save replaces overlapping history atomically',()=>{

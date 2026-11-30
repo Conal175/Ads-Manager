@@ -5,7 +5,7 @@ import {resolveIdentity} from '@/lib/auth/identity';
 import {pool} from '@/db';
 import {graphAds,validId} from '@/lib/meta-ad-management';
 import {INSIGHT_FIELDS,cleanInsightRows,validInsightRequest} from '@/lib/meta-insights';
-import {OBJECTIVES,groupInsights,evaluateMedia,type Objective,type EvaluationRule,type SheetMedia} from '@/lib/meta-evaluation';
+import {OBJECTIVES,groupInsights,evaluateMedia,campaignProduct,secondaryMetrics,type Objective,type EvaluationRule,type SheetMedia} from '@/lib/meta-evaluation';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
 const sheetId='1fJHNeYryZq-L5rSp3Ek3eXOiVTIDdsbXq3iua4Nm7Ns';
@@ -28,12 +28,12 @@ async function readSheet():Promise<SheetMedia[]> {
  const values=data.data.values??[]; const h=values[0]??[];
  if(h[0]!=='Mã Media'||h[12]!=='Tên ADS (Tự động)'||h[14]!=='Link Media / Post ID')throw new Error('Tiêu đề Sheet media không khớp; cần kiểm tra.');
  const text=(v:unknown)=>typeof v==='string'?v.trim():'';
- return values.slice(1).map(r=>({code:text(r[0]),adName:text(r[12]),link:text(r[14])})).filter(r=>r.code);
+ return values.slice(1).map(r=>({code:text(r[0]),product:text(r[3]),adName:text(r[12]),link:text(r[14])})).filter(r=>r.code);
 }
 function validRule(x:unknown):x is EvaluationRule {
  if(!x||typeof x!=='object')return false;
  const r=x as EvaluationRule;
- return [r.minSpend,r.minResults,r.target,r.warningMarginPct].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e12)&&r.target>0&&r.warningMarginPct<=100;
+ return [r.minSpend,r.minResults,r.warningMarginPct].every(v=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1e12)) && typeof r.target==='number'&&Number.isFinite(r.target)&&r.target>0&&r.target<=1e12&&(r.warningMarginPct===null||r.warningMarginPct<=100);
 }
 export async function POST(req:Request){
  if(!(await sameOrigin()))return reply({error:'Nguồn yêu cầu không hợp lệ.'},403);
@@ -48,7 +48,28 @@ export async function POST(req:Request){
    const result=await pool.query(`select account_id,max(pulled_at) as latest from public.meta_media_periods group by account_id order by latest desc,account_id limit 501`);
    return reply({accounts:result.rows.slice(0,500),more:result.rows.length>500});
   }
-  if(body.action==='rules')return reply({run:null,groups:[],review:[],rules:await readGlobalRules(),admin:identity.role==='admin'});
+  if(body.action==='rules')return reply({run:null,groups:[],review:[],rules:await readProductRules(),admin:identity.role==='admin'});
+  if(body.action==='oldGlobalRules')return reply({rules:await readGlobalRules(),admin:identity.role==='admin'});
+  if(body.action==='productRules'){
+   const sheet=await readSheet();
+   const products=[...new Set(sheet.map(r=>r.product?.trim().toUpperCase()).filter(Boolean))].sort();
+   return reply({products,rules:await readProductRules(),admin:identity.role==='admin'});
+  }
+  if(body.action==='saveProductRules'){
+   if(identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể thiết lập quy tắc.'},403);
+   const product=typeof body.product==='string'?body.product.trim().toUpperCase():'';
+   const sheet=await readSheet();
+   if(!product||!sheet.some(r=>r.product?.trim().toUpperCase()===product))return reply({error:'Sản phẩm không có trong Sheet hoặc chưa có tên ADS hợp lệ.'},400);
+   if(!body.rules||typeof body.rules!=='object'||Array.isArray(body.rules)||Object.keys(body.rules).some(k=>!OBJECTIVES.includes(k as Objective))||OBJECTIVES.some(o=>body.rules[o]!==null&&!validRule(body.rules[o])))return reply({error:'Quy tắc không hợp lệ.'},400);
+   const db=await pool.connect();try{
+    await db.query('BEGIN');await db.query("select pg_advisory_xact_lock(hashtext('meta-product-rule:' || $1))",[product]);
+    for(const objective of OBJECTIVES){const rule:EvaluationRule|null=body.rules[objective];
+     if(rule===null)await db.query('delete from public.meta_evaluation_product_rules where product=$1 and objective=$2',[product,objective]);
+     else await db.query(`insert into public.meta_evaluation_product_rules(product,objective,target,min_spend,min_results,warning_margin_pct) values($1,$2,$3,$4,$5,$6) on conflict(product,objective) do update set target=excluded.target,min_spend=excluded.min_spend,min_results=excluded.min_results,warning_margin_pct=excluded.warning_margin_pct,updated_at=now()`,[product,objective,rule.target,rule.minSpend,rule.minResults,rule.warningMarginPct]);
+    }
+    await db.query('COMMIT');return reply({ok:true});
+   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+  }
   if(body.action==='legacyRules'){
    const result=identity.role==='admin'
     ? await pool.query(`select account_id,objective,min_spend::text,min_results::text,target::text,warning_margin_pct::text,updated_at::text from public.meta_evaluation_rules order by updated_at desc,account_id,objective limit 501`)
@@ -87,8 +108,8 @@ export async function POST(req:Request){
    const result=body.action==='latestMediaHistory'
     ? await pool.query(`select campaign_id,media_code,since_date::text as since,until_date::text as until,pulled_at,data from public.meta_media_periods where account_id=$1 and pulled_at=(select max(pulled_at) from public.meta_media_periods where account_id=$1) order by campaign_id,media_code limit 501`,[body.accountId])
     : await pool.query(`select campaign_id,media_code,since_date::text as since,until_date::text as until,pulled_at,data from public.meta_media_periods where account_id=$1 order by until_date desc,pulled_at desc,id desc limit 501`,[body.accountId]);
-   const rules=await readGlobalRules();
-   return reply({periods:result.rows.slice(0,500).map(r=>({...r,evaluation:evaluateMedia({objective:r.data.objective,spend:r.data.spend,results:r.data.results,reach:r.data.reach,complete:true,matched:true,rule:rules[r.data.objective as Objective]??null})})),more:result.rows.length>500});
+   const rules=await readProductRules();
+   return reply({periods:result.rows.slice(0,500).map(r=>({...r,evaluation:evaluateMedia({objective:r.data.objective,spend:r.data.spend,results:r.data.results,reach:r.data.reach,complete:true,matched:true,rule:rules[campaignProduct(r.data.campaignName)??'']?.[r.data.objective as Objective]??null})})),more:result.rows.length>500});
   }
   if(body.action==='history'){
    const history=await pool.query(`select id::text,since_date::text as since,until_date::text as until,status,started_at,finished_at from public.meta_evaluation_runs where account_id=$1 order by id desc limit 100`,[body.accountId]);
@@ -153,10 +174,17 @@ export async function POST(req:Request){
  }catch{return reply({error:'Không thể xử lý yêu cầu. Kiểm tra cấu hình và quyền hệ thống.'},500);}
 }
 async function buildReport(run:{id?:string;status:string;started_at:string;finished_at:string|null;error_message:string|null;rows:Record<string,unknown>[];sheet:SheetMedia[];since?:string;until?:string},admin:boolean){
- const ruleMap=await readGlobalRules();
+ const ruleMap=await readProductRules();
  const {groups,review}=groupInsights(run.rows,run.sheet);
- const evaluated=groups.map(g=>({...g,ads:g.ads.map(a=>({ad_id:a.ad_id,ad_name:a.ad_name,spend:a.spend,reach:a.reach,actions:a.actions})),evaluation:evaluateMedia({objective:g.objective,spend:g.spend,results:g.results,reach:g.reach,complete:run.status==='complete'&&review.length===0,matched:true,rule:ruleMap[g.objective]??null})}));
+ const evaluated=groups.map(g=>({...g,ads:g.ads.map(a=>({ad_id:a.ad_id,ad_name:a.ad_name,spend:a.spend,reach:a.reach,actions:a.actions})),secondary:secondaryMetrics(g.ads),evaluation:evaluateMedia({objective:g.objective,spend:g.spend,results:g.results,reach:g.reach,complete:run.status==='complete'&&review.length===0,matched:true,rule:ruleMap[campaignProduct(g.campaignName)??'']?.[g.objective]??null})}));
  return {run:{id:run.id,status:run.status,startedAt:run.started_at,finishedAt:run.finished_at,error:run.error_message,count:run.rows.length,since:run.since,until:run.until},groups:evaluated,review,rules:ruleMap,admin};
+}
+
+async function readProductRules(){
+ const rows=await pool.query(`select product,objective,min_spend,min_results,target,warning_margin_pct from public.meta_evaluation_product_rules`);
+ const rules:Record<string,Partial<Record<Objective,EvaluationRule>>>={};
+ for(const r of rows.rows){rules[r.product]??={};rules[r.product][r.objective as Objective]={target:Number(r.target),minSpend:r.min_spend===null?null:Number(r.min_spend),minResults:r.min_results===null?null:Number(r.min_results),warningMarginPct:r.warning_margin_pct===null?null:Number(r.warning_margin_pct)};}
+ return rules;
 }
 
 async function readGlobalRules(){

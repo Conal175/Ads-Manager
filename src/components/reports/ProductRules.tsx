@@ -1,0 +1,25 @@
+'use client';
+import {useEffect,useState} from 'react';
+type Objective='MESS'|'PURCHASES'|'CONVERSION'|'TRAFFIC';
+type Fields={target:string;minSpend:string;minResults:string;warningMarginPct:string};
+type Rule={target:number;minSpend:number|null;minResults:number|null;warningMarginPct:number|null};
+const objectives:Objective[]=['MESS','PURCHASES','CONVERSION','TRAFFIC'];
+const labels:Record<Objective,string>={MESS:'Chi phí / cuộc trò chuyện tối đa',PURCHASES:'Chi phí / lượt mua tối đa',CONVERSION:'Chi phí / đăng ký hoàn tất tối đa',TRAFFIC:'Người tiếp cận tối thiểu'};
+const keys:(keyof Fields)[]=['target','minSpend','minResults','warningMarginPct'];
+const empty=():Record<Objective,Fields>=>Object.fromEntries(objectives.map(o=>[o,{target:'',minSpend:'',minResults:'',warningMarginPct:''}])) as Record<Objective,Fields>;
+async function request(body:object){const r=await fetch('/api/meta/evaluation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const data=await r.json();if(!r.ok)throw new Error(data.error||'Không thể xử lý yêu cầu.');return data;}
+export function ProductRules(){
+ const [products,setProducts]=useState<string[]>([]),[all,setAll]=useState<Record<string,Partial<Record<Objective,Rule>>>>({}),[product,setProduct]=useState(''),[rows,setRows]=useState(empty),[admin,setAdmin]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ useEffect(()=>{let active=true;request({action:'productRules'}).then(d=>{if(active){setProducts(d.products);setAll(d.rules);setAdmin(d.admin);}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+ function select(p:string){setProduct(p);setError('');setNotice('');const next=empty();for(const o of objectives){const r=all[p]?.[o];if(r)for(const k of keys)next[o][k]=r[k]===null?'':String(r[k]);}setRows(next);}
+ async function save(){setError('');setNotice('');const rules:Partial<Record<Objective,Rule|null>>={};
+  for(const o of objectives){const r=rows[o];if(keys.every(k=>!r[k].trim())){rules[o]=null;continue;}const val=(k:keyof Fields)=>r[k].trim()===''?null:Number(r[k]);const target=val('target'),minSpend=val('minSpend'),minResults=val('minResults'),warningMarginPct=val('warningMarginPct');
+   if(target===null||!Number.isFinite(target)||target<=0||target>1e12||[minSpend,minResults,warningMarginPct].some(n=>n!==null&&(!Number.isFinite(n)||n<0||n>1e12))||(warningMarginPct!==null&&warningMarginPct>100)){setError(`${o}: ngưỡng chính bắt buộc lớn hơn 0; các giá trị tùy chọn phải hợp lệ, vùng theo dõi không quá 100%.`);return;}rules[o]={target,minSpend,minResults,warningMarginPct};
+  }
+  if(!window.confirm(`Lưu quy tắc cho ${product}? Dòng trống sẽ xóa quy tắc của mục tiêu đó.`))return;
+  setBusy(true);try{await request({action:'saveProductRules',product,rules});setAll(prev=>({...prev,[product]:Object.fromEntries(Object.entries(rules).filter(([,v])=>v!==null))}));setNotice('Đã lưu. Kéo lại dữ liệu để áp dụng quy tắc mới.');}catch(e){setError(e instanceof Error?e.message:'Không thể lưu.');}finally{setBusy(false);}
+ }
+ return <section className="rounded-2xl border border-teal-200 bg-white p-5 space-y-4"><h2 className="font-bold">Quy tắc theo sản phẩm</h2><p className="text-sm">Chọn sản phẩm từ Sheet. Để trống cả dòng nếu chưa đặt quy tắc; chỉ ngưỡng chính bắt buộc khi thiết lập. Các trường khác để trống sẽ không áp dụng. Chỉ quản trị viên được chỉnh sửa.</p><label className="text-sm">Sản phẩm <select value={product} onChange={e=>select(e.target.value)} className="rounded-lg border p-2" disabled={loading||busy}><option value="">Chọn sản phẩm</option>{products.map(p=><option key={p}>{p}</option>)}</select></label>
+ {product&&<><div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Mục tiêu / ngưỡng chính *','Ngưỡng chính *','Chi tiêu tối thiểu','Kết quả tối thiểu','Theo dõi (%)'].map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead><tbody>{objectives.map(o=><tr key={o} className="border-t"><th className="p-2">{o}<small className="block font-normal">{labels[o]}</small></th>{keys.map(k=><td key={k} className="p-2"><input aria-label={`${o} ${k}`} type="number" min="0" step="any" value={rows[o][k]} disabled={!admin||busy} onChange={e=>setRows(prev=>({...prev,[o]:{...prev[o],[k]:e.target.value}}))} className="w-full min-w-24 rounded border p-2"/></td>)}</tr>)}</tbody></table></div><p className="text-xs text-slate-600">Chi phí dùng tiền tệ của tài khoản; không dùng cùng ngưỡng tiền cho tài khoản khác đơn vị tiền tệ. TRAFFIC cần tiếp cận không trùng; không cộng reach nhiều quảng cáo. Vùng theo dõi bỏ trống nghĩa là không có mức theo dõi.</p>{admin&&<button disabled={busy} onClick={save} className="rounded bg-teal-700 text-white px-4 py-2 disabled:opacity-50">Lưu quy tắc sản phẩm</button>}</>}
+ {loading&&<p>Đang tải…</p>}{error&&<p role="alert" className="text-red-700">{error}</p>}{notice&&<p role="status" className="text-green-700">{notice}</p>}</section>;
+}
