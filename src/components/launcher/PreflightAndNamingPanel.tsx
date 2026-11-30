@@ -58,6 +58,7 @@ export function PreflightAndNamingPanel({
           <div>
             <div className="text-[10px] text-slate-400">AD NAME</div>
             <div className="text-amber-200 break-all">{generatedAdName}</div>
+            <div className="mt-1 text-slate-300 font-sans">Tên quảng cáo thêm tên file media khi xác định được. Tên này chưa khớp cấu trúc đối chiếu Sheet hiện tại, nên có thể cần kiểm tra thủ công khi đánh giá.</div>
           </div>
         </div>
       </div>

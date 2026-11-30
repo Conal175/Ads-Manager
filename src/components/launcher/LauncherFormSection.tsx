@@ -342,7 +342,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                     );
                     return (
                       <option key={c.id} value={c.id}>
-                        {c.creativeCode} ({c.fileSizeMb} MB){" "}
+                        {c.creativeCode} — {c.fileName} ({c.fileSizeMb} MB){" "}
                         {hasCache ? "✓ [Có Video ID Cache]" : ""}
                       </option>
                     );

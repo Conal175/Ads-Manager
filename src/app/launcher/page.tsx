@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
 import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
+import { appendMediaFilename } from "@/lib/launcher-naming";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LauncherFormSection } from "@/components/launcher/LauncherFormSection";
 import { PreflightAndNamingPanel } from "@/components/launcher/PreflightAndNamingPanel";
@@ -165,10 +166,14 @@ function LauncherInner() {
   const generatedAdsetName = `${productCode}_${primaryTargetCode}_${Math.round(
     dailyBudget / 1000
   )}K_PAUSED`;
-  const generatedAdName = `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}_${activeCreativeCode}_${copyVersion.replaceAll(
-    " ",
-    ""
-  )}`;
+  const postCreativeId = postsList.find((p) => p.effectiveObjectStoryId === effectiveObjectStoryId)?.creativeId;
+  const nameCreative = flowType === "flow2_post_id"
+    ? creativesList.find((c) => c.id === postCreativeId)
+    : selectedCreative;
+  const generatedAdName = appendMediaFilename(
+    `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}_${activeCreativeCode}_${copyVersion.replaceAll(" ", "")}`,
+    nameCreative?.fileName
+  );
 
   const buildPayload = useCallback(() => {
     const prod = productsList.find((p) => p.code === productCode);
