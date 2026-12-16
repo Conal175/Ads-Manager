@@ -1,5 +1,5 @@
 /** Meta report preview. This module deliberately never persists imported data. */
-export type ReportRow = { deliveryStatus?:string; accountId:string; campaignId:string; adsetId:string; adId:string; account:string; campaign:string; adset:string; ad:string; age:string; gender:string; currency:string; spend:number; impressions:number; clicks:number; messages:number; purchases:number; registrations:number|null; messagesBlank:boolean; purchasesBlank:boolean; registrationsBlank:boolean; start:string; end:string };
+export type ReportRow = { deliveryStatus?:string; postId?:string; accountId:string; campaignId:string; adsetId:string; adId:string; account:string; campaign:string; adset:string; ad:string; age:string; gender:string; currency:string; spend:number; impressions:number; clicks:number; messages:number; purchases:number; registrations:number|null; messagesBlank:boolean; purchasesBlank:boolean; registrationsBlank:boolean; start:string; end:string };
 export function parseCsv(text:string): string[][] {
   const rows:string[][]=[]; let row:string[]=[], cell='', quoted=false;
   text=text.replace(/^\uFEFF/,'');
@@ -19,6 +19,7 @@ const idHeaders = {
   campaignId: ['ID chiến dịch', 'Campaign ID'],
   adsetId: ['ID nhóm quảng cáo', 'Ad Set ID'],
   adId: ['ID quảng cáo', 'Mã quảng cáo', 'Ad ID'],
+  postId: ['ID bài viết', 'Post ID', 'ID bài viết trên trang'],
 } as const;
 function numberValue(v:string, emptyAsZero=false):number|null {
   v=v.trim(); if(!v) return emptyAsZero?0:null;
@@ -56,7 +57,7 @@ export function parseMetaRows(data:string[][]) {
     if(r.every(v=>!v.trim())) return; const get=(k:keyof typeof names)=>(r[indices[k]]??'').trim();
     if(!get('account')&&!get('campaign')&&!get('adset')&&!get('ad')){totals++; if(totals===1) summary={spend:numberValue(get('spend')),impressions:numberValue(get('impressions')),clicks:numberValue(get('clicks')),messages:numberValue(get('messages')),purchases:numberValue(get('purchases')),registrations:registrationIndex<0?null:numberValue((r[registrationIndex]??'').trim())};return;}
     const ids=Object.fromEntries(Object.entries(idIndices).map(([key,index])=>[key,index<0?'':(r[index]??'').trim()])) as Record<keyof typeof idHeaders,string>;
-    if(Object.values(ids).some(id=>id && !/^\d+$/.test(id))){errors.push({line:i+2,message:'ID Meta không hợp lệ; cần là chuỗi số đầy đủ.'});return;}
+    if(Object.entries(ids).some(([key,id])=>id && !(key==='postId' ? /^\d+(?:_\d+)?$/ : /^\d+$/).test(id))){errors.push({line:i+2,message:'ID Meta không hợp lệ; cần là chuỗi số đầy đủ.'});return;}
     if (!get('messages') || !get('purchases')) blankOutcomes++;
     const spend=numberValue(get('spend')),impressions=numberValue(get('impressions')),clicks=numberValue(get('clicks'));
     const messages=numberValue(get('messages'),true),purchases=numberValue(get('purchases'),true);
