@@ -80,6 +80,7 @@ export function PreflightAndNamingPanel({
           </span>
         </div>
 
+        <p className="text-xs text-amber-800">Kiểm tra này không kiểm tra các thiết lập chi tiết phía dưới và không xác nhận quyền hay tính hợp lệ trên Meta.</p>
         <div className="space-y-2">
           {preflightChecks.map((chk) => (
             <div

@@ -24,13 +24,14 @@ export async function createPageReader(token:string, version:string, fetcher:typ
  }
  async function collectPages() {
   const pages:{id:string;name:string;token:string}[]=[];
-  let after:string|undefined, more=false;
+  let after:string|undefined, more=false, unavailable=0;
   for(let i=0;i<5;i++) {
    const params:Record<string,string>={fields:'id,name,access_token',limit:'50'};
    if(after) params.after=after;
    const response=await get('me/accounts',params,token);
    for(const raw of response.data as Record<string,unknown>[]) {
     if(typeof raw.id==='string' && /^\d{1,30}$/.test(raw.id) && typeof raw.name==='string' && typeof raw.access_token==='string' && raw.access_token) pages.push({id:raw.id,name:raw.name,token:raw.access_token});
+    else unavailable++;
    }
    more=Boolean(response.paging?.next);
    if(!more) break;
@@ -38,10 +39,10 @@ export async function createPageReader(token:string, version:string, fetcher:typ
    if(typeof next!=='string' || !next || next===after || next.length>1000) throw new MetaPagesError('Không thể đọc đầy đủ danh sách Trang.');
    after=next;
   }
-  return {pages,more};
+  return {pages,more,unavailable};
  }
  return {
-  async listPages():Promise<{pages:PageSummary[];more:boolean}> {if(configuredPageId)return {pages:[await directPage()],more:false};const {pages,more}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more};},
+  async listPages():Promise<{pages:PageSummary[];more:boolean;unavailable:number}> {if(configuredPageId)return {pages:[await directPage()],more:false,unavailable:0};const {pages,more,unavailable}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more,unavailable};},
   async listPosts(pageId:string):Promise<{posts:PagePost[];more:boolean;page:PageSummary}> {
    if(!/^\d{1,30}$/.test(pageId)) throw new MetaPagesError('ID Trang không hợp lệ.');
    let pageName:string, pageToken:string;

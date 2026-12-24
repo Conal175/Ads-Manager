@@ -4,14 +4,13 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { canViewPage, type AppRole } from "@/lib/auth/policy";
-import { LayoutDashboard, Settings2, Package, Film, BarChart3, Menu, X, ArrowUpRight, Layers3, PanelsTopLeft } from "lucide-react";
+import { LayoutDashboard, Settings2, Film, BarChart3, Menu, X, ArrowUpRight, Layers3, PanelsTopLeft } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/", label: "Tổng quan", shortDesc: "Dashboard & briefing", icon: LayoutDashboard },
-  { href: "/products", label: "Sản phẩm & KPI", shortDesc: "Theo dõi hiệu quả", icon: Package },
   { href: "/creatives", label: "Kho nội dung", shortDesc: "Media & Post ID", icon: Film },
   { href: "/ad-accounts", label: "Quảng cáo & báo cáo", shortDesc: "Meta & hiệu quả", icon: BarChart3 },
-  { href: "/pages", label: "Quản lý Trang", shortDesc: "Fanpage & bài viết", icon: PanelsTopLeft },
+  { href: "/pages", label: "Quản lý fanpage", shortDesc: "Trang & bài viết", icon: PanelsTopLeft },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -33,9 +32,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (pathname === "/login" || pathname === "/register" || pathname === "/no-access" || pathname.startsWith("/auth/")) return <>{children}</>;
   const current = NAV_ITEMS.find(item => item.href === "/" ? pathname === "/" : pathname.startsWith(item.href));
-  const section = pathname.startsWith('/actions') ? 'Tổng quan' : pathname.startsWith('/launcher') || pathname.startsWith('/reports') ? 'Quảng cáo & báo cáo' : current?.label ?? (pathname.startsWith('/assets') || pathname.startsWith('/system') || pathname.startsWith('/users') ? 'Cài đặt & kết nối' : 'Không gian làm việc');
+  const section = pathname.startsWith('/actions') ? 'Tổng quan' : pathname.startsWith('/launcher') || pathname.startsWith('/reports') || pathname.startsWith('/products') ? 'Quảng cáo & báo cáo' : current?.label ?? (pathname.startsWith('/assets') || pathname.startsWith('/system') || pathname.startsWith('/users') ? 'Cài đặt & kết nối' : 'Không gian làm việc');
 
-  const adArea = pathname.startsWith('/ad-accounts') || pathname.startsWith('/reports') || pathname.startsWith('/launcher');
+  const adArea = pathname.startsWith('/ad-accounts') || pathname.startsWith('/reports') || pathname.startsWith('/launcher') || pathname.startsWith('/products');
 
 
   return <div className="min-h-screen flex flex-col lg:flex-row bg-[#f3f7f7]">

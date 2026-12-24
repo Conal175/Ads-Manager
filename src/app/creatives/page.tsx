@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
-import { MediaSheetBulk } from "@/components/creatives/MediaSheetBulk";
 import type { SelectedSheetChange } from "@/lib/selected-drive-sheet-plan";
 import { DriveCreativeGrid } from "@/components/creatives/DriveCreativeGrid";
 import { PostIdAndCacheSection } from "@/components/creatives/PostIdAndCacheSection";
@@ -312,7 +311,6 @@ export default function CreativesHubPage() {
       </section>}
 
 
-      <MediaSheetBulk />
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (

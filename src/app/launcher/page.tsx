@@ -7,6 +7,8 @@ import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
 import { mediaAdName } from "@/lib/launcher-naming";
 import { restoreLauncherDraft } from "@/lib/launcher-draft";
+import { emptyLauncherSettings } from "@/lib/launcher-settings";
+import { AdvancedAdSettings } from "@/components/launcher/AdvancedAdSettings";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LauncherFormSection } from "@/components/launcher/LauncherFormSection";
 import { PreflightAndNamingPanel } from "@/components/launcher/PreflightAndNamingPanel";
@@ -57,6 +59,7 @@ function LauncherInner() {
   const [headline, setHeadline] = useState("");
   const [ctaType, setCtaType] = useState("SEND_MESSAGE");
   const [dailyBudget, setDailyBudget] = useState(0);
+  const [advancedSettings, setAdvancedSettings] = useState(emptyLauncherSettings);
 
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheckItem[]>(
     []
@@ -193,6 +196,7 @@ function LauncherInner() {
       headline,
       ctaType,
       dailyBudget,
+      advancedSettings,
       generatedCampaignName,
       generatedAdsetName,
       generatedAdName,
@@ -214,6 +218,7 @@ function LauncherInner() {
     headline,
     ctaType,
     dailyBudget,
+    advancedSettings,
     generatedCampaignName,
     generatedAdsetName,
     generatedAdName,
@@ -249,16 +254,13 @@ function LauncherInner() {
 
   const handleSaveDraft = async () => {
     setBanner(null);
-    const res = await fetch("/api/launcher", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "save_draft", ...buildPayload() }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setBanner(json.message);
+    try {
+      const res = await fetch("/api/launcher", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_draft",...buildPayload()})});
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Không thể lưu bản nháp.");
+      setBanner(json.message || "Đã lưu bản nháp.");
       await loadAll();
-    }
+    } catch (error) { setBanner(error instanceof Error ? error.message : "Không thể lưu bản nháp."); }
   };
 
   const handleLaunchPaused = async () => {
@@ -377,6 +379,7 @@ function LauncherInner() {
       />
 
       {mainTab === "builder" && (
+        <>
         <LauncherFormSection
           flowType={flowType}
             onChangeFlowType={(f) => {
@@ -454,6 +457,11 @@ function LauncherInner() {
             />
           }
         />
+        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings}/>
+        <details className="rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết nằm trong mục rà soát phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
+          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',flowType==='flow2_post_id'?multiAccountIds.join(', '):adAccountMetaId],['Trang',pageMetaId],['Ngân sách ngày / nhóm (VNĐ)',String(dailyBudget)],['CTA',ctaType],['Post ID',flowType==='flow2_post_id'?effectiveObjectStoryId:'Không áp dụng cho luồng này'],['Media trong kho',flowType!=='flow2_post_id'?(selectedCreative?`${selectedCreative.creativeCode} · ${selectedCreative.fileName}`:creativeId):'Không áp dụng cho luồng này'],['Mẫu target',selectedTargetCodes.join(', ')],['Mẫu tin nhắn',messagePresetCode],['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName],['Tiêu đề',flowType==='flow2_post_id'?'Dùng nội dung bài viết có sẵn':headline],['Nội dung chính',flowType==='flow2_post_id'?'Dùng nội dung bài viết có sẵn':primaryText]
+        ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
+        </>
       )}
 
       {mainTab === "presets" && (
@@ -476,7 +484,7 @@ function LauncherInner() {
             setCreativeId(p.creativeId);setEffectiveObjectStoryId(p.effectiveObjectStoryId);
             setSelectedTargetCodes(p.targetPresetCodes);setMessagePresetCode(p.messagePresetCode);
             setCopyVersion(p.copyVersion);setPrimaryText(p.primaryText);setHeadline(p.headline);
-            setCtaType(p.ctaType);setDailyBudget(p.dailyBudget);
+            setCtaType(p.ctaType);setDailyBudget(p.dailyBudget);setAdvancedSettings(p.advancedSettings);
             setTranslatedError(null);setLaunchSteps([]);
             setMainTab("builder");
             setBanner(`Đã nạp lại cấu hình từ bản ghi #${d.id}.`);

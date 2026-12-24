@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import Link from 'next/link';
 import {ProductRules} from '@/components/reports/ProductRules';
 import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
 
@@ -28,6 +29,7 @@ export function GlobalRules(){
  }
  return <main className="space-y-5"><WorkspaceTabs active="rules"/><header><p className="text-xs font-bold uppercase tracking-widest text-teal-700">Quảng cáo · Thiết lập</p><h1 className="mt-2 text-2xl font-bold">Quy tắc mục tiêu</h1><p className="mt-2 text-sm text-slate-600">Quy tắc mới áp dụng theo sản phẩm và mục tiêu. Bảng chung cũ được giữ để tham khảo, không áp dụng.</p></header>
  <ProductRules/>
+ <details className="rounded-2xl border bg-white p-5 text-sm"><summary className="cursor-pointer font-semibold">KPI tài chính và sản phẩm (mục phụ)</summary><p className="mt-2 text-slate-600">KPI tài chính được lưu riêng, không tự áp dụng cho quy tắc đánh giá quảng cáo ở trên.</p><Link href="/products" className="mt-2 inline-block text-indigo-700 underline">Mở sản phẩm & KPI tài chính</Link></details>
  <details className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4"><summary className="cursor-pointer font-semibold">Quy tắc cũ — chỉ tham khảo, không áp dụng</summary><section className="space-y-4"><div><h2 className="font-bold">Quy tắc chung cũ (không áp dụng cho đánh giá mới)</h2><p className="mt-1 text-sm text-slate-600">Để trống cả dòng nếu chưa muốn đặt quy tắc. Các mục tiêu chưa có quy tắc sẽ không được kết luận. Chỉ quản trị viên được chỉnh sửa.</p></div>
  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b bg-slate-50 text-slate-600"><tr><th className="p-3">Mục tiêu</th><th className="p-3">Ngưỡng</th><th className="p-3">Chi tiêu tối thiểu</th><th className="p-3">Kết quả tối thiểu</th><th className="p-3">Vùng theo dõi (%)</th></tr></thead><tbody>{objectives.map(o=><tr key={o} className="border-b border-slate-100"><th className="p-3 whitespace-nowrap"><span className="block text-slate-900">{o}</span><span className="text-xs font-normal text-slate-500">{names[o]}</span></th>{fields.map(f=><td key={f} className="p-2"><input aria-label={`${o} ${f}`} className={input} type="number" min="0" step="any" value={rows[o][f]} disabled={!admin||loading||busy} onChange={e=>setRows(prev=>({...prev,[o]:{...prev[o],[f]:e.target.value}}))}/></td>)}</tr>)}</tbody></table></div>
  <p className="text-xs leading-5 text-slate-500">MESS, PURCHASES, CONVERSION: ngưỡng là chi phí trên kết quả tối đa. TRAFFIC: ngưỡng là số người tiếp cận tối thiểu. Chi phí dùng đơn vị tiền tệ của từng tài khoản; hãy kiểm tra các tài khoản có cùng đơn vị trước khi dùng chung. Vùng theo dõi là phần trăm sai lệch so với ngưỡng.</p>

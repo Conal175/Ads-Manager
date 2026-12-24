@@ -30,7 +30,7 @@ export function PostIdAndCacheSection({
               Kho Bài viết Post ID (<code>meta_posts</code>)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Post ID (<code>{"{page_id}_{post_id}"}</code>) thuộc sở hữu của Fanpage — mọi TKQC có quyền trên Page đều tái sử dụng ngay để dồn tương tác.
+              Danh sách Post ID lưu trong kho để chuẩn bị quảng cáo; không tự đảm bảo còn mới hoặc có quyền sử dụng. Dữ liệu Trang và bài viết đọc trực tiếp nằm ở mục Quản lý fanpage.
             </p>
           </div>
           <button

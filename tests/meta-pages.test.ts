@@ -37,7 +37,7 @@ test('dedicated Page token is bound to configured Page and does not enumerate us
  const calls:string[]=[];
  const fake:typeof fetch=async(input,init)=>{const path=new URL(String(input)).pathname;calls.push(path);assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer page-secret');if(path.endsWith('/me'))return Response.json({id:'123',name:'My Page'});if(path.endsWith('/123/posts'))return Response.json({data:[]});throw new Error('Unexpected request');};
  const reader=await createPageReader('page-secret','v24.0',fake,'123');
- assert.deepEqual(await reader.listPages(),{pages:[{id:'123',name:'My Page'}],more:false});assert.equal((await reader.listPosts('123')).page.id,'123');
+ assert.deepEqual(await reader.listPages(),{pages:[{id:'123',name:'My Page'}],more:false,unavailable:0});assert.equal((await reader.listPosts('123')).page.id,'123');
  await assert.rejects(reader.listPosts('999'),/một Trang/);assert(!calls.some(p=>p.includes('/me/accounts')));
  const mismatch=await createPageReader('user-secret','v24.0',async()=>Response.json({id:'456',name:'Person'}),'123');
  await assert.rejects(mismatch.listPages(),/không khớp/);
@@ -50,4 +50,11 @@ test('retries without comments when Meta refuses the combined post request',asyn
 test('preserves Meta error when even posts without comments are denied',async()=>{
  const fetcher:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me')?Response.json({id:'123',name:'Test'}):Response.json({error:{code:10}},{status:403});
  const reader=await createPageReader('page','v24.0',fetcher,'123');await assert.rejects(reader.listPosts('123'),(e:any)=>e.code===10&&e.stage==='posts');
+});
+
+test('reports unavailable page entries without exposing tokens or treating them as an empty result',async()=>{
+ const fake:typeof fetch=async()=>Response.json({data:[{id:'123',name:'Ready',access_token:'private'},{id:'456',name:'Missing token'},{name:'Incomplete'}]});
+ const result=await (await createPageReader('secret','v24.0',fake)).listPages();
+ assert.deepEqual(result,{pages:[{id:'123',name:'Ready'}],more:false,unavailable:2});
+ assert(!JSON.stringify(result).includes('private'));
 });
