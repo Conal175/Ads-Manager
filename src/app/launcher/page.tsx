@@ -224,33 +224,36 @@ function LauncherInner() {
     generatedAdName,
   ]);
 
+  // Only fields consumed by server preflight should trigger a new request.
+  // Free-text copy and planning-only settings are not checked by that endpoint.
+  const preflightPayload = useMemo(() => ({
+    flowType, objective, dailyBudget, productCode, pageMetaId, ctaType,
+    adAccountMetaId: flowType === "flow2_post_id" ? multiAccountIds[0] || "" : adAccountMetaId,
+    adAccountIds: flowType === "flow2_post_id" ? multiAccountIds : [adAccountMetaId],
+    creativeId: creativeId ? Number(creativeId) : undefined,
+    effectiveObjectStoryId, targetPresetCodes: selectedTargetCodes,
+  }), [flowType,objective,dailyBudget,productCode,pageMetaId,ctaType,multiAccountIds,adAccountMetaId,creativeId,effectiveObjectStoryId,selectedTargetCodes]);
   const preflightRequest = useRef(0);
-  const runPreflight = useCallback(async () => {
-    if (loading) return;
-    const id = ++preflightRequest.current;
-    setCanLaunch(false);
-    setPreflightChecks([]);
-    try {
-      const res = await fetch("/api/launcher", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"preflight", ...buildPayload()})});
-      const json = await res.json();
-      if (id !== preflightRequest.current) return;
-      if (!res.ok) throw new Error(json.error || "Không thể kiểm tra nội bộ.");
-      setPreflightChecks(json.preflight?.checks || []);
-      setCanLaunch(Boolean(json.preflight?.canLaunch));
-    } catch (error) {
-      if (id === preflightRequest.current) { setCanLaunch(false); setBanner(error instanceof Error ? error.message : "Không thể kiểm tra nội bộ."); }
-    }
-  }, [loading, buildPayload]);
-
   useEffect(() => {
-    preflightRequest.current++;
+    const id = ++preflightRequest.current;
+    const controller = new AbortController();
     setCanLaunch(false);
     setPreflightChecks([]);
-    const t = setTimeout(() => {
-      void runPreflight();
-    }, 250);
-    return () => {clearTimeout(t); preflightRequest.current++;};
-  }, [runPreflight]);
+    if (loading) return () => { controller.abort(); preflightRequest.current++; };
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/launcher", {method:"POST", headers:{"Content-Type":"application/json"}, signal:controller.signal, body:JSON.stringify({action:"preflight", ...preflightPayload})});
+        const json = await res.json();
+        if (controller.signal.aborted || id !== preflightRequest.current) return;
+        if (!res.ok) throw new Error(json.error || "Không thể kiểm tra nội bộ.");
+        setPreflightChecks(json.preflight?.checks || []);
+        setCanLaunch(Boolean(json.preflight?.canLaunch));
+      } catch (error) {
+        if (!controller.signal.aborted && id === preflightRequest.current) { setCanLaunch(false); setBanner(error instanceof Error ? error.message : "Không thể kiểm tra nội bộ."); }
+      }
+    }, 350);
+    return () => {clearTimeout(timer);controller.abort();preflightRequest.current++;};
+  }, [loading,preflightPayload]);
 
   const handleSaveDraft = async () => {
     setBanner(null);

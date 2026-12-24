@@ -14,6 +14,7 @@ import { desc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 import { previewDriveInventory, driveFolderAccess } from "@/services/drive-inventory";
 import { matchDriveInventory } from "@/lib/drive-inventory";
+import { indexByCreative } from "@/lib/creative-index";
 
 export async function GET() {
   const denied = await authorizeApi("operator");
@@ -28,12 +29,14 @@ export async function GET() {
     ]);
 
     const productMap = new Map(allProducts.map((p) => [p.id, p]));
+    const cacheByCreative = indexByCreative(allCache);
+    const postsByCreative = indexByCreative(allPosts);
 
     const enriched = allCreatives.map((c) => ({
       ...c,
       product: productMap.get(c.productId) ?? null,
-      mediaCache: allCache.filter((m) => m.creativeId === c.id),
-      posts: allPosts.filter((p) => p.creativeId === c.id),
+      mediaCache: cacheByCreative.get(c.id) ?? [],
+      posts: postsByCreative.get(c.id) ?? [],
     }));
 
     return NextResponse.json({
