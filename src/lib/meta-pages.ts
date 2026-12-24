@@ -64,7 +64,7 @@ export async function createPageReader(token:string, version:string, fetcher:typ
  }
  return {
   async listPages():Promise<{pages:PageSummary[];more:boolean;unavailable:number}> {if(configuredPageId)return {pages:[await directPage()],more:false,unavailable:0};const {pages,more,unavailable}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more,unavailable};},
-  async listPosts(pageId:string):Promise<{posts:PagePost[];more:boolean;page:PageSummary}> {
+  async listPosts(pageId:string):Promise<{posts:PagePost[];more:boolean;page:PageSummary;unavailableFields:{field:string;code?:number}[]}> {
    if(!/^\d{1,30}$/.test(pageId)) throw new MetaPagesError('ID Trang không hợp lệ.');
    let pageName:string, pageToken:string;
    if(configuredPageId){
@@ -75,19 +75,41 @@ export async function createPageReader(token:string, version:string, fetcher:typ
     if(page.id!==pageId || typeof page.name!=='string' || typeof page.access_token!=='string' || !page.access_token) throw new MetaPagesError('Meta không cấp Page token cho Trang này. Kiểm tra quyền Trang và phạm vi token.');
     pageName=page.name;pageToken=page.access_token;
    }
-   let response!:GraphData & Record<string,unknown>;
    const basic='id,message,created_time';
-   const details='updated_time,permalink_url,full_picture,shares,attachments{type,title,description,url},reactions.limit(0).summary(true)';
-   const richDetails='updated_time,permalink_url,full_picture,shares,attachments{type,title,description,url,media,subattachments.limit(10){type,url,media}},reactions.limit(0).summary(true)';
-   const comments='comments.limit(10).summary(true){id,message,created_time}';
-   const fieldsToTry=[`${basic},${richDetails},${comments}`,`${basic},${richDetails}`,`${basic},${details},${comments}`,`${basic},${details}`,`${basic},${comments}`,`${basic},comments.limit(10){id,message,created_time}`,basic];
-   let lastError:unknown;
-   for(const fields of fieldsToTry) {
-    try {response=await get(`${pageId}/posts`,{fields,limit:'20'},pageToken,true,'posts');lastError=undefined;break;}
-    catch(e) {if(!(e instanceof MetaPagesError)||![10,100].includes(e.code ?? -1))throw e;lastError=e;}
-   }
-   if(lastError)throw lastError;
-   const posts:PagePost[]=(response.data as Record<string,unknown>[]).filter(p=>typeof p.id==='string').map(p=>{
+   const response=await get(`${pageId}/posts`,{fields:basic,limit:'20'},pageToken,true,'posts');
+   const rawPosts=(response.data as Record<string,unknown>[]).filter(p=>typeof p.id==='string');
+   const byId=new Map(rawPosts.map(p=>[p.id as string,{...p}]));
+   // Optional fields are independent: one unsupported field must not erase all others.
+   const groups:{field:string;variants:string[]}[]=[
+    {field:'permalink_url',variants:['permalink_url']},
+    {field:'updated_time',variants:['updated_time']},
+    {field:'full_picture',variants:['full_picture']},
+    {field:'shares',variants:['shares']},
+    {field:'reactions',variants:['reactions.limit(0).summary(true)']},
+    {field:'comments',variants:['comments.limit(10).summary(true){id,message,created_time}','comments.limit(10){id,message,created_time}']},
+    {field:'attachments',variants:['attachments{type,title,description,url,media,subattachments.limit(10){type,url,media}}','attachments{type,title,description,url,media}','attachments{type,title,description,url}']},
+   ];
+   const unavailableFields:{field:string;code?:number}[]=[];
+   if(rawPosts.length)await Promise.all(groups.map(async group=>{
+    let last:unknown;
+    for(const variant of group.variants){
+     try{
+      const part=await get(`${pageId}/posts`,{fields:`id,${variant}`,limit:'20'},pageToken,true,'posts');
+      for(const item of part.data as Record<string,unknown>[]){
+       const target=typeof item.id==='string'?byId.get(item.id):undefined;
+       if(target && Object.prototype.hasOwnProperty.call(item,group.field))target[group.field]=item[group.field];
+      }
+      return;
+     }catch(e){
+      last=e;
+      // Authentication errors should not be silently presented as partial success.
+      if(e instanceof MetaPagesError && e.code===190)throw e;
+      if(!(e instanceof MetaPagesError)||![10,100].includes(e.code ?? -1))break;
+     }
+    }
+    unavailableFields.push({field:group.field,...(last instanceof MetaPagesError && last.code!==undefined?{code:last.code}:{})});
+   }));
+   const posts:PagePost[]=[...byId.values()].map(p=>{
     const edge=p.comments as {data?:unknown;paging?:{next?:unknown};summary?:{total_count?:unknown}}|undefined;
     const reactions=p.reactions as {summary?:{total_count?:unknown}}|undefined;
     const shares=p.shares as {count?:unknown}|undefined;
@@ -100,7 +122,7 @@ export async function createPageReader(token:string, version:string, fetcher:typ
     const comments=Array.isArray(edge?.data)?edge.data.filter((c:Record<string,unknown>)=>typeof c.id==='string').map((c:Record<string,unknown>)=>({id:c.id as string,message:typeof c.message==='string'?c.message:'',createdTime:typeof c.created_time==='string'?c.created_time:null})):[];
     return {id:p.id as string,message:typeof p.message==='string'?p.message:'',createdTime:str(p.created_time),updatedTime:str(p.updated_time),permalinkUrl:safeUrl(p.permalink_url),fullPicture:mediaUrl(p.full_picture),shares:count(shares?.count),reactions:count(reactions?.summary?.total_count),commentCount:count(edge?.summary?.total_count),attachments,comments,moreComments:Boolean(edge?.paging?.next),commentsAvailable:Array.isArray(edge?.data)};
    });
-   return {posts,more:Boolean(response.paging?.next),page:{id:pageId,name:pageName}};
+   return {posts,more:Boolean(response.paging?.next),page:{id:pageId,name:pageName},unavailableFields};
   }
  };
 }

@@ -45,7 +45,7 @@ test('dedicated Page token is bound to configured Page and does not enumerate us
 test('retries without comments when Meta refuses the combined post request',async()=>{
  const calls:string[]=[];
  const fetcher:typeof fetch=async(input)=>{const url=new URL(String(input));if(url.pathname.endsWith('/me'))return Response.json({id:'123',name:'Test'});const fields=url.searchParams.get('fields')||'';calls.push(fields);if(fields.includes('comments'))return Response.json({error:{code:10}},{status:403});return Response.json({data:[{id:'123_1',message:'Post'}]});};
- const reader=await createPageReader('page','v24.0',fetcher,'123');const data=await reader.listPosts('123');assert.equal(calls.length,2);assert.equal(data.posts[0].message,'Post');assert.equal(data.posts[0].commentsAvailable,false);
+ const reader=await createPageReader('page','v24.0',fetcher,'123');const data=await reader.listPosts('123');assert.equal(calls.filter(fields=>fields.includes('comments')).length,2);assert.equal(data.posts[0].message,'Post');assert.equal(data.posts[0].commentsAvailable,false);assert.deepEqual(data.unavailableFields,[{field:'comments',code:10}]);
 });
 test('preserves Meta error when even posts without comments are denied',async()=>{
  const fetcher:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me')?Response.json({id:'123',name:'Test'}):Response.json({error:{code:10}},{status:403});
@@ -73,4 +73,15 @@ test('reads media and nested attachments without leaking tokens or trusting exte
  const fake:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me')?Response.json({id:'123',name:'Test'}):Response.json({data:[{id:'123_1',full_picture:'https://scontent.fbcdn.net/pic.jpg',attachments:{data:[{type:'album',media:{image:{src:'https://scontent.fbcdn.net/cover.jpg'}},subattachments:{data:[{type:'photo',media:{image:{src:'https://scontent.fbcdn.net/one.jpg'}}},{type:'video',media:{source:'https://video.fbcdn.net/clip.mp4',image:{src:'https://evil.example/track'}}},{type:'video',media:{source:'https://video.fbcdn.net/clip.mp4?access_token=secret'}}],paging:{next:'https://example.com'}}}]}}]});
  const post=(await (await createPageReader('page','v24.0',fake,'123')).listPosts('123')).posts[0];
  assert.equal(post.attachments[0].children[0].imageUrl,'https://scontent.fbcdn.net/one.jpg');assert.equal(post.attachments[0].children[1].videoUrl,'https://video.fbcdn.net/clip.mp4');assert.equal(post.attachments[0].children[1].imageUrl,null);assert.equal(post.attachments[0].children[2].videoUrl,null);assert(post.attachments[0].moreChildren);assert(!JSON.stringify(post).includes('secret'));
+});
+
+test('isolates failures and joins independent detail responses by post ID',async()=>{
+ const fake:typeof fetch=async(input)=>{const url=new URL(String(input));if(url.pathname.endsWith('/me'))return Response.json({id:'123',name:'Test'});const fields=url.searchParams.get('fields')||'';
+  if(fields==='id,message,created_time')return Response.json({data:[{id:'123_1',message:'First'},{id:'123_2',message:'Second'}]});
+  if(fields.includes('reactions')||fields.includes('comments'))return Response.json({error:{code:10,message:'private token'}},{status:403});
+  if(fields.includes('permalink_url'))return Response.json({data:[{id:'123_2',permalink_url:'https://www.facebook.com/second'},{id:'123_1',permalink_url:'https://www.facebook.com/first'}]});
+  if(fields.includes('attachments'))return Response.json({data:[{id:'123_1',attachments:{data:[{type:'photo',media:{image:{src:'https://scontent.fbcdn.net/img.jpg'}}}]}}]});
+  return Response.json({data:[]});};
+ const result=await (await createPageReader('page','v24.0',fake,'123')).listPosts('123');
+ assert.equal(result.posts[0].permalinkUrl,'https://www.facebook.com/first');assert.equal(result.posts[1].permalinkUrl,'https://www.facebook.com/second');assert.equal(result.posts[0].attachments[0].imageUrl,'https://scontent.fbcdn.net/img.jpg');assert(result.unavailableFields.some(e=>e.field==='reactions'&&e.code===10));assert(result.unavailableFields.some(e=>e.field==='comments'&&e.code===10));assert(!JSON.stringify(result).includes('private token'));
 });
