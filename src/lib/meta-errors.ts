@@ -10,9 +10,9 @@ export interface TranslatedMetaError {
 const META_ERROR_MAP: Record<string, Omit<TranslatedMetaError, "code" | "subcode">> = {
   "190": {
     field: "metaSystemUserToken",
-    title: "Token Meta đã hết hạn hoặc bị thu hồi",
-    cause: "System User Token không hợp lệ hoặc đã bị thu hồi quyền trên Business Manager.",
-    fix: "Vào Cài đặt kết nối API, tạo lại System User Token không hết hạn với đủ 4 quyền bắt buộc.",
+    title: "Meta không xác thực được token",
+    cause: "Token có thể hết hạn, bị thu hồi hoặc không hợp lệ; cần kiểm tra kết nối để xác định nguyên nhân.",
+    fix: "Quản trị viên kiểm tra token và các quyền cần thiết trong Cài đặt kết nối. Không gửi token qua chat.",
   },
   "100:1487390": {
     field: "effectiveObjectStoryId",
@@ -87,7 +87,11 @@ export interface PreflightInput {
   dailyBudget: number;
   dailyBudgetSafetyCap: number;
   adAccountMetaId: string;
-  adAccountStatus?: number;
+  adAccountStatus?: number | null;
+  accountStatuses?: Array<{id: string; status: number | null}>;
+  hasCreative?: boolean;
+  productCode?: string;
+  targetPresetCodes?: string[];
   pageMetaId: string;
   ctaType: string;
   effectiveObjectStoryId?: string;
@@ -112,50 +116,29 @@ export function runPreflightChecks(input: PreflightInput): {
 } {
   const checks: PreflightCheckItem[] = [];
 
-  // 1. PAUSED safety lock check
-  checks.push({
-    id: "paused_lock",
-    field: "status",
-    level: "pass",
-    title: "Chế độ an toàn status = PAUSED đã khóa",
-    detail: "Mọi Campaign, Ad Set, Ad đẩy lên đều ở trạng thái TẠM DỪNG để bạn kiểm tra lần cuối.",
-  });
-
-  // 2. Ad Account health check
-  if (!input.adAccountMetaId && (!input.adAccountIds || input.adAccountIds.length === 0)) {
-    checks.push({
-      id: "ad_account_missing",
-      field: "adAccountMetaId",
-      level: "error",
-      title: "Chưa chọn Tài khoản quảng cáo đích",
-      detail: "Vui lòng chọn ít nhất một tài khoản quảng cáo đang hoạt động (account_status = 1).",
-    });
-  } else if (input.adAccountStatus !== undefined && input.adAccountStatus !== 1) {
-    checks.push({
-      id: "ad_account_unhealthy",
-      field: "adAccountMetaId",
-      level: "error",
-      title: "Tài khoản quảng cáo đích không ở trạng thái Đang chạy",
-      detail: "Tài khoản đang bị vô hiệu hóa / nợ ngưỡng (account_status ≠ 1). Meta sẽ trả mã lỗi 2635.",
-    });
-  } else {
-    checks.push({
-      id: "ad_account_ok",
-      field: "adAccountMetaId",
-      level: "pass",
-      title: "Tài khoản quảng cáo khỏe mạnh (account_status = 1)",
-      detail: "Đủ điều kiện khởi tạo chiến dịch mới.",
-    });
+  checks.push({id: "not_connected", field: "status", level: "warning", title: "Chưa kết nối tạo quảng cáo thật", detail: "Kiểm tra chỉ dùng dữ liệu đã lưu; không xác nhận quyền hay trạng thái hiện tại trên Meta."});
+  const ids = (input.adAccountIds?.length ? input.adAccountIds : [input.adAccountMetaId]).filter(Boolean);
+  if (!ids.length) checks.push({id:"ad_account_missing",field:"adAccountMetaId",level:"error",title:"Chưa chọn tài khoản quảng cáo",detail:"Chọn ít nhất một tài khoản đã lưu."});
+  else {
+    const statuses = input.accountStatuses ?? ids.map(id => ({id,status:input.adAccountStatus ?? null}));
+    const bad = statuses.filter(a => a.status !== null && a.status !== 1);
+    const unknown = ids.filter(id => !statuses.some(a => a.id === id && a.status !== null));
+    if (bad.length) checks.push({id:"ad_account_unhealthy",field:"adAccountMetaId",level:"error",title:"Có tài khoản có trạng thái đã lưu khác hoạt động",detail:`Kiểm tra: ${bad.map(a => a.id).join(', ')}. Dữ liệu có thể đã cũ.`});
+    if (unknown.length) checks.push({id:"ad_account_unknown",field:"adAccountMetaId",level:"warning",title:"Chưa biết trạng thái một số tài khoản",detail:`Chưa xác minh: ${unknown.join(', ')}. Dữ liệu lưu không xác nhận quyền trên Meta.`});
+    if (!bad.length && !unknown.length) checks.push({id:"ad_account_ok",field:"adAccountMetaId",level:"pass",title:"Các tài khoản có trạng thái hoạt động trong dữ liệu đã lưu",detail:"Không xác nhận trạng thái hay quyền hiện tại trên Meta."});
   }
+  if (!input.pageMetaId) checks.push({id:"page_missing",field:"pageMetaId",level:"error",title:"Chưa chọn Trang",detail:"Chọn Trang cho bản nháp."});
+  if (!input.productCode) checks.push({id:"product_missing",field:"productCode",level:"error",title:"Chưa chọn sản phẩm",detail:"Chọn sản phẩm cho bản nháp."});
+  if (!input.targetPresetCodes?.length) checks.push({id:"target_missing",field:"targetPresetCodes",level:"warning",title:"Chưa chọn mẫu target",detail:"Kiểm tra lại nhóm đối tượng trước khi hoàn thiện bản nháp."});
 
   // 3. Daily budget safety check
-  if (input.dailyBudget < 50000) {
+  if (!Number.isFinite(input.dailyBudget) || input.dailyBudget < 50000) {
     checks.push({
       id: "budget_min",
       field: "dailyBudget",
       level: "error",
-      title: "Ngân sách ngày dưới ngưỡng tối thiểu",
-      detail: "Ngân sách mỗi nhóm phải từ 50.000đ trở lên (tránh lỗi Meta 100:2446391).",
+      title: "Ngân sách dưới mức kiểm tra nội bộ",
+      detail: "Ứng dụng hiện kiểm tra tối thiểu 50.000đ/ngày; mức thực tế trên Meta tùy tài khoản và cấu hình.",
     });
   } else if (input.dailyBudget > input.dailyBudgetSafetyCap) {
     checks.push({
@@ -176,7 +159,9 @@ export function runPreflightChecks(input: PreflightInput): {
   }
 
   // 4. CTA compatibility with Objective
-  if (input.objective === "MESSAGES" && input.ctaType !== "SEND_MESSAGE") {
+  if (!input.ctaType.trim()) {
+    checks.push({id:"cta_missing",field:"ctaType",level:"error",title:"Chưa chọn CTA",detail:"Chọn CTA cho bản nháp; kiểm tra này không xác minh tính tương thích thực tế trên Meta."});
+  } else if (input.objective === "MESSAGES" && input.ctaType !== "SEND_MESSAGE") {
     checks.push({
       id: "cta_mismatch",
       field: "ctaType",
@@ -189,14 +174,18 @@ export function runPreflightChecks(input: PreflightInput): {
       id: "cta_ok",
       field: "ctaType",
       level: "pass",
-      title: "Nút kêu gọi hành động (CTA) tương thích mục tiêu",
-      detail: `CTA ${input.ctaType} khớp với mục tiêu ${input.objective}.`,
+      title: "CTA đã vượt kiểm tra nội bộ",
+      detail: `Đã chọn ${input.ctaType}; chưa xác minh tính tương thích thực tế trên Meta.`,
     });
   }
 
   // 5. Flow-specific checks
   if (input.flowType === "flow1_drive") {
-    if ((input.creativeFileSizeMb ?? 0) >= 80) {
+    if (!input.hasCreative) {
+      checks.push({id:"drive_creative_missing",field:"creativeId",level:"error",title:"Chưa chọn media trong kho",detail:"Chọn media đã lưu trước khi kiểm tra dung lượng."});
+    } else if (!input.creativeFileSizeMb || !Number.isFinite(input.creativeFileSizeMb)) {
+      checks.push({id:"drive_size_unknown",field:"creativeId",level:"warning",title:"Chưa biết dung lượng media",detail:"Dữ liệu đã lưu không đủ để kiểm tra dung lượng."});
+    } else if (input.creativeFileSizeMb >= 80) {
       checks.push({
         id: "drive_size_warning",
         field: "creativeId",
@@ -210,14 +199,14 @@ export function runPreflightChecks(input: PreflightInput): {
         field: "creativeId",
         level: "pass",
         title: "Dung lượng video Google Drive đạt chuẩn (< 80MB)",
-        detail: "An toàn để đẩy trực tiếp qua file_url sang máy chủ Meta.",
+        detail: "Dung lượng theo dữ liệu đã lưu dưới 80 MB; chưa kiểm tra quyền truy cập hay khả năng dùng với Meta.",
       });
     }
   }
 
   if (input.flowType === "flow2_post_id") {
     const postId = (input.effectiveObjectStoryId || "").trim();
-    if (!postId || !postId.includes("_")) {
+    if (!/^\d+_\d+$/.test(postId)) {
       checks.push({
         id: "post_id_invalid",
         field: "effectiveObjectStoryId",
@@ -231,15 +220,15 @@ export function runPreflightChecks(input: PreflightInput): {
         field: "effectiveObjectStoryId",
         level: "error",
         title: "Post ID không khớp với Fanpage đang chọn",
-        detail: `Post ID "${postId}" không bắt đầu bằng Page ID "${input.pageMetaId}". Meta sẽ từ chối với mã lỗi 100:1487390.`,
+        detail: `Post ID "${postId}" không bắt đầu bằng Page ID "${input.pageMetaId}". Cần kiểm tra lại trước khi sử dụng.`,
       });
     } else {
       checks.push({
         id: "post_id_ok",
         field: "effectiveObjectStoryId",
         level: "pass",
-        title: "Post ID khớp Fanpage đích — Sẵn sàng scale đa tài khoản",
-        detail: "Bỏ qua hoàn toàn bước đọc Drive & mã hóa video, dồn tương tác về chung bài gốc.",
+        title: "Định dạng Post ID khớp Page ID đã chọn",
+        detail: "Chỉ kiểm tra định dạng; chưa xác nhận bài viết hoặc quyền truy cập trên Meta.",
       });
     }
   }
@@ -259,7 +248,7 @@ export function runPreflightChecks(input: PreflightInput): {
         field: "creativeId",
         level: "pass",
         title: "Đã tìm thấy meta_video_id trong bộ đệm (Cache Hit)",
-        detail: "Tái sử dụng Video ID tức thì không đụng Google Drive để tạo phiên bản nội dung chữ mới.",
+        detail: "Tìm thấy bản ghi đã lưu; chưa xác nhận Video ID hoặc quyền truy cập trên Meta.",
       });
     }
   }

@@ -19,6 +19,6 @@ test('read check uses bearer header, returns separate results and never exposes 
 test('partial failures do not claim success or expose upstream error message',async()=>{
  const fake:typeof fetch=async(input)=>String(input).includes('me/accounts') ? new Response(JSON.stringify({error:{code:190,message:'secret'}}),{status:400}) : new Response(JSON.stringify(String(input).includes('permissions')?{data:[]}:{id:'act_123',name:'Account'}));
  const result=await checkMetaReadConnection('secret','123','v24.0',fake);
- assert(result.account.ok);assert(!result.pages.ok);assert.equal(result.pages.code,190);assert(!JSON.stringify(result).includes('secret'));
+ assert(result.account.ok);assert(!result.pages.ok);assert.equal(result.pages.code,190);assert(result.pages.message.includes('có thể'));assert(!JSON.stringify(result).includes('secret'));
  await assert.rejects(checkMetaReadConnection('token','../evil','v24.0',fake),/Invalid/);
 });

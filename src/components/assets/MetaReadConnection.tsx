@@ -8,8 +8,9 @@ export default function MetaReadConnection() {
  const [error,setError]=useState('');
  const [result,setResult]=useState<MetaReadResult|null>(null);
  const [version,setVersion]=useState('');
+ const [checkedAt,setCheckedAt]=useState<Date|null>(null);
  async function check() {
-  setBusy(true);setError('');setResult(null);
+  setBusy(true);setError('');setResult(null);setCheckedAt(null);
   try {
    const response=await fetch('/api/meta/read-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accountId}),cache:'no-store'});
    const data=await response.json();
@@ -23,7 +24,7 @@ export default function MetaReadConnection() {
   <div><label htmlFor="meta-account" className="block text-sm font-semibold">ID tài khoản quảng cáo</label><input id="meta-account" inputMode="numeric" pattern="[0-9]*" maxLength={30} value={accountId} onChange={e=>setAccountId(e.target.value)} className="mt-1 w-full max-w-sm rounded-lg border px-3 py-2 text-sm" /></div>
   <button type="button" onClick={check} disabled={busy||!/^\d{1,30}$/.test(accountId)} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy?'Đang kiểm tra…':'Kiểm tra quyền và tài sản'}</button>
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
-  {result&&<div className="space-y-3 text-sm"><p>Graph API {version}. Mỗi mục được kiểm tra độc lập; đây không phải xác nhận có thể đăng bài hoặc quản lý quảng cáo.</p>
+  {result&&<div className="space-y-3 text-sm"><p>Kiểm tra lúc {checkedAt?.toLocaleString('vi-VN')} · Graph API {version}. Mỗi mục được kiểm tra độc lập; đây không phải xác nhận có thể đăng bài hoặc quản lý quảng cáo.</p>
    <div><strong>Quyền token:</strong> {result.permissions.ok ? <><p>Được cấp: {result.permissions.data.granted.join(', ')||'Không có'}</p><p>Chưa thấy: {result.permissions.data.missing.join(', ')||'Không có'}</p></> : <p>{result.permissions.message} {result.permissions.code ? `(mã ${result.permissions.code})`:''}</p>}</div>
    <div><strong>TK quảng cáo:</strong> {result.account.ok ? <p>{result.account.data.name} · {result.account.data.id} · trạng thái {result.account.data.accountStatus??'không rõ'} · {result.account.data.currency??'không rõ tiền tệ'}</p> : <p>{result.account.message} {result.account.code ? `(mã ${result.account.code})`:''}</p>}</div>
    <div><strong>Danh sách Trang:</strong> {result.pages.ok ? <><ul className="list-disc pl-5">{result.pages.data.pages.map(p=><li key={p.id}>{p.name} · {p.id}</li>)}</ul>{!result.pages.data.pages.length&&<p>Không có Trang trong kết quả. Điều này không xác nhận tài khoản không có Trang.</p>}{result.pages.data.hasMore&&<p>Chỉ hiển thị trang đầu tiên; danh sách còn kết quả khác.</p>}</> : <p>{result.pages.message} {result.pages.code ? `(mã ${result.pages.code})`:''}</p>}</div>

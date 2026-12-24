@@ -16,7 +16,7 @@ export async function checkMetaReadConnection(token: string, accountId: string, 
       const data = await response.json() as Record<string, unknown>;
       if (!response.ok || data.error) {
         const error = data.error as {code?: unknown} | undefined;
-        return {ok:false, message:'Meta từ chối hoặc không thể xử lý yêu cầu. Kiểm tra token, quyền và quyền tài sản.', ...(typeof error?.code === 'number' ? {code:error.code} : {})};
+        return {ok:false, message:error?.code === 190 ? 'Meta không xác thực được token: token có thể hết hạn, bị thu hồi hoặc không hợp lệ. Quản trị viên hãy kiểm tra cấu hình; không gửi token qua chat.' : 'Meta từ chối hoặc không thể xử lý yêu cầu. Kiểm tra token, quyền và quyền tài sản.', ...(typeof error?.code === 'number' ? {code:error.code} : {})};
       }
       return {ok:true,data};
     } catch { return {ok:false,message:'Không thể kết nối Meta hoặc yêu cầu đã hết thời gian.'}; }

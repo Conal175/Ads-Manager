@@ -86,7 +86,7 @@ export function RealProfitSection({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              Đồng bộ Google Sheets
+              Mô phỏng đồng bộ Sheet (demo)
             </button>
             <button
               onClick={onOpenManualModal}

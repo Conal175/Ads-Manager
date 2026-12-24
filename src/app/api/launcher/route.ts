@@ -92,12 +92,16 @@ export async function POST(req: NextRequest) {
       dailyBudgetSafetyCap: safetyCap,
       adAccountMetaId: primaryAccount?.metaId || adAccountId,
       adAccountStatus: primaryAccount?.accountStatus,
+      accountStatuses: targetAccountIds.filter(Boolean).map(id => ({id, status: allAccounts.find(a => a.metaId === id)?.accountStatus ?? null})),
+      hasCreative: Boolean(creativeRecord),
+      productCode: typeof body.productCode === "string" ? body.productCode : "",
+      targetPresetCodes: Array.isArray(body.targetPresetCodes) ? body.targetPresetCodes.filter((v): v is string => typeof v === "string") : [],
       pageMetaId: String(body.pageMetaId || ""),
-      ctaType: String(body.ctaType || "SEND_MESSAGE"),
+      ctaType: typeof body.ctaType === "string" ? body.ctaType : "",
       effectiveObjectStoryId: String(body.effectiveObjectStoryId || ""),
       creativeFileSizeMb: creativeRecord?.fileSizeMb,
       adAccountIds: targetAccountIds,
-      hasCachedVideo: Boolean(cachedVideo),
+      hasCachedVideo: Boolean(cachedVideo?.metaVideoId?.trim()) && cachedVideo?.encodingStatus === "ready",
     });
 
     if (action === "preflight") {

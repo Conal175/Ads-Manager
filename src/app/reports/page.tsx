@@ -138,6 +138,7 @@ function ReportsInner() {
   }, [loadReports]);
 
   const handleRefreshNow = async () => {
+    if (!window.confirm("Thao tác này chỉ mô phỏng và có thể thay đổi số liệu nội bộ trong chế độ demo; không kéo Meta. Tiếp tục?")) return;
     setRefreshing(true);
     setBanner(null);
     try {
@@ -150,13 +151,18 @@ function ReportsInner() {
       if (res.ok) {
         setBanner(json.message);
         await loadReports();
+      } else {
+        setBanner(json.error || "Không thể thực hiện thao tác.");
       }
+    } catch {
+      setBanner("Không thể kết nối máy chủ.");
     } finally {
       setRefreshing(false);
     }
   };
 
   const handleSyncSheets = async () => {
+    if (!window.confirm("Thao tác này chỉ mô phỏng trong chế độ demo, không đồng bộ Sheet thật. Tiếp tục?")) return;
     setRefreshing(true);
     setBanner(null);
     try {
@@ -169,7 +175,11 @@ function ReportsInner() {
       if (res.ok) {
         setBanner(json.message);
         await loadReports();
+      } else {
+        setBanner(json.error || "Không thể thực hiện thao tác.");
       }
+    } catch {
+      setBanner("Không thể kết nối máy chủ.");
     } finally {
       setRefreshing(false);
     }
@@ -203,7 +213,7 @@ function ReportsInner() {
             Trung tâm Báo cáo Đa tầng & Đối soát Lợi nhuận thực
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Truy vấn tức thì từ PostgreSQL nội bộ (không nghẽn Rate Limit Meta). Ghép đúng phiên bản KPI theo từng ngày.
+            Nguồn: PostgreSQL nội bộ, không phải Meta trực tiếp. Các nút làm mới và đồng bộ trong báo cáo này chỉ mô phỏng ở chế độ demo; không kéo Meta hoặc đồng bộ Sheet thật.
           </p>
         </div>
         <Link href="/reports/import" className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Phân tích file Meta CSV</Link>
@@ -215,7 +225,7 @@ function ReportsInner() {
           <RefreshCw
             className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
           />
-          {refreshing ? "Đang đồng bộ..." : "Làm mới ngay"}
+          {refreshing ? "Đang xử lý..." : "Mô phỏng làm mới (demo)"}
         </button>
       </div>
 

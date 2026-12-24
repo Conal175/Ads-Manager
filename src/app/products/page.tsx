@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
@@ -181,7 +182,7 @@ export default function ProductsKpiPage() {
             Quản trị Sản phẩm & Bộ thước đo KPI Tài chính
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Khóa 3 chỉ số chuẩn (CPO hòa vốn, CPO mục tiêu, Giá tin nhắn trần), lưu lịch sử phiên bản KPI theo ngày hiệu lực và theo dõi Budget Pacing.
+            KPI kinh doanh gồm CPO hòa vốn, CPO mục tiêu và giá tin nhắn trần; lịch sử được lưu theo ngày hiệu lực. Các KPI này không tự đặt ngưỡng đánh giá quảng cáo theo sản phẩm. <Link className="text-indigo-700 underline" href="/ad-accounts/rules">Thiết lập ngưỡng quảng cáo</Link>.
           </p>
         </div>
         <button

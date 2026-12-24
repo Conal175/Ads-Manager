@@ -159,13 +159,6 @@ export default function AssetsAndConnectionsPage() {
   const handleTestConnection = async (
     service: "meta" | "drive" | "sheets" | "telegram" | "ai"
   ) => {
-    if (settings) {
-      await fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-    }
     setTestingService(service);
     setBanner(null);
     try {
@@ -175,16 +168,11 @@ export default function AssetsAndConnectionsPage() {
         body: JSON.stringify({ service }),
       });
       const json = await res.json();
-      if (res.ok && settings) {
-        setSettings({
-          ...settings,
-          connectionStatuses: json.connectionStatuses,
-        });
-        setBanner({
-          type: json.result?.ok ? "ok" : "err",
-          text: json.result?.message || "Đã kiểm tra kết nối.",
-        });
-      }
+      if (!res.ok) throw new Error(json.error || "Không thể kiểm tra kết nối.");
+      setSettings(current => current ? {...current, connectionStatuses: json.connectionStatuses} : current);
+      setBanner({type: json.result?.ok ? "ok" : "err", text: json.result?.message || "Đã kiểm tra kết nối."});
+    } catch (error) {
+      setBanner({type:"err", text:error instanceof Error ? error.message : "Không thể kiểm tra kết nối."});
     } finally {
       setTestingService(null);
     }

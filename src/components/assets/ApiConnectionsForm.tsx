@@ -30,6 +30,7 @@ export function ApiConnectionsForm({
 }: ApiConnectionsFormProps) {
   return (
     <form onSubmit={onSave} className="space-y-6">
+      <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Kiểm tra kết nối dùng cấu hình đã lưu, không tự lưu các thay đổi đang nhập. Hãy chủ động lưu trước khi kiểm tra cấu hình mới.</p>
       <MetaReadConnection />
 
       {/* 2. Google Drive & Google Sheets */}

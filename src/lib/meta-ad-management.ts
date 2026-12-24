@@ -2,7 +2,7 @@
 type Fetcher = typeof fetch;
 export class MetaAdsError extends Error {
  code?: number;
- constructor(code?: number) { super('Meta từ chối hoặc không thể xử lý yêu cầu. Kiểm tra token và quyền tài khoản quảng cáo.'); this.code=code; }
+ constructor(code?: number) { super(code === 190 ? 'Meta không xác thực được token đọc: token có thể hết hạn, bị thu hồi hoặc không hợp lệ. Quản trị viên hãy kiểm tra kết nối Meta; không gửi token qua chat.' : 'Meta từ chối hoặc không thể xử lý yêu cầu. Kiểm tra token và quyền tài khoản quảng cáo.'); this.code=code; }
 }
 export function validId(id: unknown): id is string { return typeof id === 'string' && /^\d{1,30}$/.test(id); }
 export async function graphAds(token: string, version: string, path: string, params: Record<string,string>, method: 'GET'|'POST' = 'GET', fetcher: Fetcher = fetch): Promise<Record<string, unknown>> {

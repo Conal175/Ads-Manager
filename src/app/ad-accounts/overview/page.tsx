@@ -1,2 +1,2 @@
-import {CampaignOverview} from '@/components/reports/CampaignOverview';
-export default function CampaignOverviewPage(){return <CampaignOverview/>;}
+import {redirect} from 'next/navigation';
+export default function CampaignOverviewPage(){redirect('/ad-accounts/evaluation');}

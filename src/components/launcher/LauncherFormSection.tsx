@@ -230,7 +230,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                     >
                       {acc.accountStatus === 1
                         ? "Active"
-                        : `Lỗi #${acc.accountStatus}`}
+                        : acc.accountStatus == null ? "Chưa rõ" : `Trạng thái #${acc.accountStatus}`}
                     </span>
                   </label>
                 ))}
@@ -245,7 +245,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 {adAccounts.map((acc) => (
                   <option key={acc.metaId} value={acc.metaId}>
                     {acc.name} ({acc.metaId}){" "}
-                    {acc.accountStatus !== 1 ? "— [LỖI]" : ""}
+                    {acc.accountStatus == null ? "— [Chưa rõ]" : acc.accountStatus !== 1 ? "— [Không hoạt động]" : ""}
                   </option>
                 ))}
               </select>
@@ -279,6 +279,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 onChange={(e) => onChangeCtaType(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
               >
+                <option value="">Chọn CTA</option>
                 <option value="SEND_MESSAGE">
                   SEND_MESSAGE (Gửi tin nhắn)
                 </option>
@@ -309,6 +310,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
               }}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
             >
+              <option value="">Chọn bài viết đã lưu hoặc nhập ID bên dưới</option>
               {postsList.map((p) => (
                 <option key={p.id} value={p.effectiveObjectStoryId}>
                   [{p.copyVersion}] {p.effectiveObjectStoryId} — {p.headline}
@@ -336,6 +338,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                   onChange={(e) => onChangeCreativeId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
                 >
+                  <option value="">Chọn media đã lưu</option>
                   {creativesList.map((c) => {
                     const hasCache = c.mediaCache.some(
                       (m) => m.adAccountMetaId === adAccountMetaId
@@ -427,6 +430,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
               onChange={(e) => onChangeMessagePresetCode(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs mb-2"
             >
+              <option value="">Không chọn mẫu tin nhắn</option>
               {messagePresets.map((mp) => (
                 <option key={mp.id} value={mp.code}>
                   {mp.code} — {mp.name}

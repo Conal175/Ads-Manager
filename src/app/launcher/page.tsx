@@ -1,11 +1,12 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
 import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
-import { appendMediaFilename } from "@/lib/launcher-naming";
+import { mediaAdName } from "@/lib/launcher-naming";
+import { restoreLauncherDraft } from "@/lib/launcher-draft";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LauncherFormSection } from "@/components/launcher/LauncherFormSection";
 import { PreflightAndNamingPanel } from "@/components/launcher/PreflightAndNamingPanel";
@@ -95,6 +96,7 @@ function LauncherInner() {
         fetch("/api/presets"),
         fetch("/api/launcher"),
       ]);
+      if (![assetsRes, crRes, presetsRes, draftsRes].every(res => res.ok)) throw new Error("Không thể tải đầy đủ dữ liệu đã lưu. Hãy thử làm mới lại.");
       const assetsJson = await assetsRes.json();
       const crJson = await crRes.json();
       const presetsJson = await presetsRes.json();
@@ -109,16 +111,15 @@ function LauncherInner() {
       setPresetsList(presetsJson.presets || []);
       setDraftsList(draftsJson.drafts || []);
 
-      if ((crJson.creatives || []).length > 0 && !creativeId) {
-        setCreativeId(String(crJson.creatives[0].id));
-      }
+    } catch (error) {
+      setBanner(error instanceof Error ? error.message : "Không thể tải dữ liệu đã lưu.");
     } finally {
       setLoading(false);
     }
-  }, [creativeId]);
+  }, []);
 
   useEffect(() => {
-    loadAll();
+    void loadAll();
   }, [loadAll]);
 
   useEffect(() => {
@@ -155,12 +156,7 @@ function LauncherInner() {
 
   const dateCompact = getTodayIso().replaceAll("-", "");
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
-  const activeCreativeCode =
-    flowType === "flow2_post_id"
-      ? postsList
-          .find((p) => p.effectiveObjectStoryId === effectiveObjectStoryId)
-          ?.copyVersion.replaceAll(" ", "") || "POSTID"
-      : selectedCreative?.creativeCode || "CR00";
+
 
   const generatedCampaignName = `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}`;
   const generatedAdsetName = `${productCode}_${primaryTargetCode}_${Math.round(
@@ -170,10 +166,9 @@ function LauncherInner() {
   const nameCreative = flowType === "flow2_post_id"
     ? creativesList.find((c) => c.id === postCreativeId)
     : selectedCreative;
-  const generatedAdName = appendMediaFilename(
-    `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}_${activeCreativeCode}_${copyVersion.replaceAll(" ", "")}`,
-    nameCreative?.fileName
-  );
+  const generatedAdName = nameCreative
+    ? mediaAdName(productCode, nameCreative.creativeCode, nameCreative.mediaType, nameCreative.fileName) ?? "Chưa xác định được tên quảng cáo từ file Drive"
+    : "Chọn media có tên file Drive để tạo tên quảng cáo";
 
   const buildPayload = useCallback(() => {
     const prod = productsList.find((p) => p.code === productCode);
@@ -224,25 +219,32 @@ function LauncherInner() {
     generatedAdName,
   ]);
 
+  const preflightRequest = useRef(0);
   const runPreflight = useCallback(async () => {
     if (loading) return;
-    const res = await fetch("/api/launcher", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "preflight", ...buildPayload() }),
-    });
-    if (res.ok) {
+    const id = ++preflightRequest.current;
+    setCanLaunch(false);
+    setPreflightChecks([]);
+    try {
+      const res = await fetch("/api/launcher", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"preflight", ...buildPayload()})});
       const json = await res.json();
+      if (id !== preflightRequest.current) return;
+      if (!res.ok) throw new Error(json.error || "Không thể kiểm tra nội bộ.");
       setPreflightChecks(json.preflight?.checks || []);
       setCanLaunch(Boolean(json.preflight?.canLaunch));
+    } catch (error) {
+      if (id === preflightRequest.current) { setCanLaunch(false); setBanner(error instanceof Error ? error.message : "Không thể kiểm tra nội bộ."); }
     }
   }, [loading, buildPayload]);
 
   useEffect(() => {
+    preflightRequest.current++;
+    setCanLaunch(false);
+    setPreflightChecks([]);
     const t = setTimeout(() => {
-      runPreflight();
+      void runPreflight();
     }, 250);
-    return () => clearTimeout(t);
+    return () => {clearTimeout(t); preflightRequest.current++;};
   }, [runPreflight]);
 
   const handleSaveDraft = async () => {
@@ -314,10 +316,10 @@ function LauncherInner() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Trình Lên Ads Bán tự động 3 Luồng
+            Chuẩn bị quảng cáo · 3 nguồn
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Tự động đặt tên chuẩn Auto-Naming, kiểm tra an toàn Pre-flight và khóa cứng <code>status = PAUSED</code>.
+            Chuẩn bị tên, kiểm tra dữ liệu đã lưu và lưu nháp. Chưa tạo quảng cáo trên Meta.
           </p>
         </div>
 
@@ -362,6 +364,12 @@ function LauncherInner() {
         </span>
       </div>
 
+      <div className="rounded-xl border bg-white p-4 text-sm space-y-2">
+        <p className="font-semibold">Dữ liệu chuẩn bị quảng cáo trên web</p>
+        <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Dữ liệu có thể chưa mới; không tự truy vấn Meta.</p>
+        <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border px-3 py-2 disabled:opacity-50">{loading ? 'Đang tải…' : 'Làm mới dữ liệu đã lưu'}</button>
+        <p className="text-xs text-slate-500">Làm mới chỉ đọc dữ liệu ứng dụng; không đồng bộ hay tạo quảng cáo trên Meta.</p>
+      </div>
       <FeedbackBanner
         message={banner}
         variant="info"
@@ -462,17 +470,14 @@ function LauncherInner() {
         <DraftsHistorySection
           draftsList={draftsList}
           onLoadDraft={(d) => {
-            const p = d.payloadJson;
-            if (typeof p.dailyBudget === "number") setDailyBudget(p.dailyBudget);
-            if (typeof p.effectiveObjectStoryId === "string")
-              setEffectiveObjectStoryId(p.effectiveObjectStoryId);
-            if (
-              d.flowType === "flow1_drive" ||
-              d.flowType === "flow2_post_id" ||
-              d.flowType === "flow3_video_id"
-            ) {
-              setFlowType(d.flowType);
-            }
+            const p = restoreLauncherDraft(d.flowType, d.payloadJson);
+            setFlowType(p.flowType);setProductCode(p.productCode);setObjective(p.objective);
+            setAdAccountMetaId(p.adAccountMetaId);setMultiAccountIds(p.adAccountIds);setPageMetaId(p.pageMetaId);
+            setCreativeId(p.creativeId);setEffectiveObjectStoryId(p.effectiveObjectStoryId);
+            setSelectedTargetCodes(p.targetPresetCodes);setMessagePresetCode(p.messagePresetCode);
+            setCopyVersion(p.copyVersion);setPrimaryText(p.primaryText);setHeadline(p.headline);
+            setCtaType(p.ctaType);setDailyBudget(p.dailyBudget);
+            setTranslatedError(null);setLaunchSteps([]);
             setMainTab("builder");
             setBanner(`Đã nạp lại cấu hình từ bản ghi #${d.id}.`);
           }}

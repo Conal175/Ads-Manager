@@ -29,3 +29,7 @@ test('account list endpoint is GET-only',async()=>{
  await graphAds('secret','v24.0','me/adaccounts',{},'GET',fake);
  await assert.rejects(graphAds('secret','v24.0','me/adaccounts',{},'POST',fake));
 });
+
+test('authentication error 190 gives safe guidance without upstream details',async()=>{
+ await assert.rejects(graphAds('secret','v24.0','me/adaccounts',{},'GET',async()=>Response.json({error:{code:190,message:'secret'}},{status:400})),(e:unknown)=>e instanceof MetaAdsError&&e.code===190&&e.message.includes('token')&&e.message.includes('có thể')&&!e.message.includes('secret'));
+});

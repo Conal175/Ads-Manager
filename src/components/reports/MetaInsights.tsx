@@ -6,7 +6,7 @@ import {metaInsightsMemory} from '@/lib/meta-workspace-memory';
 type Row=Record<string,unknown>;
 type Result={rows:Row[];more:boolean;nextCursor:string|null};
 type Parent={level:'campaign'|'adset';id:string;name:string};
-type Props={accountId:string;currency:string;userId:string;call:(body:object)=>Promise<Result>};
+type Props={accountId:string;currency:string;userId:string;call:(body:object)=>Promise<Result>;initialSince?:string;initialUntil?:string};
 type Cached={level:string;since:string;until:string;result:Result;shown:string;parent:Parent|null;demographics:boolean};
 const levels=[['account','Tài khoản'],['campaign','Chiến dịch'],['adset','Nhóm quảng cáo'],['ad','Quảng cáo']] as const;
 const columns=[
@@ -17,9 +17,9 @@ function cell(row:Row,key:string) {
  const actionMap:Record<string,[string,'actions'|'cost_per_action_type']>={purchase:['purchase','actions'],purchase_cost:['purchase','cost_per_action_type'],message:['onsite_conversion.messaging_conversation_started_7d','actions'],message_cost:['onsite_conversion.messaging_conversation_started_7d','cost_per_action_type'],registration:['complete_registration','actions'],registration_cost:['complete_registration','cost_per_action_type']};
  const action=actionMap[key];return action?actionValue(row,action[1],action[0]):text(row[key]);
 }
-export function MetaInsights({accountId,currency,userId,call}:Props){
- const cached=useRef(metaInsightsMemory.get(userId,accountId) as Cached|null).current;
- const [level,setLevel]=useState(cached?.level||'campaign'),[since,setSince]=useState(cached?.since||getDaysAgoIso(29)),[until,setUntil]=useState(cached?.until||getTodayIso()),[result,setResult]=useState<Result|null>(cached?.result||null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(cached?.shown||''),[query,setQuery]=useState(''),[parent,setParent]=useState<Parent|null>(cached?.parent||null),[demographics,setDemographics]=useState(cached?.demographics||false),[restored,setRestored]=useState(!!cached);
+export function MetaInsights({accountId,currency,userId,call,initialSince,initialUntil}:Props){
+ const cached=useRef(initialSince ? null : metaInsightsMemory.get(userId,accountId) as Cached|null).current;
+ const [level,setLevel]=useState(cached?.level||'campaign'),[since,setSince]=useState(initialSince||cached?.since||getDaysAgoIso(29)),[until,setUntil]=useState(initialUntil||cached?.until||getTodayIso()),[result,setResult]=useState<Result|null>(cached?.result||null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(cached?.shown||''),[query,setQuery]=useState(''),[parent,setParent]=useState<Parent|null>(cached?.parent||null),[demographics,setDemographics]=useState(cached?.demographics||false),[restored,setRestored]=useState(!!cached);
  const resultRef=useRef<Result|null>(cached?.result||null);const skipInitial=useRef(!!cached);
  const callRef=useRef(call);callRef.current=call;
  const request=useRef(0);
