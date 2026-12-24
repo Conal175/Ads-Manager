@@ -58,3 +58,19 @@ test('reports unavailable page entries without exposing tokens or treating them 
  assert.deepEqual(result,{pages:[{id:'123',name:'Ready'}],more:false,unavailable:2});
  assert(!JSON.stringify(result).includes('private'));
 });
+
+test('maps available post details and safely handles missing counts and unsafe URLs',async()=>{
+ const fake:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me') ? Response.json({id:'123',name:'Test'}) : Response.json({data:[{id:'123_1',message:'Hi',created_time:'2026-01-01',updated_time:'2026-01-02',permalink_url:'https://www.facebook.com/123/posts/1',full_picture:'javascript:alert(1)',shares:{count:0},reactions:{summary:{total_count:12}},comments:{data:[],summary:{total_count:3}},attachments:{data:[{type:'photo',title:'Image',url:'https://example.com/?access_token=secret'}]}}]});
+ const post=(await (await createPageReader('page','v24.0',fake,'123')).listPosts('123')).posts[0];
+ assert.equal(post.permalinkUrl,'https://www.facebook.com/123/posts/1');assert.equal(post.fullPicture,null);assert.equal(post.shares,0);assert.equal(post.reactions,12);assert.equal(post.commentCount,3);assert.equal(post.attachments[0].url,null);assert(!JSON.stringify(post).includes('secret'));
+});
+test('falls back to basic post and comments when optional fields are unsupported',async()=>{
+ const fake:typeof fetch=async(input)=>{const url=new URL(String(input));if(url.pathname.endsWith('/me'))return Response.json({id:'123',name:'Test'});if(url.searchParams.get('fields')?.includes('permalink_url'))return Response.json({error:{code:100}},{status:400});return Response.json({data:[{id:'123_1',comments:{data:[]}}]});};
+ const post=(await (await createPageReader('page','v24.0',fake,'123')).listPosts('123')).posts[0];assert.equal(post.permalinkUrl,null);assert.equal(post.reactions,null);assert(post.commentsAvailable);
+});
+
+test('reads media and nested attachments without leaking tokens or trusting external media hosts',async()=>{
+ const fake:typeof fetch=async(input)=>new URL(String(input)).pathname.endsWith('/me')?Response.json({id:'123',name:'Test'}):Response.json({data:[{id:'123_1',full_picture:'https://scontent.fbcdn.net/pic.jpg',attachments:{data:[{type:'album',media:{image:{src:'https://scontent.fbcdn.net/cover.jpg'}},subattachments:{data:[{type:'photo',media:{image:{src:'https://scontent.fbcdn.net/one.jpg'}}},{type:'video',media:{source:'https://video.fbcdn.net/clip.mp4',image:{src:'https://evil.example/track'}}},{type:'video',media:{source:'https://video.fbcdn.net/clip.mp4?access_token=secret'}}],paging:{next:'https://example.com'}}}]}}]});
+ const post=(await (await createPageReader('page','v24.0',fake,'123')).listPosts('123')).posts[0];
+ assert.equal(post.attachments[0].children[0].imageUrl,'https://scontent.fbcdn.net/one.jpg');assert.equal(post.attachments[0].children[1].videoUrl,'https://video.fbcdn.net/clip.mp4');assert.equal(post.attachments[0].children[1].imageUrl,null);assert.equal(post.attachments[0].children[2].videoUrl,null);assert(post.attachments[0].moreChildren);assert(!JSON.stringify(post).includes('secret'));
+});
