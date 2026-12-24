@@ -80,6 +80,12 @@ function findAction(row:InsightRow,objective:Exclude<Objective,'TRAFFIC'>):numbe
  const matches=row.actions.filter((x:unknown)=>x&&typeof x==='object'&&(x as {action_type?:unknown}).action_type===actionTypes[objective]);
  return matches.length===1?nonnegative(matches[0].value):null;
 }
+/** Evaluate one ad from the same Meta period without distributing group totals. */
+export function evaluateInsightAd(row:InsightRow, objective:Objective, complete:boolean, rule:EvaluationRule|null) {
+ const spend=nonnegative(row.spend),reach=nonnegative(row.reach);
+ const results=objective==='TRAFFIC'?null:findAction(row,objective);
+ return {spend,reach,results,evaluation:evaluateMedia({objective,spend,reach,results,complete,matched:true,rule})};
+}
 export function groupInsights(rows:InsightRow[],sheet:SheetMedia[]):{groups:EvaluationGroup[];review:{campaign:string;ad:string;reason:string}[]} {
  const map=new Map<string,EvaluationGroup>(),review:{campaign:string;ad:string;reason:string}[]=[];
  const seen=new Set<string>();
