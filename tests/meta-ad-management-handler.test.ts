@@ -59,3 +59,7 @@ test('insights validate cursors and drilldown filter',async()=>{
  assert.equal((await f.post({...base,after:'https://evil'})).status,400);assert.equal((await f.post({...base,parent:{level:'campaign',id:'bad'}})).status,400);assert.equal(f.calls.length,0);
  assert.equal((await f.post({...base,after:'abc_123=',parent:{level:'campaign',id:'456'}})).status,200);assert.equal(f.calls[0].params.after,'abc_123=');assert.deepEqual(JSON.parse(f.calls[0].params.filtering),[{field:'campaign.id',operator:'IN',value:['456']}]);
 });
+test('campaign picker is read-only and enforces the selected account grant',async()=>{
+ const blocked=fixture();assert.equal((await blocked.post({action:'campaigns',accountId:'123'})).status,403);assert.equal(blocked.calls.length,0);
+ const f=fixture({grant:true});const result=await f.post({action:'campaigns',accountId:'123'});assert.equal(result.status,200);assert.deepEqual(result.body,{campaigns:[],more:false});assert.deepEqual(f.calls.map(c=>[c.path,c.method]),[['act_123/campaigns',undefined]]);assert.equal(f.calls[0].params.limit,'100');
+});

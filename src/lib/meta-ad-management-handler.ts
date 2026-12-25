@@ -60,6 +60,10 @@ export function createAdManagementHandler(deps:Dependencies) {
    const report=await graphAds(token,version,`act_${body.accountId}/insights`,params);
    return reply(cleanInsightRows(report));
   }
+  if(body.action==='campaigns') {
+   const data=await graphAds(token,version,`act_${body.accountId}/campaigns`,{fields:'id,name,status,effective_status',limit:'100'});
+   return reply(parseCampaigns(data));
+  }
   if(body.action==='load') {
    const [account,campaigns,insights]=await Promise.all([
     graphAds(token,version,`act_${body.accountId}`,{fields:'id,name,account_status,currency'}),

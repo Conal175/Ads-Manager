@@ -36,12 +36,13 @@ export const launcherFields = [
  {key:'creativeNotes',label:'Ghi chú nội dung / hình thu nhỏ / văn bản thay thế',kind:'textarea'},
 ] as const;
 export type LauncherSettingKey=typeof launcherFields[number]['key'];
-export type LauncherSettings=Record<LauncherSettingKey,string>;
-export function emptyLauncherSettings():LauncherSettings {return Object.fromEntries(launcherFields.map(f=>[f.key,''])) as LauncherSettings;}
+export type LauncherSettings=Record<LauncherSettingKey,string> & {campaignAccountId:string};
+export function emptyLauncherSettings():LauncherSettings {return {...Object.fromEntries(launcherFields.map(f=>[f.key,''])),campaignAccountId:''} as LauncherSettings;}
 export function restoreLauncherSettings(value:unknown):LauncherSettings {
  const result=emptyLauncherSettings();
  if(!value || typeof value!=='object'||Array.isArray(value))return result;
  const input=value as Record<string,unknown>;
+ if(typeof input.campaignAccountId==='string')result.campaignAccountId=input.campaignAccountId;
  for(const field of launcherFields){const v=input[field.key];if(typeof v==='string')result[field.key]=v;}
  return result;
 }

@@ -15,3 +15,6 @@ test('all three flows save and restore advanced settings; older drafts reset the
  for(const flow of ['flow1_drive','flow2_post_id','flow3_video_id'])assert.deepEqual(restoreLauncherDraft(flow,{advancedSettings:config}).advancedSettings,config);
  assert.deepEqual(restoreLauncherDraft('flow2_post_id',{}).advancedSettings,emptyLauncherSettings());
 });
+test('a selected campaign retains its source account in drafts, while old drafts stay unverified',()=>{
+ const s=restoreLauncherSettings({campaignMode:'existing',campaignId:'123',campaignAccountId:'456'});assert.equal(s.campaignAccountId,'456');assert.equal(restoreLauncherSettings({campaignId:'123'}).campaignAccountId,'');
+});
