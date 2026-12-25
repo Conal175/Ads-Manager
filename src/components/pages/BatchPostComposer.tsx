@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {PostDriveBrowserProvider,PostMediaSelector,type PostMediaChoice} from './PostMediaSelector';
+import {ReviewedPostMedia} from './ReviewedPostMedia';
 import {submitReviewedPosts,type BatchOutcome,type BatchReview} from '@/lib/batch-page-post';
 
 type Item={key:number;message:string;date:string;media:PostMediaChoice[]};
@@ -11,15 +12,8 @@ async function api(body:object,file?:File){
  return {ok:res.ok,data:await res.json()};
 }
 function ReviewMedia({review,onReady}:{review:BatchReview;onReady:(id:string,ready:boolean)=>void}){
- const [url,setUrl]=useState(''),[error,setError]=useState(false);
- useEffect(()=>{let active=true,objectUrl='';onReady(review.id,false);
-  if(review.drive_video){setUrl(`/api/meta/page-publish/video-preview?id=${encodeURIComponent(review.id)}`);return()=>{active=false;};}
-  fetch('/api/meta/page-publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'mediaPreview',id:review.id}),cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();const blob=await r.blob();if(!active)return;objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);onReady(review.id,true);}).catch(()=>{if(active)setError(true);});
-  return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
- },[review.id,review.drive_video,onReady]);
- if(error)return <p role="alert" className="text-sm text-red-700">Không tải được media xem lại; chưa thể xác nhận danh sách.</p>;
- if(!url)return <p className="text-sm">Đang tải media xem lại…</p>;
- return review.media_type?.startsWith('video/')?<video controls preload="metadata" src={url} onLoadedMetadata={()=>onReady(review.id,true)} onError={()=>{onReady(review.id,false);setError(true);}} className="mt-2 max-h-48 max-w-full rounded"/>:<img src={url} alt="Media bài viết được xem lại" className="mt-2 max-h-48 max-w-full rounded object-contain"/>;
+ const ready=useCallback((value:boolean)=>onReady(review.id,value),[review.id,onReady]);
+ return <ReviewedPostMedia id={review.id} mime={review.media_type!} driveVideo={review.drive_video} onReady={ready}/>;
 }
 export function BatchPostComposer({pageId,pageName,onBusyChange}:{pageId:string;pageName:string;onBusyChange:(busy:boolean)=>void}){
  const [items,setItems]=useState<Item[]>([empty(1),empty(2)]),[nextKey,setNextKey]=useState(3),[reviews,setReviews]=useState<BatchReview[]>([]),[ready,setReady]=useState<Record<string,boolean>>({}),[results,setResults]=useState<Record<string,BatchOutcome>>({});
