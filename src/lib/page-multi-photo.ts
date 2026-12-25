@@ -11,7 +11,7 @@ export function validatePhotoSet(photos:PreparedMedia[]):string|null{
  * A failed upload may leave an unpublished photo on Meta; it is not a published post.
  */
 export async function publishPhotoSet(plan:TextPostPlan,photos:PreparedMedia[],token:string,version:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<PublishResult>{
- const invalid=validateTextPost(plan,now)||validatePhotoSet(photos);
+ const invalid=(plan.options?'Tùy chọn feed chưa hỗ trợ bài nhiều ảnh.':null)||validateTextPost(plan,now)||validatePhotoSet(photos);
  if(invalid)throw Error(invalid);
  if(!token.trim()||!/^v\d{2}\.0$/.test(version))throw Error('Cấu hình Meta không hợp lệ.');
  async function request(url:string,body:FormData|URLSearchParams):Promise<{status:'accepted';id:string}|{status:'rejected';code?:number;subcode?:number}|{status:'unknown'}>{

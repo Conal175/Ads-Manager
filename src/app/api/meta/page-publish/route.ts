@@ -9,6 +9,7 @@ import {loadDrivePostMedia} from '@/services/page-post-drive';
 import {MAX_POST_MEDIA_BYTES,publishSingleMedia,validatePostMedia,type PreparedMedia} from '@/lib/page-post-media';
 import {createPostReview,claimPostReview,finishPostRequest} from '@/lib/page-post-requests';
 import {publishTextPost,validateTextPost,type TextPostPlan} from '@/lib/page-post-publisher';
+import type {PageFeedOptions} from '@/lib/page-feed-options';
 import {resolvePageToken} from '@/lib/page-publish-token';
 import {createPageDriveVideoService} from '@/services/page-drive-video';
 import {createDriveVideoReview,validateReviewedDriveVideo} from '@/lib/page-drive-video-reviews';
@@ -45,8 +46,9 @@ export async function POST(req:Request){
   }
   if(body.action==='review'){
    if(typeof body.pageId!=='string'||typeof body.message!=='string'||!['now','scheduled'].includes(body.timing))return reply({error:'Yêu cầu xem lại không hợp lệ.'},400);
-   const plan:TextPostPlan={pageId:body.pageId,message:body.message,timing:body.timing==='now'?{kind:'now'}:{kind:'scheduled',at:body.scheduledAt}};
+   const plan:TextPostPlan={pageId:body.pageId,message:body.message,timing:body.timing==='now'?{kind:'now'}:{kind:'scheduled',at:body.scheduledAt},options:body.options};
    const invalid=validateTextPost(plan);if(invalid)return reply({error:invalid},400);
+   if(plan.options&&(body.media!==undefined||upload))return reply({error:'Tùy chọn liên kết, nút, địa điểm và cảm xúc chỉ dùng cho bài không có ảnh/video.'},400);
    // Large Drive videos are stored as a versioned reference, not as database bytes.
    if(body.media?.source==='drive'&&body.media.file?.mimeType==='video/mp4'&&Number(body.media.file?.sizeBytes)>MAX_POST_MEDIA_BYTES){
     if(upload)return reply({error:'File Drive không hợp lệ.'},400);
@@ -70,7 +72,7 @@ export async function POST(req:Request){
     if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))return reply({error:'Chưa cấu hình Drive.'},400);
     try{media=await loadDrivePostMedia(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId),body.media.file);}catch{return reply({error:'Không thể tải file Drive, file đã thay đổi hoặc không hợp lệ. Hãy quét lại và kiểm tra giới hạn 3 MB.'},400);}
    }else if(body.media!==undefined||upload)return reply({error:'Nguồn media không hợp lệ.'},400);
-   const review=await createPostReview(pool,actor,randomUUID(),plan.pageId,plan.message,plan.timing.kind==='scheduled'?plan.timing.at:null,media);
+   const review=await createPostReview(pool,actor,randomUUID(),plan.pageId,plan.message,plan.timing.kind==='scheduled'?plan.timing.at:null,media,plan.options);
    return reply({review});
   }
   if(body.action==='confirm'){
@@ -78,8 +80,9 @@ export async function POST(req:Request){
    const review=await claimPostReview(pool,actor,body.id);
    if(!review)return reply({error:'Yêu cầu đã hết hạn hoặc đã được xử lý. Kiểm tra lịch sử trước khi thao tác lại.'},409);
    const schedule=review.scheduled_at?new Date(String(review.scheduled_at)).toISOString():null;
-   const plan:TextPostPlan={pageId:String(review.page_id),message:String(review.message),timing:schedule?{kind:'scheduled',at:schedule}:{kind:'now'}};
-   const invalid=validateTextPost(plan) || (review.media_name && !review.media_bytes && !review.drive_video ? 'Media không còn khả dụng.' : null);
+   const plan:TextPostPlan={pageId:String(review.page_id),message:String(review.message),timing:schedule?{kind:'scheduled',at:schedule}:{kind:'now'},options:review.feed_options as PageFeedOptions|undefined};
+   if(review.feed_options===null)delete plan.options;
+   const invalid=validateTextPost(plan) || (plan.options&&(review.media_name||review.drive_video)?'Tùy chọn feed không hỗ trợ media.':null) || (review.media_name && !review.media_bytes && !review.drive_video ? 'Media không còn khả dụng.' : null);
    if(invalid){await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:`${invalid} Chưa gửi Meta.`},400);}
    const direct=process.env.META_PAGE_ACCESS_TOKEN?.trim();const base=direct||process.env.META_READ_ACCESS_TOKEN?.trim();const version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
    let pageToken:string;
