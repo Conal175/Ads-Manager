@@ -1,0 +1,9 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {PGlite} from '@electric-sql/pglite';import {createMutationReview,claimMutationReview,finishMutationReview} from '../src/lib/page-post-mutation-reviews';
+test('only owner may claim once, expiry is enforced and concurrent changes to a post are blocked',async()=>{
+ const pg=new PGlite();await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated;');await pg.exec(readFileSync('supabase/migrations/20261122160000_fanpage_post_mutations.sql','utf8'));
+ const a='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',one='cccccccc-cccc-4ccc-8ccc-cccccccccccc',two='dddddddd-dddd-4ddd-8ddd-dddddddddddd';await pg.query('insert into auth.users(id) values($1),($2)',[a,b]);
+ const db={query:async(sql:string,params:unknown[])=>{const r=await pg.query(sql,params);return {rows:r.rows as Record<string,unknown>[]};}};
+ await createMutationReview(db,a,one,{kind:'edit',pageId:'123',postId:'123_456',message:'new'},'old');await createMutationReview(db,b,two,{kind:'delete',pageId:'123',postId:'123_456'},'old');
+ assert.equal(await claimMutationReview(db,b,one),null);const first=await claimMutationReview(db,a,one);assert.equal(first?.old_message,'old');assert.equal(await claimMutationReview(db,a,one),null);await assert.rejects(claimMutationReview(db,b,two));
+ await finishMutationReview(db,a,one,'unknown');await assert.rejects(claimMutationReview(db,b,two));await pg.query("update public.fanpage_post_mutation_reviews set status='rejected' where id=$1",[one]);await pg.query("update public.fanpage_post_mutation_reviews set expires_at=now()-interval '1 second' where id=$1",[two]);assert.equal(await claimMutationReview(db,b,two),null);await pg.close();
+});
