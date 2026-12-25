@@ -6,7 +6,7 @@ import {createPostReview,claimPostReview,finishPostRequest} from '../src/lib/pag
 
 test('review is scoped, expires, and may only be claimed once',async()=>{
  const pg=new PGlite();await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated;');
- await pg.exec(readFileSync('supabase/migrations/20261122140000_fanpage_publish_requests.sql','utf8'));
+ await pg.exec(readFileSync('supabase/migrations/20261122140000_fanpage_publish_requests.sql','utf8'));await pg.exec(readFileSync('supabase/migrations/20261122150000_fanpage_drive_video_review.sql','utf8'));
  const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',id='cccccccc-cccc-4ccc-8ccc-cccccccccccc',expired='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
  await pg.query('insert into auth.users(id) values($1),($2)',[owner,other]);
  const db={query:async(sql:string,params:unknown[])=>{const r=await pg.query(sql,params);return {rows:r.rows as Record<string,unknown>[]};}};
@@ -21,7 +21,7 @@ test('review is scoped, expires, and may only be claimed once',async()=>{
 
 test('confirmed media sends exactly the reviewed bytes and records only accepted response',async()=>{
  const {publishSingleMedia}=await import('../src/lib/page-post-media');
- const pg=new PGlite();await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated;');await pg.exec(readFileSync('supabase/migrations/20261122140000_fanpage_publish_requests.sql','utf8'));
+ const pg=new PGlite();await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated;');await pg.exec(readFileSync('supabase/migrations/20261122140000_fanpage_publish_requests.sql','utf8'));await pg.exec(readFileSync('supabase/migrations/20261122150000_fanpage_drive_video_review.sql','utf8'));
  const owner='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';await pg.query('insert into auth.users(id) values($1)',[owner]);
  const db={query:async(sql:string,params:unknown[])=>{const result=await pg.query(sql,params);return {rows:result.rows as Record<string,unknown>[]};}};
  await createPostReview(db,owner,id,'123','Reviewed text',null,{name:'photo.png',mimeType:'image/png',bytes:new Uint8Array([137,80,78,71,13,10,26,10])});

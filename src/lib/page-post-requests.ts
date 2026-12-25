@@ -11,7 +11,7 @@ export async function createPostReview(db:Queryable,actorId:string,id:string,pag
 export async function claimPostReview(db:Queryable,actorId:string,id:string){
  const result=await db.query(`update public.fanpage_publish_requests set status='sending',updated_at=now()
  where id=$1 and actor_id=$2 and status='review' and expires_at>now()
- returning id::text,page_id,message,scheduled_at,media_name,media_type,media_bytes`,[id,actorId]);
+ returning id::text,page_id,message,scheduled_at,media_name,media_type,media_bytes,drive_video`,[id,actorId]);
  return result.rows[0]??null;
 }
 export async function finishPostRequest(db:Queryable,actorId:string,id:string,result:{status:'accepted';id:string}|{status:'rejected';code?:number}|{status:'unknown'}){

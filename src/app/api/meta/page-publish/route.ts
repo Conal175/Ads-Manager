@@ -9,7 +9,11 @@ import {MAX_POST_MEDIA_BYTES,publishSingleMedia,validatePostMedia,type PreparedM
 import {createPostReview,claimPostReview,finishPostRequest} from '@/lib/page-post-requests';
 import {publishTextPost,validateTextPost,type TextPostPlan} from '@/lib/page-post-publisher';
 import {resolvePageToken} from '@/lib/page-publish-token';
+import {createPageDriveVideoService} from '@/services/page-drive-video';
+import {createDriveVideoReview,validateReviewedDriveVideo} from '@/lib/page-drive-video-reviews';
+import {uploadReviewedDriveVideo} from '@/lib/page-video-upload';
 export const dynamic='force-dynamic';
+export const maxDuration=300;
 const reply=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export async function POST(req:Request){
@@ -42,6 +46,18 @@ export async function POST(req:Request){
    if(typeof body.pageId!=='string'||typeof body.message!=='string'||!['now','scheduled'].includes(body.timing))return reply({error:'Yêu cầu xem lại không hợp lệ.'},400);
    const plan:TextPostPlan={pageId:body.pageId,message:body.message,timing:body.timing==='now'?{kind:'now'}:{kind:'scheduled',at:body.scheduledAt}};
    const invalid=validateTextPost(plan);if(invalid)return reply({error:invalid},400);
+   // Large Drive videos are stored as a versioned reference, not as database bytes.
+   if(body.media?.source==='drive'&&body.media.file?.mimeType==='video/mp4'&&Number(body.media.file?.sizeBytes)>MAX_POST_MEDIA_BYTES){
+    if(upload)return reply({error:'File Drive không hợp lệ.'},400);
+    const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);
+    if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)return reply({error:'Chưa cấu hình Drive.'},400);
+    try{
+     const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId);
+     const selection=await service.review(body.media.file);
+     const review=await createDriveVideoReview(pool,actor,randomUUID(),plan.pageId,plan.message,plan.timing.kind==='scheduled'?plan.timing.at:null,selection);
+     return reply({review:{...review,drive_video:true}});
+    }catch{return reply({error:'Không thể xác minh video Drive. Hãy quét lại và chọn video MP4 dưới 100 MB.'},400);}
+   }
    let media:PreparedMedia|undefined;
    if(body.media?.source==='device'){
     if(!upload||upload.size===0)return reply({error:'Chưa chọn file.'},400);
@@ -62,12 +78,22 @@ export async function POST(req:Request){
    if(!review)return reply({error:'Yêu cầu đã hết hạn hoặc đã được xử lý. Kiểm tra lịch sử trước khi thao tác lại.'},409);
    const schedule=review.scheduled_at?new Date(String(review.scheduled_at)).toISOString():null;
    const plan:TextPostPlan={pageId:String(review.page_id),message:String(review.message),timing:schedule?{kind:'scheduled',at:schedule}:{kind:'now'}};
-   const invalid=validateTextPost(plan) || (review.media_name && !review.media_bytes ? 'Media không còn khả dụng.' : null);
+   const invalid=validateTextPost(plan) || (review.media_name && !review.media_bytes && !review.drive_video ? 'Media không còn khả dụng.' : null);
    if(invalid){await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:`${invalid} Chưa gửi Meta.`},400);}
    const direct=process.env.META_PAGE_ACCESS_TOKEN?.trim();const base=direct||process.env.META_READ_ACCESS_TOKEN?.trim();const version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
    let pageToken:string;
    try{if(!base)throw new Error('Chưa cấu hình token Meta.');pageToken=(await resolvePageToken(plan.pageId,base,version,direct?(process.env.META_PAGE_ID?.trim()||'1021477151048015'):undefined)).token;}
    catch{await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Không thể xác minh quyền Trang hoặc lấy Page token; chưa gửi bài.'},502);}
+   if(review.drive_video){
+    if(!validateReviewedDriveVideo(review.drive_video)){await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Bản xem lại không hợp lệ; chưa gửi Meta.'},400);}
+    let source;
+    try{const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)throw Error('Drive not configured');const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId);source=await service.open(review.drive_video);}catch{await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Video Drive đã thay đổi hoặc không còn được phép truy cập; chưa gửi Meta.'},400);}
+    let videoResult;
+    try{videoResult=await uploadReviewedDriveVideo({...plan,video:review.drive_video.video},pageToken,version,source);}catch{videoResult={status:'unknown' as const};}
+    const result=videoResult.status==='accepted'?{status:'accepted' as const,id:videoResult.videoId}:videoResult.status==='rejected'?{status:'rejected' as const}:{status:'unknown' as const};
+    try{await finishPostRequest(pool,actor,body.id,result);}catch{return reply({status:'unknown',error:'Không lưu được kết quả. Kiểm tra Trang trước khi thử lại.'},503);}
+    return reply(result,result.status==='accepted'?200:result.status==='rejected'?422:502);
+   }
    let result;try{result=review.media_bytes?await publishSingleMedia({...plan,media:{name:String(review.media_name),mimeType:review.media_type as PreparedMedia['mimeType'],bytes:new Uint8Array(review.media_bytes as Buffer)}},pageToken,version):await publishTextPost(plan,pageToken,version);}catch{await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Cấu hình hoặc thời gian không hợp lệ; chưa gửi bài.'},400);}
    try{await finishPostRequest(pool,actor,body.id,result);}catch{return reply({status:'unknown',error:'Không lưu được kết quả. Kiểm tra Trang và lịch sử trước khi thử lại.'},503);}
    return reply(result,result.status==='accepted'?200:result.status==='rejected'?422:502);

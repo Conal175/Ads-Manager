@@ -1,4 +1,4 @@
-export type BatchReview={id:string;page_id:string;message:string;scheduled_at:string|null;media_name:string|null;media_type:string|null;expires_at:string};
+export type BatchReview={id:string;page_id:string;message:string;scheduled_at:string|null;media_name:string|null;media_type:string|null;expires_at:string;drive_video?:boolean};
 export type BatchOutcome={id:string;status:'accepted'|'rejected'|'unknown'|'not_sent';metaId?:string;detail?:string};
 type Send=(id:string)=>Promise<{status?:string;id?:string;error?:string;code?:number}>;
 /** Sequential dispatch: stop on any uncertain or rejected result; never retry. */
