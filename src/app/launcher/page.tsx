@@ -309,10 +309,14 @@ function LauncherInner() {
   };
 
   const handleDeletePreset = async (id: number) => {
-    const res = await fetch(`/api/presets?id=${id}`, { method: "DELETE" });
-    if (res.ok) {
-      setPresetsList((prev) => prev.filter((p) => p.id !== id));
-    }
+    const preset=presetsList.find(p=>p.id===id);
+    if(!preset || !window.confirm(`Xóa mẫu “${preset.code} — ${preset.name}” khỏi thư viện dùng chung?`)) return;
+    try {
+      const res=await fetch(`/api/presets?id=${id}`, { method: "DELETE" });
+      if(!res.ok){const json=await res.json();throw new Error(json.error||"Không thể xóa mẫu.");}
+      setPresetsList(prev=>prev.filter(p=>p.id!==id));
+      setBanner(`Đã xóa mẫu ${preset.code}. Những bản nháp tham chiếu mẫu này cần được kiểm tra lại.`);
+    } catch(error){setBanner(error instanceof Error?error.message:"Không thể xóa mẫu.");}
   };
 
   return (
@@ -481,6 +485,7 @@ function LauncherInner() {
         <DraftsHistorySection
           draftsList={draftsList}
           onLoadDraft={(d) => {
+            if(!window.confirm("Nạp bản nháp này? Các thay đổi chưa lưu trên biểu mẫu hiện tại sẽ bị thay thế."))return;
             const p = restoreLauncherDraft(d.flowType, d.payloadJson);
             setFlowType(p.flowType);setProductCode(p.productCode);setObjective(p.objective);
             setAdAccountMetaId(p.adAccountMetaId);setMultiAccountIds(p.adAccountIds);setPageMetaId(p.pageMetaId);

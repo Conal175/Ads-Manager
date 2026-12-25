@@ -124,7 +124,7 @@ export function PresetsManagerSection({
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
-              Cấu trúc JSON chuẩn Meta Marketing API
+              JSON cấu hình nháp (chưa kiểm chứng với Meta)
             </label>
             <textarea
               rows={8}
