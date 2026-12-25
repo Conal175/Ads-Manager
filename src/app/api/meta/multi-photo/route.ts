@@ -3,6 +3,8 @@ export const dynamic='force-dynamic';export const maxDuration=300;
 const reply=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export async function POST(req:Request){
+ // Keep this experimental workflow unavailable until retention, race handling and Meta scheduling are verified.
+ if(process.env.PAGE_MULTI_PHOTO_ENABLED!=='true')return reply({error:'Tính năng nhiều ảnh đang được hoàn thiện, chưa mở sử dụng.'},503);
  if(!(await sameOrigin()))return reply({error:'Nguồn yêu cầu không hợp lệ.'},403);
  let actor:string;try{const client=await authClient(),identity=await resolveIdentity(client);if(!identity.authenticated)return reply({error:'Vui lòng đăng nhập.'},401);if(identity.role!=='admin')return reply({error:'Chỉ quản trị viên được đăng bài.'},403);const {data:{user},error}=await client.auth.getUser();if(error||!user)return reply({error:'Vui lòng đăng nhập.'},401);actor=user.id;}catch{return reply({error:'Không thể xác thực.'},503);}
  let body:any,form:FormData|null=null;
