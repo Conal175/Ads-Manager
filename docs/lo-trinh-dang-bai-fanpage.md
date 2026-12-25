@@ -14,3 +14,8 @@ Phạm vi: một Trang, đăng ngay hoặc hẹn giờ và nhiều bài riêng. 
 4. **Xác minh thực tế có kiểm soát**: chạy unit, mock API, migration, kiểm thử cạnh tranh và trình duyệt; chỉ người dùng tự xác nhận đăng/sửa/xóa thử trên Trang sau khi hiểu nội dung và rủi ro. Kiểm tra quyền, giới hạn, hẹn giờ, timeout và kết quả Meta thực tế theo từng loại.
 
 Nguồn đối chiếu: Meta Pages Posts https://developers.facebook.com/documentation/pages-api/posts và Page Photos https://developers.facebook.com/docs/graph-api/reference/page/photos . Tài liệu có thể khác nhau theo phiên bản; triển khai phải kiểm tra phiên bản cấu hình của ứng dụng, quyền Trang và phản hồi thực tế.
+
+## Tiến độ kỹ thuật — chưa mở tính năng trên web
+- Đã có nguyên mẫu gửi 2–4 ảnh (tổng tối đa 3 MB theo giới hạn ứng dụng) qua ảnh chưa xuất bản rồi một bài feed; kiểm thử giả lập thứ tự và dừng khi kết quả không rõ. Chưa nối giao diện, lưu bản xem lại, claim một lần hoặc API thực tế; chưa được dùng để đăng.
+- Đã có nguyên mẫu lệnh sửa văn bản/xóa, kiểm tra định dạng ID Trang và không tự retry; chưa có xác minh quyền sở hữu bài, API, bản xem lại/claim hoặc giao diện. Chưa được dùng để sửa/xóa thật.
+- Cần triển khai các lớp an toàn còn thiếu trước khi bật, không chỉ nối trực tiếp các nguyên mẫu vào nút bấm. Cần xác minh behavior Graph API và quyền ở môi trường thực tế.
