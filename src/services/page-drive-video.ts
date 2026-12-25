@@ -1,5 +1,5 @@
 import {GoogleAuth} from 'google-auth-library';
-import {previewDriveInventory} from '@/services/drive-inventory';
+import {previewPageDriveInventory} from '@/services/page-drive-inventory';
 import {createDriveVideoReader} from '@/lib/drive-video-reader';
 import {resolveDriveVideoSelection,revalidateDriveVideo,type DriveVideoSelection} from '@/lib/page-drive-video-source';
 import {validateReviewedDriveVideo,type ReviewedDriveVideo} from '@/lib/page-drive-video-reviews';
@@ -15,7 +15,7 @@ export async function createPageDriveVideoService(raw:string,rootId:string){
   const result=await client.request({...options,redirect:'error',retry:false});
   return {status:result.status,data:result.data,headers:result.headers};
  });
- const deps={inventory:(root:string,scope:{productId:string;folderId:string})=>previewDriveInventory(raw,root,scope),metadata:async(id:string)=>reader(id).metadata()};
+ const deps={inventory:(root:string,scope:{productId:string;folderId:string})=>previewPageDriveInventory(raw,root,scope),metadata:async(id:string)=>reader(id).metadata()};
  return {
   async review(selection:DriveVideoSelection){return resolveDriveVideoSelection(rootId,selection,deps);},
   async open(reviewed:ReviewedDriveVideo){

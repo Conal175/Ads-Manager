@@ -1,3 +1,4 @@
+import {pagePostDriveRoot} from '@/services/page-drive-inventory';
 import {authClient} from '@/lib/auth/server';
 import {resolveIdentity} from '@/lib/auth/identity';
 import {pool,db} from '@/db';
@@ -21,8 +22,8 @@ export async function GET(req:Request){
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(requested)||start<0||start>=review.video.size||requested<start)return fail(416);
   const end=Math.min(requested,review.video.size-1,start+1_999_999);
   const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);
-  if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)return fail(503);
-  const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId);const source=await service.open(review);
+  if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))return fail(503);
+  const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId));const source=await service.open(review);
   const bytes=await source.readRange(start,end+1);const after=await source.metadata();
   if(after.version!==review.video.version||after.size!==review.video.size||after.name!==review.video.name)return fail(409);
   return new Response(new Uint8Array(bytes),{status:206,headers:{'Content-Type':'video/mp4','Content-Range':`bytes ${start}-${end}/${review.video.size}`,'Content-Length':String(bytes.length),'Accept-Ranges':'bytes','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'}});

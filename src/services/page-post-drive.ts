@@ -1,11 +1,11 @@
 import {GoogleAuth} from 'google-auth-library';
-import {previewDriveInventory} from '@/services/drive-inventory';
+import {previewPageDriveInventory} from '@/services/page-drive-inventory';
 import {MAX_POST_MEDIA_BYTES,type PreparedMedia,validatePostMedia} from '@/lib/page-post-media';
 /** Re-scan the authorized subtree and verify immutable metadata before reading bytes. */
 export async function loadDrivePostMedia(raw:string,root:string,selection:{id:string;name:string;mimeType:string;sizeBytes:string|null;modifiedTime:string|null;productId:string;folderId:string}):Promise<PreparedMedia>{
  const valid=(v:unknown)=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,256}$/.test(v);
  if(!valid(selection.id)||!valid(selection.productId)||!valid(selection.folderId))throw new Error('File Drive không hợp lệ.');
- const inventory=await previewDriveInventory(raw,root,{productId:selection.productId,folderId:selection.folderId});
+ const inventory=await previewPageDriveInventory(raw,root,{productId:selection.productId,folderId:selection.folderId});
  const matches=inventory.files.filter(f=>f.id===selection.id);
  if(matches.length!==1)throw new Error('Không tìm thấy file duy nhất trong thư mục đã chọn.');
  const file=matches[0];

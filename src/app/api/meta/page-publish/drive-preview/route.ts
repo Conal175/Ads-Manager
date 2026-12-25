@@ -1,9 +1,10 @@
+import {pagePostDriveRoot} from '@/services/page-drive-inventory';
 import {GoogleAuth} from 'google-auth-library';
 import {authorizeApi} from '@/lib/auth/server';
 import {db} from '@/db';
 import {systemSettings} from '@/db/schema';
 import {resolveEffectiveSecrets} from '@/lib/api-utils';
-import {previewDriveInventory} from '@/services/drive-inventory';
+import {previewPageDriveInventory} from '@/services/page-drive-inventory';
 import {drivePreviewRange} from '@/lib/drive-media-preview';
 export const dynamic='force-dynamic';
 const fail=(status:number)=>new Response(null,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -15,8 +16,8 @@ export async function GET(req:Request){
  if(!valid(productId)||!valid(folderId)||!valid(fileId))return fail(400);
  try{
   const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);
-  if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)return fail(503);
-  const files=(await previewDriveInventory(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId,{productId,folderId})).files.filter(file=>file.id===fileId);
+  if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))return fail(503);
+  const files=(await previewPageDriveInventory(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId),{productId,folderId})).files.filter(file=>file.id===fileId);
   if(files.length!==1||!files[0].sizeBytes||!/^\d{1,9}$/.test(files[0].sizeBytes))return fail(404);
   const file=files[0],size=Number(file.sizeBytes),range=drivePreviewRange(file.mimeType,size,req.headers.get('range'));if(!range)return fail(416);
   const credentials=JSON.parse(secrets.googleServiceAccountJson) as {client_email?:unknown;private_key?:unknown};

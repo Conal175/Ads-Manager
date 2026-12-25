@@ -1,3 +1,4 @@
+import {pagePostDriveRoot} from '@/services/page-drive-inventory';
 import {randomUUID} from 'node:crypto';
 import {authClient,sameOrigin} from '@/lib/auth/server';
 import {resolveIdentity} from '@/lib/auth/identity';
@@ -50,9 +51,9 @@ export async function POST(req:Request){
    if(body.media?.source==='drive'&&body.media.file?.mimeType==='video/mp4'&&Number(body.media.file?.sizeBytes)>MAX_POST_MEDIA_BYTES){
     if(upload)return reply({error:'File Drive không hợp lệ.'},400);
     const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);
-    if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)return reply({error:'Chưa cấu hình Drive.'},400);
+    if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))return reply({error:'Chưa cấu hình Drive.'},400);
     try{
-     const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId);
+     const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId));
      const selection=await service.review(body.media.file);
      const review=await createDriveVideoReview(pool,actor,randomUUID(),plan.pageId,plan.message,plan.timing.kind==='scheduled'?plan.timing.at:null,selection);
      return reply({review:{...review,drive_video:true}});
@@ -66,8 +67,8 @@ export async function POST(req:Request){
    }else if(body.media?.source==='drive'){
     if(upload||!body.media.file||typeof body.media.file!=='object')return reply({error:'File Drive không hợp lệ.'},400);
     const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);
-    if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)return reply({error:'Chưa cấu hình Drive.'},400);
-    try{media=await loadDrivePostMedia(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId,body.media.file);}catch{return reply({error:'Không thể tải file Drive, file đã thay đổi hoặc không hợp lệ. Hãy quét lại và kiểm tra giới hạn 3 MB.'},400);}
+    if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))return reply({error:'Chưa cấu hình Drive.'},400);
+    try{media=await loadDrivePostMedia(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId),body.media.file);}catch{return reply({error:'Không thể tải file Drive, file đã thay đổi hoặc không hợp lệ. Hãy quét lại và kiểm tra giới hạn 3 MB.'},400);}
    }else if(body.media!==undefined||upload)return reply({error:'Nguồn media không hợp lệ.'},400);
    const review=await createPostReview(pool,actor,randomUUID(),plan.pageId,plan.message,plan.timing.kind==='scheduled'?plan.timing.at:null,media);
    return reply({review});
@@ -87,7 +88,7 @@ export async function POST(req:Request){
    if(review.drive_video){
     if(!validateReviewedDriveVideo(review.drive_video)){await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Bản xem lại không hợp lệ; chưa gửi Meta.'},400);}
     let source;
-    try{const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);if(!secrets.googleServiceAccountJson||!secrets.googleDriveRootFolderId)throw Error('Drive not configured');const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,secrets.googleDriveRootFolderId);source=await service.open(review.drive_video);}catch{await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Video Drive đã thay đổi hoặc không còn được phép truy cập; chưa gửi Meta.'},400);}
+    try{const [settings]=await db.select().from(systemSettings).limit(1);const secrets=resolveEffectiveSecrets(settings);if(!secrets.googleServiceAccountJson||!pagePostDriveRoot(secrets.googleDriveRootFolderId))throw Error('Drive not configured');const service=await createPageDriveVideoService(secrets.googleServiceAccountJson,pagePostDriveRoot(secrets.googleDriveRootFolderId));source=await service.open(review.drive_video);}catch{await finishPostRequest(pool,actor,body.id,{status:'rejected'});return reply({status:'rejected',error:'Video Drive đã thay đổi hoặc không còn được phép truy cập; chưa gửi Meta.'},400);}
     let videoResult;
     try{videoResult=await uploadReviewedDriveVideo({...plan,video:review.drive_video.video},pageToken,version,source);}catch{videoResult={status:'unknown' as const};}
     const result=videoResult.status==='accepted'?{status:'accepted' as const,id:videoResult.videoId}:videoResult.status==='rejected'?{status:'rejected' as const}:{status:'unknown' as const};
