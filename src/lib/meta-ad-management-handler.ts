@@ -60,6 +60,12 @@ export function createAdManagementHandler(deps:Dependencies) {
    const report=await graphAds(token,version,`act_${body.accountId}/insights`,params);
    return reply(cleanInsightRows(report));
   }
+  if(body.action==='campaignCopySource') {
+   if(!validId(body.campaignId))return reply({error:'ID chiến dịch không hợp lệ.'},400);
+   const c=await graphAds(token,version,body.campaignId,{fields:'id,account_id,name,objective,status,effective_status'});
+   if(c.id!==body.campaignId || String(c.account_id).replace(/^act_/,'')!==body.accountId)return reply({error:'Chiến dịch không thuộc tài khoản đã chọn.'},403);
+   return reply({campaign:{id:c.id,accountId:body.accountId,name:typeof c.name==='string'?c.name:'',objective:typeof c.objective==='string'?c.objective:null,status:typeof c.status==='string'?c.status:null,effectiveStatus:typeof c.effective_status==='string'?c.effective_status:null}});
+  }
   if(body.action==='campaigns') {
    const data=await graphAds(token,version,`act_${body.accountId}/campaigns`,{fields:'id,name,status,effective_status',limit:'100'});
    return reply(parseCampaigns(data));

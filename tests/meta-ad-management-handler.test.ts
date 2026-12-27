@@ -63,3 +63,8 @@ test('campaign picker is read-only and enforces the selected account grant',asyn
  const blocked=fixture();assert.equal((await blocked.post({action:'campaigns',accountId:'123'})).status,403);assert.equal(blocked.calls.length,0);
  const f=fixture({grant:true});const result=await f.post({action:'campaigns',accountId:'123'});assert.equal(result.status,200);assert.deepEqual(result.body,{campaigns:[],more:false});assert.deepEqual(f.calls.map(c=>[c.path,c.method]),[['act_123/campaigns',undefined]]);assert.equal(f.calls[0].params.limit,'100');
 });
+test('campaign copy preparation reads only the selected account and does not create anything',async()=>{
+ const blocked=fixture();assert.equal((await blocked.post({action:'campaignCopySource',accountId:'123',campaignId:'456'})).status,403);assert.equal(blocked.calls.length,0);
+ const wrong=fixture({grant:true,campaignAccount:'999'});assert.equal((await wrong.post({action:'campaignCopySource',accountId:'123',campaignId:'456'})).status,403);assert.equal(wrong.calls.filter(c=>c.method==='POST').length,0);
+ const good=fixture({grant:true});const result=await good.post({action:'campaignCopySource',accountId:'123',campaignId:'456'});assert.equal(result.status,200);assert.equal(result.body.campaign.id,'456');assert.equal(result.body.campaign.accountId,'123');assert.deepEqual(good.calls.map(c=>[c.path,c.method]),[['456',undefined]]);assert.equal((await good.post({action:'campaignCopySource',accountId:'123',campaignId:'x'})).status,400);assert.equal(good.calls.length,1);
+});
