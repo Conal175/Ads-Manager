@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {graphAds,parseCampaigns,parseAdAccounts,validId,MetaAdsError} from '../src/lib/meta-ad-management';
+import {graphAds,parseCampaigns,parseAdAccounts,parseCampaignChildren,validId,MetaAdsError} from '../src/lib/meta-ad-management';
 test('bounded Graph requests keep credentials in headers and allow only expected paths',async()=>{
  const calls:{url:URL;init?:RequestInit}[]=[];
  const fake:typeof fetch=async (url,init)=>{calls.push({url:new URL(String(url)),init});return Response.json({success:true});};
@@ -33,3 +33,8 @@ test('account list endpoint is GET-only',async()=>{
 test('authentication error 190 gives safe guidance without upstream details',async()=>{
  await assert.rejects(graphAds('secret','v24.0','me/adaccounts',{},'GET',async()=>Response.json({error:{code:190,message:'secret'}},{status:400})),(e:unknown)=>e instanceof MetaAdsError&&e.code===190&&e.message.includes('token')&&e.message.includes('có thể')&&!e.message.includes('secret'));
 });
+
+test('campaign children are bounded, owner-matched and never expose paging URLs',()=>{
+ const r=parseCampaignChildren({data:[{id:'123',name:'Ad',campaign_id:'456',adset_id:'789',status:'ACTIVE',secret:'private'},{id:'124',name:'Wrong',campaign_id:'999',adset_id:'789'}],paging:{next:'https://private'}},'456','ads');assert.equal(r.children.length,1);assert.equal(r.skipped,1);assert.equal(r.more,true);assert(!JSON.stringify(r).includes('private'));
+});
+test('children edges are read-only and copy mutations remain disabled',async()=>{const fake:typeof fetch=async()=>Response.json({data:[]});await graphAds('token','v24.0','123/adsets',{},'GET',fake);await graphAds('token','v24.0','123/ads',{},'GET',fake);await assert.rejects(graphAds('token','v24.0','123/ads',{},'POST',fake));await assert.rejects(graphAds('token','v24.0','123/copies',{},'POST',fake));});

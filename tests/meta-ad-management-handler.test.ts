@@ -13,7 +13,7 @@ function fixture(options:Options={}) {
   authClient:async()=>({auth:{getUser:async()=>({data:{user:{id:'11111111-1111-1111-1111-111111111111'}},error:null})}}),
   resolveIdentity:async()=>({authenticated:options.authenticated!==false,role:options.role===undefined?'operator':options.role}),
   pool:{query:async(sql:string)=>{queries.push(sql);if(sql.startsWith('select can_manage'))return {rows:options.grant?[{can_manage:!!options.manage}]:[],rowCount:options.grant?1:0};if(sql.startsWith('insert into public.meta_ad_change_log')) {if(options.auditFail)throw new Error('db');return {rows:[{id:'1'}],rowCount:1};}if(sql.startsWith('insert into'))return {rows:[],rowCount:options.grantRowCount??1};return {rows:[],rowCount:0};}},
-  graphAds:async(_token:string,_version:string,path:string,params:Record<string,string>,method?:string)=>{calls.push({path,params,method});if(method==='POST')return {success:true};if(path==='me/adaccounts')return {data:[{id:'act_123',name:'Test'}]};if(path==='456')return {id:'456',account_id:options.campaignAccount??'123',status:options.campaignStatus??'ACTIVE'};if(path.endsWith('/campaigns'))return {data:[]};if(path.endsWith('/insights'))return {data:[]};return {id:'act_123',name:'Demo'};}
+  graphAds:async(_token:string,_version:string,path:string,params:Record<string,string>,method?:string)=>{calls.push({path,params,method});if(method==='POST')return {success:true};if(path==='me/adaccounts')return {data:[{id:'act_123',name:'Test'}]};if(path==='456')return {id:'456',account_id:options.campaignAccount??'123',status:options.campaignStatus??'ACTIVE'};if(path.endsWith('/campaigns')||path.endsWith('/adsets')||path.endsWith('/ads'))return {data:[]};if(path.endsWith('/insights'))return {data:[]};return {id:'act_123',name:'Demo'};}
  };
  const handler=createAdManagementHandler(deps as unknown as Parameters<typeof createAdManagementHandler>[0]);
  async function post(body:object){const res=await handler(new NextRequest('https://app.test/api/meta/ad-management',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));return {status:res.status,body:await res.json()};}
@@ -67,4 +67,9 @@ test('campaign copy preparation reads only the selected account and does not cre
  const blocked=fixture();assert.equal((await blocked.post({action:'campaignCopySource',accountId:'123',campaignId:'456'})).status,403);assert.equal(blocked.calls.length,0);
  const wrong=fixture({grant:true,campaignAccount:'999'});assert.equal((await wrong.post({action:'campaignCopySource',accountId:'123',campaignId:'456'})).status,403);assert.equal(wrong.calls.filter(c=>c.method==='POST').length,0);
  const good=fixture({grant:true});const result=await good.post({action:'campaignCopySource',accountId:'123',campaignId:'456'});assert.equal(result.status,200);assert.equal(result.body.campaign.id,'456');assert.equal(result.body.campaign.accountId,'123');assert.deepEqual(good.calls.map(c=>[c.path,c.method]),[['456',undefined]]);assert.equal((await good.post({action:'campaignCopySource',accountId:'123',campaignId:'x'})).status,400);assert.equal(good.calls.length,1);
+});
+
+test('campaign copy tree validates ownership before reading its children',async()=>{
+ const wrong=fixture({grant:true,campaignAccount:'999'});assert.equal((await wrong.post({action:'campaignCopyTree',accountId:'123',campaignId:'456'})).status,403);assert.deepEqual(wrong.calls.map(c=>c.path),['456']);
+ const ok=fixture({grant:true});const r=await ok.post({action:'campaignCopyTree',accountId:'123',campaignId:'456'});assert.equal(r.status,200);assert.equal(r.body.adsets.more,false);assert.equal(r.body.ads.more,false);assert.deepEqual(ok.calls.map(c=>c.path),['456','456/adsets','456/ads']);assert(ok.calls.every(c=>!c.method));
 });

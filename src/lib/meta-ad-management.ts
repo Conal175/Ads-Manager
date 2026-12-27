@@ -6,7 +6,8 @@ export class MetaAdsError extends Error {
 }
 export function validId(id: unknown): id is string { return typeof id === 'string' && /^\d{1,30}$/.test(id); }
 export async function graphAds(token: string, version: string, path: string, params: Record<string,string>, method: 'GET'|'POST' = 'GET', fetcher: Fetcher = fetch): Promise<Record<string, unknown>> {
- if (!token.trim() || !/^v\d{2}\.0$/.test(version) || !(path === 'me/adaccounts' && method === 'GET') && !/^(act_\d+|\d+)(\/(campaigns|insights))?$/.test(path)) throw new Error('Invalid configuration');
+ const allowed=path==='me/adaccounts'&&method==='GET'||/^(act_\d+|\d+)(\/(campaigns|insights))?$/.test(path)||method==='GET'&&/^\d+\/(adsets|ads)$/.test(path);
+ if (!token.trim() || !/^v\d{2}\.0$/.test(version) || !allowed) throw new Error('Invalid configuration');
  const url = new URL(`https://graph.facebook.com/${version}/${path}`);
  const body = new URLSearchParams(params);
  if (method === 'GET') for (const [k,v] of body) url.searchParams.set(k,v);
@@ -28,4 +29,15 @@ export function parseAdAccounts(data:Record<string,unknown>) {
  if(!Array.isArray(data.data)) throw new Error('Danh sách tài khoản không hợp lệ.');
  const accounts=data.data.slice(0,100).filter((v:unknown)=>v && typeof v==='object'&&!Array.isArray(v)).map((v:Record<string,unknown>)=>({id:typeof v.account_id==='string'?v.account_id:typeof v.id==='string'?v.id.replace(/^act_/,''):'',name:typeof v.name==='string'?v.name:''})).filter((v:{id:string;name:string})=>validId(v.id)&&v.name);
  return {accounts,more:Boolean((data.paging as {next?:unknown}|undefined)?.next)||data.data.length>100};
+}
+
+/** Sanitizes child lists and explicitly marks omitted or additional rows. */
+export function parseCampaignChildren(data:Record<string,unknown>,campaignId:string,kind:'adsets'|'ads'){
+ if(!Array.isArray(data.data))throw new Error('Danh sách con của chiến dịch không hợp lệ.');
+ let skipped=0;const children=data.data.slice(0,100).flatMap((v:unknown)=>{
+  if(!v||typeof v!=='object'||Array.isArray(v)){skipped++;return [];}
+  const r=v as Record<string,unknown>;if(!validId(r.id)||typeof r.name!=='string'||r.campaign_id!==campaignId||(kind==='ads'&&!validId(r.adset_id))){skipped++;return [];}
+  return [{id:r.id,name:r.name,status:typeof r.status==='string'?r.status:null,effectiveStatus:typeof r.effective_status==='string'?r.effective_status:null,...(kind==='ads'?{adsetId:r.adset_id as string}:{})}];
+ });
+ return {children,more:Boolean((data.paging as {next?:unknown}|undefined)?.next)||data.data.length>100,skipped};
 }

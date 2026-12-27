@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from 'next/server';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AppRole} from '@/lib/auth/policy';
-import {graphAds, MetaAdsError, parseCampaigns, parseAdAccounts, validId} from '@/lib/meta-ad-management';
+import {graphAds, MetaAdsError, parseCampaigns, parseAdAccounts, parseCampaignChildren, validId} from '@/lib/meta-ad-management';
 import {INSIGHT_FIELDS, validInsightRequest, cleanInsightRows, validCursor} from '@/lib/meta-insights';
 type Dependencies = {sameOrigin:()=>Promise<boolean>; authClient:()=>Promise<SupabaseClient>; resolveIdentity:(client:SupabaseClient)=>Promise<{authenticated:boolean;role:AppRole|null}>; pool:{query:(sql:string, params?:any[])=>Promise<{rows:any[];rowCount:number|null}>}; graphAds:typeof graphAds};
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -60,11 +60,17 @@ export function createAdManagementHandler(deps:Dependencies) {
    const report=await graphAds(token,version,`act_${body.accountId}/insights`,params);
    return reply(cleanInsightRows(report));
   }
-  if(body.action==='campaignCopySource') {
+  if(body.action==='campaignCopySource' || body.action==='campaignCopyTree') {
    if(!validId(body.campaignId))return reply({error:'ID chiến dịch không hợp lệ.'},400);
    const c=await graphAds(token,version,body.campaignId,{fields:'id,account_id,name,objective,status,effective_status'});
    if(c.id!==body.campaignId || String(c.account_id).replace(/^act_/,'')!==body.accountId)return reply({error:'Chiến dịch không thuộc tài khoản đã chọn.'},403);
-   return reply({campaign:{id:c.id,accountId:body.accountId,name:typeof c.name==='string'?c.name:'',objective:typeof c.objective==='string'?c.objective:null,status:typeof c.status==='string'?c.status:null,effectiveStatus:typeof c.effective_status==='string'?c.effective_status:null}});
+   const campaign={id:c.id,accountId:body.accountId,name:typeof c.name==='string'?c.name:'',objective:typeof c.objective==='string'?c.objective:null,status:typeof c.status==='string'?c.status:null,effectiveStatus:typeof c.effective_status==='string'?c.effective_status:null};
+   if(body.action==='campaignCopySource')return reply({campaign});
+   const [rawSets,rawAds]=await Promise.all([
+    graphAds(token,version,`${body.campaignId}/adsets`,{fields:'id,name,campaign_id,status,effective_status',limit:'100'}),
+    graphAds(token,version,`${body.campaignId}/ads`,{fields:'id,name,campaign_id,adset_id,status,effective_status',limit:'100'})
+   ]);
+   return reply({campaign,adsets:parseCampaignChildren(rawSets,body.campaignId,'adsets'),ads:parseCampaignChildren(rawAds,body.campaignId,'ads')});
   }
   if(body.action==='campaigns') {
    const data=await graphAds(token,version,`act_${body.accountId}/campaigns`,{fields:'id,name,status,effective_status',limit:'100'});
