@@ -73,3 +73,11 @@ test('campaign copy tree validates ownership before reading its children',async(
  const wrong=fixture({grant:true,campaignAccount:'999'});assert.equal((await wrong.post({action:'campaignCopyTree',accountId:'123',campaignId:'456'})).status,403);assert.deepEqual(wrong.calls.map(c=>c.path),['456']);
  const ok=fixture({grant:true});const r=await ok.post({action:'campaignCopyTree',accountId:'123',campaignId:'456'});assert.equal(r.status,200);assert.equal(r.body.adsets.more,false);assert.equal(r.body.ads.more,false);assert.deepEqual(ok.calls.map(c=>c.path),['456','456/adsets','456/ads']);assert(ok.calls.every(c=>!c.method));
 });
+test('inspection rechecks account and child ownership, with read-only Graph calls',async()=>{
+ const body={action:'campaignCopyInspect',accountId:'123',campaignId:'456',objectId:'789',kind:'adset'};
+ const denied=fixture();assert.equal((await denied.post(body)).status,403);assert.equal(denied.calls.length,0);
+ const wrong=fixture({grant:true,campaignAccount:'999'});assert.equal((await wrong.post(body)).status,403);assert.deepEqual(wrong.calls.map(c=>c.path),['456']);
+ const child=fixture({grant:true});assert.equal((await child.post(body)).status,403);assert.deepEqual(child.calls.map(c=>c.path),['456','789']);assert(child.calls.every(c=>!c.method));
+ const ok=fixture({grant:true});const result=await ok.post({...body,kind:'campaign',objectId:'456'});assert.equal(result.status,200);assert.equal(result.body.fields.id,'456');assert(!JSON.stringify(result.body).includes('test-secret'));assert(ok.calls.every(c=>!c.method));
+ assert.equal((await ok.post({...body,kind:'campaign'})).status,400);
+});

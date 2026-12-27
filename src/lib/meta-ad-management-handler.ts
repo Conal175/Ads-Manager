@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AppRole} from '@/lib/auth/policy';
 import {graphAds, MetaAdsError, parseCampaigns, parseAdAccounts, parseCampaignChildren, validId} from '@/lib/meta-ad-management';
+import {COPY_INSPECTION_FIELDS, cleanCopyInspection, type InspectionKind} from '@/lib/campaign-copy-inspection';
 import {INSIGHT_FIELDS, validInsightRequest, cleanInsightRows, validCursor} from '@/lib/meta-insights';
 type Dependencies = {sameOrigin:()=>Promise<boolean>; authClient:()=>Promise<SupabaseClient>; resolveIdentity:(client:SupabaseClient)=>Promise<{authenticated:boolean;role:AppRole|null}>; pool:{query:(sql:string, params?:any[])=>Promise<{rows:any[];rowCount:number|null}>}; graphAds:typeof graphAds};
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -71,6 +72,15 @@ export function createAdManagementHandler(deps:Dependencies) {
     graphAds(token,version,`${body.campaignId}/ads`,{fields:'id,name,campaign_id,adset_id,status,effective_status',limit:'100'})
    ]);
    return reply({campaign,adsets:parseCampaignChildren(rawSets,body.campaignId,'adsets'),ads:parseCampaignChildren(rawAds,body.campaignId,'ads')});
+  }
+  if(body.action==='campaignCopyInspect') {
+   if(!validId(body.campaignId)||!validId(body.objectId)||!['campaign','adset','ad'].includes(body.kind)||(body.kind==='campaign'&&body.objectId!==body.campaignId))return reply({error:'Đối tượng kiểm tra không hợp lệ.'},400);
+   const c=await graphAds(token,version,body.campaignId,{fields:'id,account_id'});
+   if(c.id!==body.campaignId||String(c.account_id).replace(/^act_/,'')!==body.accountId)return reply({error:'Chiến dịch không thuộc tài khoản đã chọn.'},403);
+   const kind=body.kind as InspectionKind;
+   const item=await graphAds(token,version,body.objectId,{fields:COPY_INSPECTION_FIELDS[kind].join(',')});
+   if(item.id!==body.objectId||(kind==='campaign'?String(item.account_id).replace(/^act_/,'')!==body.accountId:item.campaign_id!==body.campaignId))return reply({error:'Đối tượng không thuộc chiến dịch đã chọn.'},403);
+   return reply({kind,objectId:body.objectId,...cleanCopyInspection(kind,item)});
   }
   if(body.action==='campaigns') {
    const data=await graphAds(token,version,`act_${body.accountId}/campaigns`,{fields:'id,name,status,effective_status',limit:'100'});
