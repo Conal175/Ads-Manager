@@ -95,7 +95,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div id="ad-source" className="scroll-mt-4 space-y-2"><h2 className="text-lg font-bold">1. Chọn nguồn quảng cáo</h2><p className="text-sm text-slate-600">Ba nguồn cùng nằm trên trang này. Khi đổi nguồn, thông tin chung vẫn được giữ; hãy kiểm tra lại tài khoản, Trang và mẫu đối tượng.</p><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           {
             id: "flow1_drive" as const,
@@ -122,6 +122,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
             <button
               key={f.id}
               type="button"
+              aria-pressed={active}
               onClick={() => onChangeFlowType(f.id)}
               className={`text-left p-4 rounded-xl border-2 transition-all ${
                 active
@@ -143,7 +144,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
             </button>
           );
         })}
-      </div>
+      </div></div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-5">
@@ -290,6 +291,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
           </div>
         </div>
 
+        <h2 id="ad-content" className="scroll-mt-4 text-sm font-bold">4. Nội dung quảng cáo theo nguồn đã chọn</h2>
         {flowType === "flow2_post_id" ? (
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="text-xs font-bold text-slate-800">

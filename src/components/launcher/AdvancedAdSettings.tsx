@@ -1,12 +1,12 @@
 'use client';
 import {launcherFields,type LauncherSettings} from '@/lib/launcher-settings';
 import {checkLauncherDraft} from '@/lib/launcher-readiness';
-const groups=[['Chiến dịch và ngân sách',0,7],['Lịch chạy',7,11],['Đối tượng',11,20],['Vị trí và tối ưu hóa',20,30],['Nội dung quảng cáo',30,launcherFields.length]] as const;
+const groups=[['Chiến dịch và ngân sách',0,7,'ad-campaign'],['Lịch chạy nhóm quảng cáo',7,11,'ad-group'],['Đối tượng',11,20,'ad-audience'],['Vị trí và tối ưu hóa',20,30,'ad-placement'],['Danh tính và nội dung quảng cáo',30,launcherFields.length,'ad-identity']] as const;
 export function AdvancedAdSettings({settings,onChange}:{settings:LauncherSettings;onChange:(next:LauncherSettings)=>void}) {
  const issues=checkLauncherDraft(settings);
  return <section className="space-y-4 rounded-xl border bg-white p-5">
   <div><h2 className="text-lg font-bold">Thiết lập quảng cáo chi tiết</h2><p className="mt-1 text-sm text-amber-800">Các mục dưới đây chỉ để ghi cấu hình trong nháp; kiểm tra bên dưới chỉ phát hiện một số mâu thuẫn, chưa ánh xạ hay gửi Meta. Để trống nghĩa là chưa thiết lập, không phải Meta đã chọn mặc định. Khi có mẫu target phía trên, cần đối chiếu thủ công: các mục này không ghi đè mẫu.</p></div>
-  {groups.map(([title,start,end])=><details key={title} open className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold">{title}</summary><div className="mt-4 grid gap-4 md:grid-cols-2">{launcherFields.slice(start,end).map(field=>{
+  {groups.map(([title,start,end,anchor])=><details id={anchor} key={title} open className="scroll-mt-4 rounded-lg border p-4"><summary className="cursor-pointer font-semibold">{title}</summary><div className="mt-4 grid gap-4 md:grid-cols-2">{launcherFields.slice(start,end).map(field=>{
    const value=settings[field.key];const update=(v:string)=>onChange({...settings,[field.key]:v,...(field.key==='campaignId'||field.key==='campaignMode'?{campaignAccountId:''}:{})});
    const options='options' in field?field.options:undefined;const hint='hint' in field?field.hint:undefined;
    const id=`ad-setting-${field.key}`;
