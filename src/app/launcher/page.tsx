@@ -165,6 +165,9 @@ function LauncherInner() {
     [creativesList, creativeId]
   );
 
+  const eligibleCreative = selectedCreative && selectedCreative.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || selectedCreative.mediaCache.some(m => m.adAccountMetaId.replace(/^act_/, '') === adAccountMetaId.replace(/^act_/, '') && !!m.metaVideoId?.trim() && m.encodingStatus === 'ready')) ? selectedCreative : null;
+  const effectiveCreativeId = flowType === 'flow2_post_id' ? '' : eligibleCreative ? String(eligibleCreative.id) : '';
+
   const dateCompact = getTodayIso().replaceAll("-", "");
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
@@ -176,7 +179,7 @@ function LauncherInner() {
   const postCreativeId = postsList.find((p) => p.effectiveObjectStoryId === effectiveObjectStoryId)?.creativeId;
   const nameCreative = flowType === "flow2_post_id"
     ? creativesList.find((c) => c.id === postCreativeId)
-    : selectedCreative;
+    : eligibleCreative;
   const generatedAdName = nameCreative
     ? mediaAdName(productCode, nameCreative.creativeCode, nameCreative.mediaType, nameCreative.fileName) ?? "Chưa xác định được tên quảng cáo từ file Drive"
     : "Chọn media có tên file Drive để tạo tên quảng cáo";
@@ -195,13 +198,13 @@ function LauncherInner() {
       adAccountIds:
         flowType === "flow2_post_id" ? multiAccountIds : [adAccountMetaId],
       pageMetaId,
-      creativeId: creativeId ? Number(creativeId) : undefined,
-      effectiveObjectStoryId,
+      creativeId: effectiveCreativeId ? Number(effectiveCreativeId) : undefined,
+      effectiveObjectStoryId: flowType === "flow2_post_id" ? effectiveObjectStoryId : "",
       targetPresetCodes: selectedTargetCodes,
-      messagePresetCode,
-      copyVersion,
-      primaryText,
-      headline,
+      messagePresetCode: objective === "MESSAGES" && flowType !== "flow2_post_id" ? messagePresetCode : "",
+      copyVersion: flowType === "flow2_post_id" ? "" : copyVersion,
+      primaryText: flowType === "flow2_post_id" ? "" : primaryText,
+      headline: flowType === "flow2_post_id" ? "" : headline,
       ctaType,
       dailyBudget,
       advancedSettings,
@@ -217,7 +220,7 @@ function LauncherInner() {
     multiAccountIds,
     adAccountMetaId,
     pageMetaId,
-    creativeId,
+    effectiveCreativeId,
     effectiveObjectStoryId,
     selectedTargetCodes,
     messagePresetCode,
@@ -238,9 +241,9 @@ function LauncherInner() {
     flowType, objective, dailyBudget, productCode, pageMetaId, ctaType,
     adAccountMetaId: flowType === "flow2_post_id" ? multiAccountIds[0] || "" : adAccountMetaId,
     adAccountIds: flowType === "flow2_post_id" ? multiAccountIds : [adAccountMetaId],
-    creativeId: creativeId ? Number(creativeId) : undefined,
-    effectiveObjectStoryId, targetPresetCodes: selectedTargetCodes,
-  }), [flowType,objective,dailyBudget,productCode,pageMetaId,ctaType,multiAccountIds,adAccountMetaId,creativeId,effectiveObjectStoryId,selectedTargetCodes]);
+    creativeId: effectiveCreativeId ? Number(effectiveCreativeId) : undefined,
+    effectiveObjectStoryId: flowType === "flow2_post_id" ? effectiveObjectStoryId : "", targetPresetCodes: selectedTargetCodes,
+  }), [flowType,objective,dailyBudget,productCode,pageMetaId,ctaType,multiAccountIds,adAccountMetaId,effectiveCreativeId,effectiveObjectStoryId,selectedTargetCodes]);
   const preflightRequest = useRef(0);
   useEffect(() => {
     const id = ++preflightRequest.current;
@@ -384,13 +387,12 @@ function LauncherInner() {
         </span>
       </div>
 
-      <div className="rounded-xl border bg-white p-4 text-sm space-y-2">
-        <p className="font-semibold">Dữ liệu chuẩn bị quảng cáo trên web</p>
+      <details className="rounded-xl border bg-white p-4 text-sm space-y-2">
+        <summary className="cursor-pointer font-semibold">Dữ liệu đã lưu trên web</summary>
         <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Đây là số lượng đã lưu, không bao gồm danh sách Meta vừa tải; dữ liệu có thể chưa mới.</p>
         <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border px-3 py-2 disabled:opacity-50">{loading ? 'Đang tải…' : 'Làm mới dữ liệu đã lưu'}</button>
         <p className="text-xs text-slate-500">Làm mới chỉ đọc dữ liệu ứng dụng; không đồng bộ hay tạo quảng cáo trên Meta.</p>
-      </div>
-      {mainTab === "builder" && <LiveMetaSources onAccounts={items=>{setLiveAccounts(items);setAdAccountMetaId("");setMultiAccountIds([]);}} onPages={items=>{setLivePages(items);setPageMetaId("");}}/>}
+      </details>
       <FeedbackBanner
         message={banner}
         variant="info"
@@ -399,10 +401,8 @@ function LauncherInner() {
 
       {mainTab === "builder" && (
         <>
-        <nav aria-label="Đi tới các phần tạo quảng cáo" className="flex flex-wrap gap-2 rounded-xl border bg-white p-3 text-sm">
-          {[['ad-source','1. Nguồn'],['ad-campaign','2. Chiến dịch'],['ad-group','3. Nhóm quảng cáo'],['ad-content','4. Nội dung quảng cáo'],['ad-review','5. Xem lại']].map(([id,label])=><a key={id} href={`#${id}`} onClick={()=>{const target=document.getElementById(id);if(target instanceof HTMLDetailsElement)target.open=true;}} className="rounded-lg border px-3 py-2 font-semibold text-indigo-700 hover:bg-indigo-50">{label}</a>)}
-        </nav>
         <LauncherFormSection
+          sourcesPanel={<LiveMetaSources onAccounts={items=>{setLiveAccounts(items);setAdAccountMetaId("");setMultiAccountIds([]);}} onPages={items=>{setLivePages(items);setPageMetaId("");}}/>}
           flowType={flowType}
             onChangeFlowType={(f) => {
               setFlowType(f);
@@ -483,10 +483,10 @@ function LauncherInner() {
         {/^\d{1,30}$/.test(campaignLookupAccount) && <CampaignPicker key={campaignLookupAccount} accountId={campaignLookupAccount} onChoose={id=>{setAdvancedSettings(prev=>({...prev,campaignMode:"existing",campaignId:id,campaignAccountId:campaignLookupAccount}));setBanner(`Đã chọn chiến dịch ${id} cho bản nháp. Cần xác minh lại tài khoản và mục tiêu trước khi tạo quảng cáo.`);}}/>}
         {flowType === "flow2_post_id" && multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
         {advancedSettings.campaignId && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
-        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings}/>
+        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective}/>
         <AdDraftCopies getSource={buildPayload} creatives={creativesList} posts={postsList} onSaved={loadAll} onBusyChange={setCopySaving}/>
         <details id="ad-review" className="scroll-mt-4 rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết nằm trong mục rà soát phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
-          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',flowType==='flow2_post_id'?multiAccountIds.join(', '):adAccountMetaId],['Trang',pageMetaId],['Ngân sách ngày / nhóm (VNĐ)',String(dailyBudget)],['CTA',ctaType],['Post ID',flowType==='flow2_post_id'?effectiveObjectStoryId:'Không áp dụng cho luồng này'],['Media trong kho',flowType!=='flow2_post_id'?(selectedCreative?`${selectedCreative.creativeCode} · ${selectedCreative.fileName}`:creativeId):'Không áp dụng cho luồng này'],['Mẫu target',selectedTargetCodes.join(', ')],['Mẫu tin nhắn',messagePresetCode],['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName],['Tiêu đề',flowType==='flow2_post_id'?'Dùng nội dung bài viết có sẵn':headline],['Nội dung chính',flowType==='flow2_post_id'?'Dùng nội dung bài viết có sẵn':primaryText]
+          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',flowType==='flow2_post_id'?multiAccountIds.join(', '):adAccountMetaId],['Trang',pageMetaId],['Ngân sách ngày / nhóm (VNĐ)',String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...(objective==='MESSAGES' && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName]
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
         </>
       )}

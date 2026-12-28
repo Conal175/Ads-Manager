@@ -50,6 +50,7 @@ export interface LauncherBuilderFormProps {
   messagePresetCode: string;
   onChangeMessagePresetCode: (code: string) => void;
   rightPanel: React.ReactNode;
+  sourcesPanel: React.ReactNode;
 }
 
 export function LauncherFormSection(props: LauncherBuilderFormProps) {
@@ -92,6 +93,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
     messagePresetCode,
     onChangeMessagePresetCode,
     rightPanel,
+    sourcesPanel,
   } = props;
 
   return (
@@ -149,6 +151,8 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-5">
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Thông tin chung</p><h2 className="mt-1 text-lg font-bold text-slate-900">Chiến dịch & tài khoản</h2><p className="mt-1 text-sm text-slate-500">Chọn thông tin áp dụng cho nguồn đang dùng.</p></div>
+        {sourcesPanel}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -274,7 +278,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Nút kêu gọi hành động (CTA)
+                {flowType === "flow2_post_id" ? "CTA tham khảo của bài viết" : "Nút kêu gọi hành động (CTA)"}
               </label>
               <select
                 value={ctaType}
@@ -288,11 +292,12 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 <option value="SHOP_NOW">SHOP_NOW (Mua ngay)</option>
                 <option value="LEARN_MORE">LEARN_MORE (Tìm hiểu thêm)</option>
               </select>
+              {flowType === "flow2_post_id" && <p className="mt-1 text-xs text-slate-500">CTA nhập ở đây chỉ dùng kiểm tra nháp; không thay đổi CTA của bài viết hiện có.</p>}
             </div>
           </div>
         </div>
 
-        <h2 id="ad-content" className="scroll-mt-4 text-sm font-bold">4. Nội dung quảng cáo theo nguồn đã chọn</h2>
+        <h2 id="ad-content" className="scroll-mt-4 text-sm font-bold">{flowType === "flow2_post_id" ? "Bài viết có sẵn" : flowType === "flow3_video_id" ? "Video đã có & nội dung mới" : "Video Drive & nội dung quảng cáo"}</h2>
         {flowType === "flow2_post_id" ? (
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="text-xs font-bold text-slate-800">
@@ -333,7 +338,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {flowType === "flow3_video_id"
-                    ? "Chọn Creative đã có trong meta_media_cache"
+                    ? "Chọn video đã có ID Meta cho tài khoản này"
                     : "Chọn Video từ Kho Google Drive"}
                 </label>
                 <select
@@ -341,10 +346,11 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                   onChange={(e) => onChangeCreativeId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
                 >
-                  <option value="">Chọn media đã lưu</option>
-                  {creativesList.map((c) => {
+                  <option value="">Chọn video đã lưu</option>
+                  {creativeId && !creativesList.some(c => String(c.id) === creativeId && c.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || c.mediaCache.some(m => m.adAccountMetaId.replace(/^act_/, '') === adAccountMetaId.replace(/^act_/, '') && !!m.metaVideoId?.trim() && m.encodingStatus === 'ready'))) && <option value={creativeId}>Lựa chọn cũ không phù hợp — hãy chọn lại</option>}
+                  {creativesList.filter(c => c.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || c.mediaCache.some(m => m.adAccountMetaId.replace(/^act_/, '') === adAccountMetaId.replace(/^act_/, '') && !!m.metaVideoId?.trim() && m.encodingStatus === 'ready'))).map((c) => {
                     const hasCache = c.mediaCache.some(
-                      (m) => m.adAccountMetaId === adAccountMetaId
+                      (m) => m.adAccountMetaId.replace(/^act_/, '') === adAccountMetaId.replace(/^act_/, '') && !!m.metaVideoId?.trim() && m.encodingStatus === 'ready'
                     );
                     return (
                       <option key={c.id} value={c.id}>
@@ -354,6 +360,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                     );
                   })}
                 </select>
+                {flowType === "flow3_video_id" && <p className="mt-1 text-xs text-slate-500">Chỉ hiện video có ID đã lưu và trạng thái sẵn sàng cho tài khoản đã chọn. Chưa xác minh lại trên Meta.</p>}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -424,7 +431,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
             </div>
           </div>
 
-          <div>
+          {objective === "MESSAGES" && flowType !== "flow2_post_id" && <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Mẫu Tin nhắn chào & Câu hỏi gợi ý
             </label>
@@ -448,7 +455,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
                 )}
               </div>
             )}
-          </div>
+          </div>}
         </div>
         </div>
         {rightPanel}

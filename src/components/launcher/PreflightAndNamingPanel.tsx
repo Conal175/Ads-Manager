@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Bookmark,
   ShieldCheck,
   XCircle,
   AlertTriangle,
@@ -39,11 +38,8 @@ export function PreflightAndNamingPanel({
 }: PreflightAndNamingPanelProps) {
   return (
     <div className="lg:col-span-5 space-y-5">
-      <div className="bg-slate-900 text-white rounded-xl p-4 space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
-          <Bookmark className="w-3.5 h-3.5" />
-          Tự động đặt tên chuẩn (Auto-Naming Real-time)
-        </div>
+      <details className="bg-slate-900 text-white rounded-xl p-4 space-y-2.5">
+        <summary className="cursor-pointer text-sm font-semibold text-blue-200">Tên gợi ý cho bản nháp</summary>
         <div className="space-y-2 text-xs font-mono">
           <div>
             <div className="text-[10px] text-slate-400">CAMPAIGN NAME</div>
@@ -61,7 +57,7 @@ export function PreflightAndNamingPanel({
             <div className="mt-1 text-slate-300 font-sans">Tên quảng cáo thêm tên file media khi xác định được. Tên này chưa khớp cấu trúc đối chiếu Sheet hiện tại, nên có thể cần kiểm tra thủ công khi đánh giá.</div>
           </div>
         </div>
-      </div>
+      </details>
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
@@ -81,7 +77,8 @@ export function PreflightAndNamingPanel({
         </div>
 
         <p className="text-xs text-amber-800">Kiểm tra này không kiểm tra các thiết lập chi tiết phía dưới và không xác nhận quyền hay tính hợp lệ trên Meta.</p>
-        <div className="space-y-2">
+        <details className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">Xem chi tiết kiểm tra ({preflightChecks.filter(c=>c.level==='error').length} mục cần bổ sung)</summary>
+        <div className="mt-3 space-y-2">
           {preflightChecks.map((chk) => (
             <div
               key={chk.id}
@@ -106,7 +103,7 @@ export function PreflightAndNamingPanel({
               </div>
             </div>
           ))}
-        </div>
+        </div></details>
 
         {translatedError && (
           <div className="p-3.5 rounded-xl bg-red-50 border-2 border-red-300 text-xs text-red-900 space-y-1">
