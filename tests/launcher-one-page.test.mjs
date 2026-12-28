@@ -2,7 +2,7 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {r
 test('three sources stay on one page with source-specific inputs and disabled launch',()=>{
  const page=readFileSync('src/app/launcher/page.tsx','utf8'),form=readFileSync('src/components/launcher/LauncherFormSection.tsx','utf8'),advanced=readFileSync('src/components/launcher/AdvancedAdSettings.tsx','utf8');
  for(const flow of ['flow1_drive','flow2_post_id','flow3_video_id'])assert(form.includes(flow),flow);
- assert(form.includes('aria-pressed={active}'));assert(form.includes('thông tin chung vẫn được giữ'));assert(form.includes('sourcesPanel'));assert(advanced.includes('Thiết lập bổ sung (tùy chọn)'));assert(page.includes('id="ad-review"'));
+ assert(form.includes('aria-pressed={active}'));assert(form.includes('thông tin chung vẫn được giữ'));assert(form.includes('sourcesPanel'));assert(advanced.includes('Kiểm tra và rà soát thiết lập nháp'));assert(page.includes('id="ad-review"'));
  assert(readFileSync('src/components/launcher/PreflightAndNamingPanel.tsx','utf8').includes('disabled={true}'));
 });
 test('irrelevant data is omitted from submitted draft while source-specific inputs remain separated',()=>{
