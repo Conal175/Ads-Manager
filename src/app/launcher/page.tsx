@@ -9,6 +9,7 @@ import { mediaAdName } from "@/lib/launcher-naming";
 import { restoreLauncherDraft } from "@/lib/launcher-draft";
 import { emptyLauncherSettings } from "@/lib/launcher-settings";
 import { AdDraftCopies } from "@/components/launcher/AdDraftCopies";
+import { LiveMetaSources, type LauncherAccount, type LauncherPage } from '@/components/launcher/LiveMetaSources';
 import { CampaignPicker } from "@/components/launcher/CampaignPicker";
 import { AdvancedAdSettings } from "@/components/launcher/AdvancedAdSettings";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
@@ -40,6 +41,8 @@ function LauncherInner() {
   >([]);
   const [adAccounts, setAdAccounts] = useState<MetaAssetDTO[]>([]);
   const [fanpages, setFanpages] = useState<MetaAssetDTO[]>([]);
+  const [liveAccounts,setLiveAccounts]=useState<LauncherAccount[]|null>(null);
+  const [livePages,setLivePages]=useState<LauncherPage[]|null>(null);
   const [creativesList, setCreativesList] = useState<CreativeDTO[]>([]);
   const [postsList, setPostsList] = useState<MetaPostDTO[]>([]);
   const [presetsList, setPresetsList] = useState<AdPresetDTO[]>([]);
@@ -383,10 +386,11 @@ function LauncherInner() {
 
       <div className="rounded-xl border bg-white p-4 text-sm space-y-2">
         <p className="font-semibold">Dữ liệu chuẩn bị quảng cáo trên web</p>
-        <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Dữ liệu có thể chưa mới; không tự truy vấn Meta.</p>
+        <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Đây là số lượng đã lưu, không bao gồm danh sách Meta vừa tải; dữ liệu có thể chưa mới.</p>
         <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border px-3 py-2 disabled:opacity-50">{loading ? 'Đang tải…' : 'Làm mới dữ liệu đã lưu'}</button>
         <p className="text-xs text-slate-500">Làm mới chỉ đọc dữ liệu ứng dụng; không đồng bộ hay tạo quảng cáo trên Meta.</p>
       </div>
+      {mainTab === "builder" && <LiveMetaSources onAccounts={items=>{setLiveAccounts(items);setAdAccountMetaId("");setMultiAccountIds([]);}} onPages={items=>{setLivePages(items);setPageMetaId("");}}/>}
       <FeedbackBanner
         message={banner}
         variant="info"
@@ -412,7 +416,7 @@ function LauncherInner() {
             onChangeObjective={setObjective}
             dailyBudget={dailyBudget}
             onChangeDailyBudget={setDailyBudget}
-            adAccounts={adAccounts}
+            adAccounts={liveAccounts ?? adAccounts}
             adAccountMetaId={adAccountMetaId}
             onChangeAdAccountMetaId={setAdAccountMetaId}
             multiAccountIds={multiAccountIds}
@@ -423,7 +427,7 @@ function LauncherInner() {
                   : [...prev, metaId]
               )
             }
-            fanpages={fanpages}
+            fanpages={livePages ?? fanpages}
             pageMetaId={pageMetaId}
             onChangePageMetaId={setPageMetaId}
             ctaType={ctaType}

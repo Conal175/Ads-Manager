@@ -6,9 +6,10 @@ import type {
   AdPresetDTO,
   CreativeDTO,
   LauncherFlowType,
-  MetaAssetDTO,
   MetaPostDTO,
 } from "@/types/domain";
+
+import type {LauncherAccount,LauncherPage} from './LiveMetaSources';
 
 export interface LauncherBuilderFormProps {
   flowType: LauncherFlowType;
@@ -20,12 +21,12 @@ export interface LauncherBuilderFormProps {
   onChangeObjective: (obj: "MESSAGES" | "CONVERSIONS" | "TRAFFIC") => void;
   dailyBudget: number;
   onChangeDailyBudget: (val: number) => void;
-  adAccounts: MetaAssetDTO[];
+  adAccounts: LauncherAccount[];
   adAccountMetaId: string;
   onChangeAdAccountMetaId: (val: string) => void;
   multiAccountIds: string[];
   onToggleMultiAccount: (metaId: string) => void;
-  fanpages: MetaAssetDTO[];
+  fanpages: LauncherPage[];
   pageMetaId: string;
   onChangePageMetaId: (val: string) => void;
   ctaType: string;
