@@ -1,0 +1,20 @@
+import type {AdCreateStep} from './meta-post-ad-plan';
+export type CreateResult={status:'accepted';id:string}|{status:'rejected';code?:number}|{status:'unknown'};
+/** One request only. The caller is responsible for a durable single-use claim and recording before and after. */
+export async function sendPausedAdStep(token:string,version:string,step:AdCreateStep,fetcher:typeof fetch=fetch):Promise<CreateResult>{
+ if(!token.trim()||!/^v\d{2}\.0$/.test(version)||!/^act_\d{1,30}\/(campaigns|adsets|adcreatives|ads)$/.test(step.path))throw Error('Cấu hình Meta không hợp lệ.');
+ const edge=step.path.split('/')[1];
+ if((step.stage==='campaign'&&edge!=='campaigns')||(step.stage==='adset'&&edge!=='adsets')||(step.stage==='creative'&&edge!=='adcreatives')||(step.stage==='ad'&&edge!=='ads'))throw Error('Bước không hợp lệ.');
+ if(step.stage!=='creative'&&step.params.status!=='PAUSED')throw Error('Chỉ hỗ trợ tạo ở trạng thái tạm dừng.');
+ const url=new URL(`https://graph.facebook.com/${version}/${step.path}`);
+ let response:Response;try{response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token.trim()}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(step.params).toString(),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});}catch{return {status:'unknown'};}
+ let body:unknown;try{body=await response.json();}catch{return {status:'unknown'};}
+ if(!body||typeof body!=='object'||Array.isArray(body))return {status:'unknown'};
+ const data=body as Record<string,unknown>;
+ if(response.ok&&typeof data.id==='string'&&/^\d{1,30}$/.test(data.id)&&!data.error)return {status:'accepted',id:data.id};
+ // Only a well-formed Meta client-error rejection is definite. Timeouts, rate limits,
+ // server failures and unexpected replies remain unknown and must never be retried automatically.
+ const error=data.error && typeof data.error==='object'&&!Array.isArray(data.error)?data.error as Record<string,unknown>:null;
+ if(response.status>=400&&response.status<500&&response.status!==429&&error&&typeof error.code==='number'&&[10,100,190,200].includes(error.code)&&error.is_transient!==true)return {status:'rejected',code:error.code};
+ return {status:'unknown'};
+}
