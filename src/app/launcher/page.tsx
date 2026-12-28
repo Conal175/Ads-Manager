@@ -402,6 +402,15 @@ function LauncherInner() {
       {mainTab === "builder" && (
         <>
         <LauncherFormSection
+          campaignMode={advancedSettings.campaignMode}
+          campaignId={advancedSettings.campaignId}
+          onChangeCampaignMode={value=>setAdvancedSettings(prev=>({...prev,campaignMode:value,campaignAccountId:''}))}
+          onChangeCampaignId={value=>setAdvancedSettings(prev=>({...prev,campaignId:value,campaignAccountId:''}))}
+          campaignLookupPanel={<>
+            {/^\d{1,30}$/.test(campaignLookupAccount) && <CampaignPicker key={campaignLookupAccount} accountId={campaignLookupAccount} onChoose={id=>{setAdvancedSettings(prev=>({...prev,campaignMode:"existing",campaignId:id,campaignAccountId:campaignLookupAccount}));setBanner(`Đã chọn chiến dịch ${id} cho bản nháp. Cần xác minh lại tài khoản và mục tiêu trước khi tạo quảng cáo.`);}}/>}
+            {flowType === "flow2_post_id" && multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
+            {advancedSettings.campaignId && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
+          </>}
           sourcesPanel={<LiveMetaSources onAccounts={items=>{setLiveAccounts(items);setAdAccountMetaId("");setMultiAccountIds([]);}} onPages={items=>{setLivePages(items);setPageMetaId("");}}/>}
           flowType={flowType}
             onChangeFlowType={(f) => {
@@ -464,7 +473,14 @@ function LauncherInner() {
             )}
             messagePresetCode={messagePresetCode}
             onChangeMessagePresetCode={setMessagePresetCode}
-          rightPanel={
+
+        />
+        {flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
+        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective}/>
+        <AdDraftCopies getSource={buildPayload} creatives={creativesList} posts={postsList} onSaved={loadAll} onBusyChange={setCopySaving}/>
+        <details id="ad-review" className="scroll-mt-4 rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết nằm trong mục rà soát phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
+          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',flowType==='flow2_post_id'?multiAccountIds.join(', '):adAccountMetaId],['Trang',pageMetaId],['Ngân sách ngày / nhóm (VNĐ)',String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...(objective==='MESSAGES' && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName]
+        ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
             <PreflightAndNamingPanel
               generatedCampaignName={generatedCampaignName}
               generatedAdsetName={generatedAdsetName}
@@ -477,17 +493,6 @@ function LauncherInner() {
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
             />
-          }
-        />
-        {flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
-        {/^\d{1,30}$/.test(campaignLookupAccount) && <CampaignPicker key={campaignLookupAccount} accountId={campaignLookupAccount} onChoose={id=>{setAdvancedSettings(prev=>({...prev,campaignMode:"existing",campaignId:id,campaignAccountId:campaignLookupAccount}));setBanner(`Đã chọn chiến dịch ${id} cho bản nháp. Cần xác minh lại tài khoản và mục tiêu trước khi tạo quảng cáo.`);}}/>}
-        {flowType === "flow2_post_id" && multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
-        {advancedSettings.campaignId && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
-        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective}/>
-        <AdDraftCopies getSource={buildPayload} creatives={creativesList} posts={postsList} onSaved={loadAll} onBusyChange={setCopySaving}/>
-        <details id="ad-review" className="scroll-mt-4 rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết nằm trong mục rà soát phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
-          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',flowType==='flow2_post_id'?multiAccountIds.join(', '):adAccountMetaId],['Trang',pageMetaId],['Ngân sách ngày / nhóm (VNĐ)',String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...(objective==='MESSAGES' && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName]
-        ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
         </>
       )}
 
