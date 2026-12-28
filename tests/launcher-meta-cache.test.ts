@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {LAUNCHER_CACHE_TTL_MS,readLauncherCache,writeLauncherCache} from '../src/lib/launcher-meta-cache';
+function storage(){const values=new Map<string,string>();return {getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);},removeItem:(key:string)=>{values.delete(key);}};}
+test('snapshots are scoped by user and list and expire after 30 minutes',()=>{const s=storage(),now=10000000;writeLauncherCache(s,'user-a','campaigns:123',{campaigns:[{id:'1'}],more:true},now);assert.deepEqual(readLauncherCache(s,'user-a','campaigns:123',now)?.data,{campaigns:[{id:'1'}],more:true});assert.equal(readLauncherCache(s,'user-b','campaigns:123',now),null);assert.equal(readLauncherCache(s,'user-a','campaigns:456',now),null);assert.equal(readLauncherCache(s,'user-a','campaigns:123',now+LAUNCHER_CACHE_TTL_MS+1),null);});
+test('invalid, future and unavailable storage is ignored safely',()=>{const s=storage();writeLauncherCache(s,'a','pages',[],100);assert.equal(readLauncherCache(s,'a','pages',99),null);assert.equal(readLauncherCache({getItem:()=>{throw Error('blocked');},removeItem:()=>{}},'a','pages'),null);assert.doesNotThrow(()=>writeLauncherCache({setItem:()=>{throw Error('full');}},'a','pages',[]));});

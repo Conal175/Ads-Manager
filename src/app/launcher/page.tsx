@@ -414,7 +414,7 @@ function LauncherInner() {
             {flowType === "flow2_post_id" && multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
             {advancedSettings.campaignId && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
           </>}
-          sourcesPanel={<LiveMetaSources onAccounts={items=>{setLiveAccounts(items);setAdAccountMetaId("");setMultiAccountIds([]);}} onPages={items=>{setLivePages(items);setPageMetaId("");}}/>}
+          sourcesPanel={<LiveMetaSources onAccounts={(items,restored)=>{setLiveAccounts(items);if(!restored){setAdAccountMetaId("");setMultiAccountIds([]);}}} onPages={(items,restored)=>{setLivePages(items);if(!restored)setPageMetaId("");}}/>}
           flowType={flowType}
             onChangeFlowType={(f) => {
               setFlowType(f);
