@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { AccountCombobox } from "./AccountCombobox";
 import { filterLauncherAccounts } from "@/lib/launcher-account-search";
 import { AdvancedSettingRows } from "./AdvancedAdSettings";
 import type { LauncherSettings } from "@/lib/launcher-settings";
@@ -87,7 +88,6 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
  const [accountSearch,setAccountSearch]=React.useState('');
  const query=accountSearch.trim().toLocaleLowerCase('vi-VN');
  const filteredAccounts=filterLauncherAccounts(adAccounts,accountSearch);
- const selectedAccount=adAccounts.find(a=>a.metaId===adAccountMetaId);
 
  const advancedRows=(section:"campaign"|"group"|"ad")=>advancedSettings && onChangeAdvancedSettings ? <AdvancedSettingRows settings={advancedSettings} onChange={onChangeAdvancedSettings} flowType={flowType} objective={objective} section={section}/> : null;
  const postFlow=flowType === "flow2_post_id";
@@ -105,9 +105,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
   <TableSection number="2" title="Chiến dịch" subtitle="Tài khoản, mục tiêu và chiến dịch" tone="blue">
    <Row label="Tải danh sách">{sourcesPanel}</Row>
    <Row label={postFlow?'Tài khoản quảng cáo':'Tài khoản quảng cáo đích'} htmlFor={postFlow?undefined:'draft-account'} hint={postFlow?'Có thể chọn nhiều tài khoản để chuẩn bị bản nháp.':'Chọn tài khoản sử dụng cho bản nháp.'}>
-    <div className="space-y-2"><label htmlFor="draft-account-search" className="sr-only">Tìm tài khoản quảng cáo theo tên hoặc ID</label><input id="draft-account-search" type="search" value={accountSearch} onChange={e=>setAccountSearch(e.target.value)} placeholder="Tìm tài khoản theo tên hoặc ID" className={inputClass}/>
-    {postFlow?<fieldset><legend className="sr-only">Chọn tài khoản quảng cáo</legend><div className="grid gap-2 sm:grid-cols-2">{filteredAccounts.map(a=><label key={a.metaId} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input type="checkbox" checked={multiAccountIds.includes(a.metaId)} onChange={()=>onToggleMultiAccount(a.metaId)}/><span>{a.name} <span className="text-xs text-slate-500">· {a.metaId}</span></span></label>)}</div>{query&&<p className="mt-2 text-xs text-slate-500">Đang chọn {multiAccountIds.length} tài khoản; tài khoản đã chọn vẫn được giữ khi lọc.</p>}</fieldset>:<select id="draft-account" value={adAccountMetaId} onChange={e=>onChangeAdAccountMetaId(e.target.value)} className={inputClass}><option value="">Chọn tài khoản</option>{selectedAccount&&!filteredAccounts.some(a=>a.metaId===selectedAccount.metaId)&&<option value={selectedAccount.metaId} hidden>{selectedAccount.name} · {selectedAccount.metaId} (đang chọn)</option>}{filteredAccounts.map(a=><option key={a.metaId} value={a.metaId}>{a.name} · {a.metaId}{a.accountStatus == null?' — chưa rõ trạng thái':a.accountStatus!==1?' — không hoạt động':''}</option>)}</select>}
-    {adAccounts.length===0?<p className="text-sm text-slate-500">Chưa có tài khoản. Hãy tải danh sách phía trên.</p>:query&&!filteredAccounts.length?<p className="text-sm text-slate-500">Không tìm thấy tài khoản phù hợp.</p>:null}</div>
+    {postFlow?<div className="space-y-2"><label htmlFor="draft-account-search" className="sr-only">Tìm tài khoản quảng cáo theo tên hoặc ID</label><input id="draft-account-search" type="search" value={accountSearch} onChange={e=>setAccountSearch(e.target.value)} placeholder="Tìm tài khoản theo tên hoặc ID" className={inputClass}/><fieldset><legend className="sr-only">Chọn tài khoản quảng cáo</legend><div className="grid gap-2 sm:grid-cols-2">{filteredAccounts.map(a=><label key={a.metaId} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><input type="checkbox" checked={multiAccountIds.includes(a.metaId)} onChange={()=>onToggleMultiAccount(a.metaId)}/><span>{a.name} <span className="text-xs text-slate-500">· {a.metaId}</span></span></label>)}</div>{query&&<p className="mt-2 text-xs text-slate-500">Đang chọn {multiAccountIds.length} tài khoản; tài khoản đã chọn vẫn được giữ khi lọc.</p>}</fieldset>{adAccounts.length===0?<p className="text-sm text-slate-500">Chưa có tài khoản. Hãy tải danh sách phía trên.</p>:query&&!filteredAccounts.length?<p className="text-sm text-slate-500">Không tìm thấy tài khoản phù hợp.</p>:null}</div>:<AccountCombobox accounts={adAccounts} value={adAccountMetaId} onChange={onChangeAdAccountMetaId}/>}
    </Row>
    <Row label="Sản phẩm" htmlFor="draft-product"><select id="draft-product" value={productCode} onChange={e=>onChangeProductCode(e.target.value)} className={inputClass}><option value="">Chọn sản phẩm</option>{productsList.map(p=><option key={p.id} value={p.code}>{p.code} — {p.name}</option>)}</select></Row>
    <Row label="Mục tiêu" htmlFor="draft-objective"><select id="draft-objective" value={objective} onChange={e=>onChangeObjective(e.target.value as typeof objective)} className={inputClass}><option value="MESSAGES">Tin nhắn</option><option value="CONVERSIONS">Chuyển đổi</option><option value="TRAFFIC">Lưu lượng</option></select></Row>
