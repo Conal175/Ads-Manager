@@ -10,6 +10,7 @@ import { restoreLauncherDraft } from "@/lib/launcher-draft";
 import { emptyLauncherSettings } from "@/lib/launcher-settings";
 import { AdDraftCopies } from "@/components/launcher/AdDraftCopies";
 import { LiveMetaSources, type LauncherAccount, type LauncherPage } from '@/components/launcher/LiveMetaSources';
+import { MetaPostPicker } from "@/components/launcher/MetaPostPicker";
 import { CampaignPicker } from "@/components/launcher/CampaignPicker";
 import { AdvancedAdSettings } from "@/components/launcher/AdvancedAdSettings";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
@@ -402,6 +403,7 @@ function LauncherInner() {
       {mainTab === "builder" && (
         <>
         <LauncherFormSection
+          metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={setEffectiveObjectStoryId}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
           onChangeAdvancedSettings={setAdvancedSettings}
           copiesPanel={<AdDraftCopies getSource={buildPayload} creatives={creativesList} posts={postsList} onSaved={loadAll} onBusyChange={setCopySaving}/>}

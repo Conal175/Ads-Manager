@@ -85,3 +85,8 @@ test('isolates failures and joins independent detail responses by post ID',async
  const result=await (await createPageReader('page','v24.0',fake,'123')).listPosts('123');
  assert.equal(result.posts[0].permalinkUrl,'https://www.facebook.com/first');assert.equal(result.posts[1].permalinkUrl,'https://www.facebook.com/second');assert.equal(result.posts[0].attachments[0].imageUrl,'https://scontent.fbcdn.net/img.jpg');assert(result.unavailableFields.some(e=>e.field==='reactions'&&e.code===10));assert(result.unavailableFields.some(e=>e.field==='comments'&&e.code===10));assert(!JSON.stringify(result).includes('private token'));
 });
+
+test('post summaries paginate without fetching optional fields or exposing page token',async()=>{
+ const urls:string[]=[];const f:typeof fetch=async(input)=>{const u=new URL(String(input));urls.push(u.toString());if(u.pathname.endsWith('/123'))return Response.json({id:'123',name:'Page',access_token:'private-token'});if(u.searchParams.get('after')==='next')return Response.json({data:[{id:'123_2',message:'two'}]});return Response.json({data:[{id:'123_1',message:'one',created_time:'2026-01-01'}],paging:{next:'https://ignored',cursors:{after:'next'}}});};
+ const reader=await createPageReader('read-token','v24.0',f);const result=await reader.listPostSummaries('123');assert.equal(result.posts.length,2);assert.equal(result.more,false);assert.equal(result.skipped,0);assert(!JSON.stringify(result).includes('private-token'));assert.equal(urls.length,3);
+});
