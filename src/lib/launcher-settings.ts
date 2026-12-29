@@ -33,6 +33,9 @@ export const launcherFields = [
  {key:'instagramId',label:'Tài khoản Instagram / danh tính khác',kind:'text'},
  {key:'creativeFormat',label:'Định dạng nội dung dự kiến',kind:'text'},
  {key:'description',label:'Mô tả bổ sung',kind:'textarea'},
+ {key:'buyingType',label:'Cách mua dự kiến',kind:'text'},
+ {key:'messagingChannel',label:'Ứng dụng nhận tin nhắn dự kiến',kind:'text'},
+ {key:'otherDestination',label:'Nơi chuyển đổi khác dự kiến',kind:'text'},
  {key:'creativeNotes',label:'Ghi chú nội dung / hình thu nhỏ / văn bản thay thế',kind:'textarea'},
 ] as const;
 export type LauncherSettingKey=typeof launcherFields[number]['key'];

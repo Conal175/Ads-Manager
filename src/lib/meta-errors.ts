@@ -1,3 +1,4 @@
+import type {LauncherObjective} from '@/lib/launcher-objectives';
 export interface TranslatedMetaError {
   code: string;
   subcode?: string;
@@ -83,7 +84,10 @@ export function translateMetaError(
 
 export interface PreflightInput {
   flowType: "flow1_drive" | "flow2_post_id" | "flow3_video_id";
-  objective: "MESSAGES" | "CONVERSIONS" | "TRAFFIC";
+  objective: LauncherObjective;
+  budgetLevel?: string;
+  budgetType?: string;
+  budgetAmount?: string;
   dailyBudget: number;
   dailyBudgetSafetyCap: number;
   adAccountMetaId: string;
@@ -127,35 +131,25 @@ export function runPreflightChecks(input: PreflightInput): {
     if (unknown.length) checks.push({id:"ad_account_unknown",field:"adAccountMetaId",level:"warning",title:"Chưa biết trạng thái một số tài khoản",detail:`Chưa xác minh: ${unknown.join(', ')}. Dữ liệu lưu không xác nhận quyền trên Meta.`});
     if (!bad.length && !unknown.length) checks.push({id:"ad_account_ok",field:"adAccountMetaId",level:"pass",title:"Các tài khoản có trạng thái hoạt động trong dữ liệu đã lưu",detail:"Không xác nhận trạng thái hay quyền hiện tại trên Meta."});
   }
+  if (ids.length > 1) checks.push({id:"multi_account_unverified",field:"adAccountMetaId",level:"warning",title:"Nhiều tài khoản chưa được ánh xạ riêng",detail:"Chưa kiểm tra riêng Page, Pixel, video, lịch, ngân sách và quyền cho từng tài khoản; không xem đây là cấu hình sẵn sàng đăng."});
   if (!input.pageMetaId) checks.push({id:"page_missing",field:"pageMetaId",level:"error",title:"Chưa chọn Trang",detail:"Chọn Trang cho bản nháp."});
   if (!input.productCode) checks.push({id:"product_missing",field:"productCode",level:"error",title:"Chưa chọn sản phẩm",detail:"Chọn sản phẩm cho bản nháp."});
   if (!input.targetPresetCodes?.length) checks.push({id:"target_missing",field:"targetPresetCodes",level:"warning",title:"Chưa chọn mẫu target",detail:"Kiểm tra lại nhóm đối tượng trước khi hoàn thiện bản nháp."});
 
-  // 3. Daily budget safety check
-  if (!Number.isFinite(input.dailyBudget) || input.dailyBudget < 50000) {
-    checks.push({
-      id: "budget_min",
-      field: "dailyBudget",
-      level: "error",
-      title: "Ngân sách dưới mức kiểm tra nội bộ",
-      detail: "Ứng dụng hiện kiểm tra tối thiểu 50.000đ/ngày; mức thực tế trên Meta tùy tài khoản và cấu hình.",
-    });
+  // Budget checks are local only, not Meta minimum or currency validation.
+  if (input.budgetLevel === 'campaign') {
+    const amount = Number(input.budgetAmount);
+    if (!['daily','lifetime'].includes(input.budgetType || '') || !input.budgetAmount?.trim() || !Number.isFinite(amount) || amount <= 0) {
+      checks.push({id:'campaign_budget_missing',field:'budgetAmount',level:'error',title:'Chưa nhập đủ ngân sách chiến dịch',detail:'Chọn loại và nhập số tiền dương; cần đối chiếu tiền tệ và điều kiện tài khoản Meta.'});
+    } else {
+      checks.push({id:'campaign_budget_unverified',field:'budgetAmount',level:'warning',title:'Ngân sách chiến dịch chưa được Meta xác minh',detail:'Số tiền là thông tin dự kiến; chưa kiểm tra mức tối thiểu hoặc tiền tệ tài khoản.'});
+    }
+  } else if (!Number.isFinite(input.dailyBudget) || input.dailyBudget <= 0) {
+    checks.push({id:'budget_min',field:'dailyBudget',level:'error',title:'Chưa nhập ngân sách ngày của nhóm',detail:'Nhập số tiền dương. Mức tối thiểu thực tế phụ thuộc cấu hình và tài khoản Meta.'});
   } else if (input.dailyBudget > input.dailyBudgetSafetyCap) {
-    checks.push({
-      id: "budget_cap",
-      field: "dailyBudget",
-      level: "warning",
-      title: `Ngân sách ngày vượt ngưỡng an toàn (${input.dailyBudgetSafetyCap.toLocaleString("vi-VN")}đ)`,
-      detail: "Kiểm tra kỹ xem bạn có gõ dư số 0 hay không trước khi đẩy lên Meta.",
-    });
+    checks.push({id:'budget_cap',field:'dailyBudget',level:'warning',title:`Ngân sách ngày vượt ngưỡng an toàn nội bộ (${input.dailyBudgetSafetyCap.toLocaleString("vi-VN")}đ)`,detail:'Kiểm tra lại số tiền và tiền tệ tài khoản.'});
   } else {
-    checks.push({
-      id: "budget_ok",
-      field: "dailyBudget",
-      level: "pass",
-      title: "Ngân sách ngày nằm trong ngưỡng an toàn",
-      detail: `${input.dailyBudget.toLocaleString("vi-VN")}đ/ngày ≤ trần an toàn ${input.dailyBudgetSafetyCap.toLocaleString("vi-VN")}đ.`,
-    });
+    checks.push({id:'budget_ok',field:'dailyBudget',level:'warning',title:'Ngân sách nhóm chưa được Meta xác minh',detail:'Đây chỉ là kiểm tra nội bộ, không xác nhận mức tối thiểu của Meta.'});
   }
 
   // 4. CTA compatibility with Objective

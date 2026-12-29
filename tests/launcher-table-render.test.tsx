@@ -9,4 +9,36 @@ test('each source shows only its own content controls',()=>{const drive=render()
 test('existing campaign selection only appears when selected',()=>{assert(!render({campaignMode:'new'}).includes('TRA CHIẾN DỊCH'));assert(render({campaignMode:'existing'}).includes('TRA CHIẾN DỊCH'));});
 
 test('optional settings and draft copies appear in their corresponding tables',()=>{const html=render({advancedSettings:emptyLauncherSettings(),onChangeAdvancedSettings:noop,copiesPanel:<span>SAO NHÁP</span>});assert(html.includes('id="ad-setting-specialCategories"'));assert(html.includes('id="ad-setting-ageMin"'));assert(html.includes('id="ad-setting-instagramId"'));assert(html.includes('SAO NHÁP'));assert.equal((html.match(/Mở \/ ẩn thiết lập bổ sung/g)||[]).length,3);assert(!html.includes('id="ad-setting-pixelOrDatasetId"'));const post=render({flowType:'flow2_post_id',objective:'CONVERSIONS',advancedSettings:emptyLauncherSettings(),onChangeAdvancedSettings:noop});assert(post.includes('id="ad-setting-pixelOrDatasetId"'));assert(!post.includes('id="ad-setting-description"'));});
-test('budget controls follow selected level while keeping group planning input',()=>{const settings=emptyLauncherSettings();const group=render({advancedSettings:{...settings,budgetLevel:'adset',budgetType:'daily',budgetAmount:'500'},onChangeAdvancedSettings:noop});assert(group.includes('role="combobox"'));assert(!group.includes('id="draft-account-search"'));assert(group.includes('id="draft-budget"'));assert(!group.includes('id="ad-setting-budgetType"'));assert(!group.includes('id="ad-setting-budgetAmount"'));const campaign=render({advancedSettings:{...settings,budgetLevel:'campaign'},onChangeAdvancedSettings:noop});assert(campaign.includes('id="ad-setting-budgetType"'));assert(campaign.includes('id="ad-setting-budgetAmount"'));assert(campaign.includes('id="draft-budget"'));});
+test('budget controls follow selected level while keeping group planning input',()=>{const settings=emptyLauncherSettings();const group=render({advancedSettings:{...settings,budgetLevel:'adset',budgetType:'daily',budgetAmount:'500'},onChangeAdvancedSettings:noop});assert(group.includes('role="combobox"'));assert(group.includes('id="draft-account"'));assert(group.includes('id="draft-budget"'));assert(!group.includes('id="ad-setting-budgetType"'));assert(!group.includes('id="ad-setting-budgetAmount"'));const campaign=render({advancedSettings:{...settings,budgetLevel:'campaign'},onChangeAdvancedSettings:noop});assert(campaign.includes('id="ad-setting-budgetType"'));assert(campaign.includes('id="ad-setting-budgetAmount"'));assert(!campaign.includes('id="draft-budget"'));});
+
+test('Meta objectives and conditional messaging settings are shown without changing old drafts',()=>{const settings=emptyLauncherSettings();const html=render({objective:'OUTCOME_ENGAGEMENT',advancedSettings:{...settings,destinationType:'messaging'},onChangeAdvancedSettings:noop});for(const label of ['Mức độ nhận biết','Lưu lượng truy cập','Lượt tương tác','Khách hàng tiềm năng','Quảng cáo ứng dụng','Doanh số','Đấu giá'])assert(html.includes(label));assert(html.includes('id="draft-message"'));assert(render({objective:'CONVERSIONS'}).includes('Mục tiêu nháp cũ'));});
+test('campaign and ad set precede source picker within the ad table',()=>{
+ const html=render();
+ const campaign=html.indexOf('aria-label="Chiến dịch"'),group=html.indexOf('aria-label="Nhóm quảng cáo"'),ad=html.indexOf('aria-label="Quảng cáo"'),source=html.indexOf('id="ad-source"');
+ assert(campaign>=0 && campaign<group && group<ad && ad<source);
+ assert(html.includes('thông tin chung vẫn được giữ'));
+});
+test('conditional destinations retain earlier selections and show only relevant fields',()=>{
+ const settings=emptyLauncherSettings();const renderSettings=(objective:LauncherBuilderFormProps['objective'],destinationType:string)=>render({objective,advancedSettings:{...settings,destinationType,messagingChannel:'messenger'},onChangeAdvancedSettings:noop});
+ const messaging=renderSettings('OUTCOME_ENGAGEMENT','messaging');assert(messaging.includes('id="draft-messaging-channel"'));assert(messaging.includes('value="messenger" selected'));
+ const traffic=renderSettings('OUTCOME_TRAFFIC','website');assert(!traffic.includes('id="draft-messaging-channel"'));assert(!traffic.includes('value="instant_form"'));
+ const previous=renderSettings('OUTCOME_APP_PROMOTION','messaging');assert(previous.includes('lựa chọn đã lưu, cần kiểm tra'));assert(previous.includes('được giữ lại khi đổi mục tiêu'));assert(previous.includes('id="draft-messaging-channel"'));
+ const other=renderSettings('OUTCOME_AWARENESS','other');assert(other.includes('id="draft-other-destination"'));
+});
+test('account metadata is explicit and foreign or unknown currency is never silently treated as VND',()=>{
+ const account={metaId:'123',name:'Tài khoản USD',accountStatus:1,currency:'USD',timeZone:'Asia/Ulaanbaatar'};
+ const html=render({adAccounts:[account],adAccountMetaId:'123',multiAccountIds:['123']});assert(html.includes('Asia/Ulaanbaatar'));assert(html.includes('khác VNĐ'));assert(html.includes('chưa hỗ trợ ngân sách riêng'));
+ const unknown=render({adAccounts:[],adAccountMetaId:'123',multiAccountIds:['123']});assert(unknown.includes('Chưa rõ tiền tệ'));assert(unknown.includes('khác VNĐ'));
+ const vnd=render({adAccounts:[{...account,currency:'VND'}],adAccountMetaId:'123',multiAccountIds:['123']});assert(!vnd.includes('khác VNĐ'));
+});
+test('six objectives render as a single accessible selection without remapping old drafts',()=>{
+ const html=render({objective:'OUTCOME_ENGAGEMENT'});assert.equal((html.match(/name="campaign-objective"/g)||[]).length,6);assert.match(html,/<input[^>]*checked=""[^>]*value="OUTCOME_ENGAGEMENT"/);assert(html.includes('Mục tiêu chiến dịch'));
+ const old=render({objective:'CONVERSIONS'});assert(old.includes('Mục tiêu nháp cũ'));assert.doesNotMatch(old,/<input[^>]*checked=""[^>]*value="OUTCOME_SALES"/);
+});
+
+test('all sources offer the same multiple account selection and warn about missing mappings',()=>{
+ for(const flowType of ['flow1_drive','flow2_post_id','flow3_video_id'] as const){
+  const html=render({flowType,multiAccountIds:['1','2'],adAccounts:[{metaId:'1',name:'One',accountStatus:1,currency:'USD'},{metaId:'2',name:'Two',accountStatus:1,currency:'VND'}]});
+  assert(html.includes('Tài khoản đã chọn'));assert(html.includes('Bỏ tài khoản One 1'));assert(html.includes('Chưa hỗ trợ ánh xạ riêng'));assert(html.includes('USD'));assert(html.includes('VND'));
+ }
+});

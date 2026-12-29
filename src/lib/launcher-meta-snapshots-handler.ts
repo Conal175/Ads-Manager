@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {graphAds,MetaAdsError,parseAdAccounts,parseCampaigns,validId} from '@/lib/meta-ad-management';
+import {parseLauncherAccountSnapshot} from '@/lib/launcher-account-snapshot';
 import {createPageReader,MetaPagesError} from '@/lib/meta-pages';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AppRole} from '@/lib/auth/policy';
@@ -31,9 +32,9 @@ export function createLauncherSnapshotsHandler(deps:Deps){
   if(kind==='accounts'||kind==='campaigns'){
    let after:string|undefined;incomplete=true;
    for(let i=0;i<10;i++){
-    const params:Record<string,string>={fields:kind==='accounts'?'id,account_id,name':'id,name,status,effective_status',limit:'100'};if(after)params.after=after;
+    const params:Record<string,string>={fields:kind==='accounts'?'id,account_id,name,currency,timezone_name,account_status':'id,name,status,effective_status',limit:'100'};if(after)params.after=after;
     const raw=await graphAds(token,version,kind==='accounts'?'me/adaccounts':`act_${scope}/campaigns`,params);
-    const parsed=kind==='accounts'?parseAdAccounts(raw):parseCampaigns(raw);const batch=kind==='accounts'?(parsed as ReturnType<typeof parseAdAccounts>).accounts:(parsed as ReturnType<typeof parseCampaigns>).campaigns;
+    const parsed=kind==='accounts'?parseAdAccounts(raw):parseCampaigns(raw);const batch=kind==='accounts'?(Array.isArray(raw.data)?raw.data.map(parseLauncherAccountSnapshot).filter((v):v is NonNullable<typeof v>=>v!==null):[]):(parsed as ReturnType<typeof parseCampaigns>).campaigns;
     if(!Array.isArray(raw.data)||raw.data.length!==batch.length){incomplete=true;break;}items.push(...batch);
     if(!parsed.more){incomplete=false;break;}
     const next=(raw.paging as {cursors?:{after?:unknown}}|undefined)?.cursors?.after;
@@ -44,7 +45,7 @@ export function createLauncherSnapshotsHandler(deps:Deps){
    if(kind==='pages'){const data=await reader.listPages();items=data.pages;incomplete=data.more||data.unavailable>0;}
    else {const data=await reader.listPostSummaries(scope);items=data.posts;incomplete=data.more||data.skipped>0;}
   }
-  if(incomplete)return reply({snapshot:await existing(),warning:'Meta trả danh sách chưa đầy đủ. Bản đã lưu không bị thay thế; cần kiểm tra giới hạn hoặc quyền trước khi cập nhật.'});
+  if(incomplete)return reply({snapshot:await existing(),warning:'Meta trả danh sách hoặc thông tin tài khoản chưa đầy đủ. Bản đã lưu không bị thay thế; hãy kiểm tra giới hạn, quyền, tiền tệ và múi giờ.'});
   const updated=await pool.query(`insert into public.launcher_meta_snapshots(kind,scope_id,data,refreshed_at,refresh_started_at) values($1,$2,$3::jsonb,now(),$4::timestamptz) on conflict (kind,scope_id) do update set data=excluded.data,refreshed_at=excluded.refreshed_at,refresh_started_at=excluded.refresh_started_at where public.launcher_meta_snapshots.refresh_started_at <= excluded.refresh_started_at returning data,refreshed_at`,[kind,scope,JSON.stringify(items),started]);
   const row=updated.rows[0];return reply({snapshot:row?{items:row.data,refreshedAt:row.refreshed_at}:await existing()});
  }catch(e){return reply({error:e instanceof MetaAdsError||e instanceof MetaPagesError?e.message:'Không thể tải hoặc lưu danh sách. Dữ liệu đã lưu không thay đổi.'},502);}

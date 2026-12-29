@@ -1,13 +1,13 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-export type LauncherAccount={metaId:string;name:string;accountStatus:number|null};
+export type LauncherAccount={metaId:string;name:string;accountStatus:number|null;currency?:string|null;timeZone?:string|null};
 export type LauncherPage={metaId:string;name:string};
-type Snapshot={items:{id:string;name:string}[];refreshedAt:string};
+type Snapshot={items:{id:string;name:string;accountStatus?:number|null;currency?:string|null;timeZone?:string|null}[];refreshedAt:string};
 async function call(body:object,signal:AbortSignal){const r=await fetch('/api/launcher/meta-snapshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Không tải được danh sách.');return data as {snapshot:Snapshot|null;warning?:string};}
 export function LiveMetaSources({onAccounts,onPages}:{onAccounts:(items:LauncherAccount[],restored?:boolean)=>void;onPages:(items:LauncherPage[],restored?:boolean)=>void}){
  const [busy,setBusy]=useState(''),[message,setMessage]=useState(''),[times,setTimes]=useState<{accounts?:string;pages?:string}>({});
  const pending=useRef<AbortController|null>(null),callbacks=useRef({onAccounts,onPages}),admin=useRef(false);callbacks.current={onAccounts,onPages};
- function apply(kind:'accounts'|'pages',snapshot:Snapshot|null){if(!snapshot)return;if(kind==='accounts')callbacks.current.onAccounts(snapshot.items.map(a=>({metaId:a.id,name:a.name,accountStatus:null})),true);else callbacks.current.onPages(snapshot.items.map(p=>({metaId:p.id,name:p.name})),true);setTimes(t=>({...t,[kind]:snapshot.refreshedAt}));}
+ function apply(kind:'accounts'|'pages',snapshot:Snapshot|null){if(!snapshot)return;if(kind==='accounts')callbacks.current.onAccounts(snapshot.items.map(a=>({metaId:a.id,name:a.name,accountStatus:typeof a.accountStatus==='number'?a.accountStatus:null,currency:a.currency||null,timeZone:a.timeZone||null})),true);else callbacks.current.onPages(snapshot.items.map(p=>({metaId:p.id,name:p.name})),true);setTimes(t=>({...t,[kind]:snapshot.refreshedAt}));}
  useEffect(()=>{const c=new AbortController();let active=true;async function restore(){setBusy('restore');try{const r=await fetch('/api/meta/ad-management',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'grants'}),signal:c.signal,cache:'no-store'});const grants=await r.json();if(!r.ok)throw Error(grants.error||'Không xác minh được quyền.');if(!active)return;admin.current=grants.admin===true;
   if(admin.current){const [a,p]=await Promise.all([call({kind:'accounts',refresh:false},c.signal),call({kind:'pages',refresh:false},c.signal)]);if(active){apply('accounts',a.snapshot);apply('pages',p.snapshot);}}
   else {const items=(grants.grants as {account_id:string;can_manage:boolean}[]).filter(g=>/^\d{1,30}$/.test(g.account_id)).map(g=>({metaId:g.account_id,name:`Tài khoản ${g.account_id} (${g.can_manage?'được cấp quyền quản lý':'chỉ xem'})`,accountStatus:null}));callbacks.current.onAccounts(items,true);}

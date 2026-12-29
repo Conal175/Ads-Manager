@@ -9,11 +9,13 @@ import {
   metaMediaCache,
   systemSettings,
 } from "@/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { uniqueAccounts, videoReadyForAccounts } from "@/lib/launcher-account-selection";
 import { ensureSeeded } from "@/lib/seed";
 import { runPreflightChecks, translateMetaError } from "@/lib/meta-errors";
 import { jsonError } from "@/lib/api-utils";
 
+import { restoreObjective } from '@/lib/launcher-objectives';
 import type { LauncherFlowType } from "@/types/domain";
 
 export async function GET() {
@@ -47,22 +49,24 @@ export async function POST(req: NextRequest) {
     const safetyCap = settings?.dailyBudgetSafetyCap ?? 10000000;
 
     const adAccountId = String(body.adAccountMetaId || "");
-    const targetAccountIds: string[] = Array.isArray(body.adAccountIds)
-      ? (body.adAccountIds as string[])
-      : adAccountId
-      ? [adAccountId]
-      : [];
+    const accountValues = Array.isArray(body.adAccountIds)
+      ? body.adAccountIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : adAccountId ? [adAccountId] : [];
+    if (accountValues.length > 100) return jsonError("Chỉ hỗ trợ tối đa 100 tài khoản trong một bản nháp.", 400);
+    const targetAccountIds = uniqueAccounts(accountValues);
+    const accountKey = (id: string) => id.replace(/^act_/, "");
 
     const allAccounts = await db
       .select()
       .from(metaAssets)
       .where(eq(metaAssets.assetType, "ad_account"));
     const primaryAccount = allAccounts.find(
-      (a) => a.metaId === (targetAccountIds[0] || adAccountId)
+      (a) => accountKey(a.metaId) === accountKey(targetAccountIds[0] || adAccountId)
     );
 
     let creativeRecord = null;
     let cachedVideo = null;
+    let allVideosReady = false;
     if (body.creativeId) {
       const [cr] = await db
         .select()
@@ -70,29 +74,28 @@ export async function POST(req: NextRequest) {
         .where(eq(creatives.id, Number(body.creativeId)));
       creativeRecord = cr ?? null;
 
-      if (creativeRecord && primaryAccount) {
-        const [cacheHit] = await db
-          .select()
-          .from(metaMediaCache)
-          .where(
-            and(
-              eq(metaMediaCache.creativeId, creativeRecord.id),
-              eq(metaMediaCache.adAccountMetaId, primaryAccount.metaId)
-            )
-          );
-        cachedVideo = cacheHit ?? null;
+      if (creativeRecord && targetAccountIds.length) {
+        const ids = targetAccountIds.flatMap(id => [accountKey(id), `act_${accountKey(id)}`]);
+        const cacheHits = await db.select().from(metaMediaCache).where(and(
+          eq(metaMediaCache.creativeId, creativeRecord.id),
+          inArray(metaMediaCache.adAccountMetaId, ids)
+        ));
+        allVideosReady = videoReadyForAccounts(cacheHits, targetAccountIds);
+        cachedVideo = cacheHits.find(hit => accountKey(hit.adAccountMetaId) === accountKey(targetAccountIds[0])) ?? null;
       }
     }
 
     const preflight = runPreflightChecks({
       flowType,
-      objective:
-        (body.objective as "MESSAGES" | "CONVERSIONS" | "TRAFFIC") || "MESSAGES",
+      objective: restoreObjective(body.objective),
+      budgetLevel: typeof body.budgetLevel === "string" ? body.budgetLevel : "",
+      budgetType: typeof body.budgetType === "string" ? body.budgetType : "",
+      budgetAmount: typeof body.budgetAmount === "string" ? body.budgetAmount : "",
       dailyBudget: Number(body.dailyBudget || 0),
       dailyBudgetSafetyCap: safetyCap,
       adAccountMetaId: primaryAccount?.metaId || adAccountId,
       adAccountStatus: primaryAccount?.accountStatus,
-      accountStatuses: targetAccountIds.filter(Boolean).map(id => ({id, status: allAccounts.find(a => a.metaId === id)?.accountStatus ?? null})),
+      accountStatuses: targetAccountIds.filter(Boolean).map(id => ({id, status: allAccounts.find(a => accountKey(a.metaId) === accountKey(id))?.accountStatus ?? null})),
       hasCreative: Boolean(creativeRecord),
       productCode: typeof body.productCode === "string" ? body.productCode : "",
       targetPresetCodes: Array.isArray(body.targetPresetCodes) ? body.targetPresetCodes.filter((v): v is string => typeof v === "string") : [],
@@ -101,7 +104,7 @@ export async function POST(req: NextRequest) {
       effectiveObjectStoryId: String(body.effectiveObjectStoryId || ""),
       creativeFileSizeMb: creativeRecord?.fileSizeMb,
       adAccountIds: targetAccountIds,
-      hasCachedVideo: Boolean(cachedVideo?.metaVideoId?.trim()) && cachedVideo?.encodingStatus === "ready",
+      hasCachedVideo: allVideosReady,
     });
 
     if (action === "preflight") {

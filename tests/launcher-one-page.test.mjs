@@ -7,6 +7,6 @@ test('three sources stay on one page with source-specific inputs and disabled la
 });
 test('irrelevant data is omitted from submitted draft while source-specific inputs remain separated',()=>{
  const page=readFileSync('src/app/launcher/page.tsx','utf8'),form=readFileSync('src/components/launcher/LauncherFormSection.tsx','utf8');
- assert(page.includes('creativeId: effectiveCreativeId ? Number(effectiveCreativeId)'));assert(page.includes("flowType === 'flow2_post_id' ? ''"));assert(page.includes('effectiveObjectStoryId: flowType === "flow2_post_id"'));assert(page.includes('messagePresetCode: objective === "MESSAGES" && flowType !== "flow2_post_id"'));
- assert(form.includes('objective === "MESSAGES" && flowType !== "flow2_post_id"'));assert(form.includes("m.encodingStatus === 'ready'"));assert(form.includes("c.mediaType.toLowerCase() === 'video'"));
+ assert(page.includes('creativeId: effectiveCreativeId ? Number(effectiveCreativeId)'));assert(page.includes("flowType === 'flow2_post_id' ? ''"));assert(page.includes('effectiveObjectStoryId: flowType === "flow2_post_id"'));assert(page.includes('messagePresetCode,'));
+ assert(form.includes('advancedSettings?.destinationType === "messaging"')); assert(form.includes('videoReadyForAccounts(c.mediaCache,multiAccountIds)'));assert(form.includes("c.mediaType.toLowerCase() === 'video'"));
 });

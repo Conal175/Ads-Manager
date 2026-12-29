@@ -21,3 +21,15 @@ test('preflight for each flow uses stored information and never claims Meta is c
   const result=runPreflightChecks({...base,...extra});assert(result.checks.some(c=>c.id==='not_connected'));assert(result.checks.every(c=>c.level!=='error'));
  }
 });
+test('saved drafts retain inactive source inputs but active copy edits take priority',()=>{
+ const post=restoreLauncherDraft('flow2_post_id',{...payload,effectiveObjectStoryId:'456_new',headline:'',primaryText:'',creativeId:undefined,inactiveSourceInputs:{creativeId:'12',copyVersion:'C',headline:'Tiêu đề đã ẩn',primaryText:'Nội dung đã ẩn',singleAccountId:'900'}});
+ assert.equal(post.effectiveObjectStoryId,'456_new');assert.equal(post.creativeId,'12');assert.equal(post.headline,'Tiêu đề đã ẩn');assert.equal(post.adAccountMetaId,'900');
+ const video=restoreLauncherDraft('flow1_drive',{...payload,headline:'Nội dung sửa trong bản sao',inactiveSourceInputs:{effectiveObjectStoryId:'456_222',multiAccountIds:['101','102']}});
+ assert.equal(video.headline,'Nội dung sửa trong bản sao');assert.equal(video.effectiveObjectStoryId,'456_222');assert.deepEqual(video.adAccountIds,['101','102']);
+});
+test('an unavailable video selection survives a draft without being treated as validated',()=>{
+ const d=restoreLauncherDraft('flow3_video_id',{...payload,creativeId:undefined,inactiveSourceInputs:{unverifiedCreativeId:'42'}});
+ assert.equal(d.creativeId,'42');
+ const copy=restoreLauncherDraft('flow3_video_id',{...payload,creativeId:9,inactiveSourceInputs:{unverifiedCreativeId:'42'}});
+ assert.equal(copy.creativeId,'9');
+});

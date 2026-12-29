@@ -20,6 +20,7 @@ interface PreflightAndNamingPanelProps {
   translatedError: TranslatedMetaError | null;
   launching: boolean;
   launchSteps: Array<{ step: string; status: string; detail: string }>;
+  onFixField: (field: string) => void;
   onSaveDraft: () => void;
   onLaunchPaused: () => void;
 }
@@ -34,6 +35,7 @@ export function PreflightAndNamingPanel({
   launching,
   launchSteps,
   onSaveDraft,
+  onFixField,
   onLaunchPaused,
 }: PreflightAndNamingPanelProps) {
   return (
@@ -100,6 +102,7 @@ export function PreflightAndNamingPanel({
               <div>
                 <div className="font-semibold">{chk.title}</div>
                 <div className="text-[11px] opacity-85 mt-0.5">{chk.detail}</div>
+                {chk.level !== 'pass' && chk.field !== 'status' && <button type="button" onClick={() => onFixField(chk.field)} className="mt-1 font-semibold underline">Sửa ngay</button>}
               </div>
             </div>
           ))}
