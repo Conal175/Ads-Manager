@@ -15,8 +15,12 @@ test('Drive and Sheet workflow is consolidated and legacy route redirects',()=>{
  assert.match(read('src/app/creatives/sheet-preview/page.tsx'),/redirect\('\/creatives'\)/);
  assert.match(read('src/app/system/page.tsx'),/assets\?tab=system/);assert.match(read('src/app/users/page.tsx'),/assets\?tab=users/);
 });
-test('launcher has a direct entry and independent navigation while preserving operator access',()=>{
+test('launcher uses the shared sidebar while preserving operator access',()=>{
  const shell=read('src/components/AppShell.tsx');
+ assert.doesNotMatch(shell,/const standalone=.*launcher|if\(pathname==='\/launcher'\)return/);
+ assert.match(shell,/aria-current=\{active/);
+ assert.match(shell,/launcher:leave/);
+ assert.match(read('src/app/launcher/page.tsx'),/addEventListener\('launcher:leave'/);
  assert.match(shell,/visibleGroups\(role\)/);
  assert.match(read('src/app/launcher/page.tsx'),/aria-label="Tạo nhanh"/);
  assert.match(read('src/app/actions/page.tsx'),/ActionCenter/);

@@ -15,7 +15,7 @@ export function AppShell({children}:{children:React.ReactNode}){
  const [role,setRole]=useState<AppRole|null>(null);
  const [failed,setFailed]=useState(false);
  const current=workspaceFor(pathname);
- const standalone=['/login','/register','/no-access','/launcher'].includes(pathname)||pathname.startsWith('/auth/');
+ const standalone=['/login','/register','/no-access'].includes(pathname)||pathname.startsWith('/auth/');
  useEffect(()=>{
   if(standalone)return;
   const abort=new AbortController();
@@ -31,14 +31,14 @@ export function AppShell({children}:{children:React.ReactNode}){
   const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobileOpen(false)};
   window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close);
  },[mobileOpen]);
- if(pathname==='/launcher')return <main className="min-h-dvh bg-[#f3f7f7]">{children}</main>;
+ const launcher=pathname==='/launcher';
  if(standalone)return <>{children}</>;
  return <div className="min-h-screen lg:flex bg-[#f4f7f8]">
   <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden">
    <button type="button" aria-label="Mở menu" aria-expanded={mobileOpen} aria-controls="app-navigation" onClick={()=>setMobileOpen(true)} className="p-2"><Menu size={20}/></button>
    <span className="text-sm font-semibold">{current?.label}</span>
   </header>
-  {mobileOpen&&<button type="button" aria-label="Đóng menu" className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" onClick={()=>setMobileOpen(false)}/>}
+  {mobileOpen&&<button type="button" aria-label="Đóng menu" className="fixed inset-0 z-[35] bg-slate-950/40 lg:hidden" onClick={()=>setMobileOpen(false)}/>}
   <aside id="app-navigation" className={`app-sidebar fixed top-0 left-0 z-40 h-dvh w-60 max-w-[86vw] shrink-0 flex-col lg:sticky lg:flex ${mobileOpen?'flex':'hidden'}`}>
    <div className="flex items-center gap-3 px-5 py-5">
     <span className="brand-mark"><Layers3 size={20}/></span>
@@ -51,7 +51,10 @@ export function AppShell({children}:{children:React.ReactNode}){
       <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">{group}</h2>
       {items.map(item=>{
        const Icon=icons[item.href],active=current?.href===item.href;
-       return <Link key={item.href} href={item.href} onClick={()=>setMobileOpen(false)} aria-current={active?'page':undefined}
+       return <Link key={item.href} href={item.href} onNavigate={event=>{
+         if(launcher && (active||!window.dispatchEvent(new Event('launcher:leave',{cancelable:true}))))event.preventDefault();
+         setMobileOpen(false);
+        }} aria-current={active?'page':undefined}
         className={`nav-entry ${active?'nav-entry-active':''}`}>
         <span className="nav-icon"><Icon size={17}/></span>
         <span className="text-[13px] font-semibold">{item.label}</span>
@@ -60,6 +63,6 @@ export function AppShell({children}:{children:React.ReactNode}){
     </section>)}
    </nav>
   </aside>
-  <main className="app-content min-w-0 flex-1"><div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div></main>
+  {launcher?<main className="min-w-0 flex-1 bg-[#f3f7f7]">{children}</main>:<main className="app-content min-w-0 flex-1"><div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div></main>}
  </div>
 }

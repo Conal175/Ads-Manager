@@ -73,7 +73,14 @@ function LauncherInner() {
     if (!draftDirty && saveState !== 'saving') return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    const leave = (event:Event) => {
+      if (!window.confirm('Bản soạn chưa lưu xong. Vẫn rời trang?')) event.preventDefault();
+    };
+    window.addEventListener('launcher:leave',leave);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('launcher:leave',leave);
+    };
   }, [draftDirty, saveState]);
   const [recoveryState, setRecoveryState] = useState<"loading" | "prompt" | "ready" | "unavailable">("loading");
   const [recovery, setRecovery] = useState<LauncherRecovery | null>(null);
@@ -583,8 +590,8 @@ function LauncherInner() {
     }catch{setBanner("Không lưu được mẫu. Hãy kiểm tra quyền và thử lại.");return false;}
   }
   return (
-    <div className="launcher-workspace space-y-3 px-2 pb-3 sm:px-4 xl:px-6 [overflow-wrap:anywhere] [&_[id]]:scroll-mt-28 sm:[&_[id]]:scroll-mt-20 [&_:focus]:scroll-mb-32">
-      <header className="sticky top-0 z-30 -mx-2 flex min-h-14 flex-col justify-between gap-1 border-b bg-white px-2 py-2 sm:-mx-4 sm:flex-row sm:items-center sm:px-4 xl:-mx-6 xl:px-6">
+    <div className="launcher-workspace space-y-3 px-2 pb-3 sm:px-4 xl:px-6 [overflow-wrap:anywhere] [&_[id]]:scroll-mt-44 sm:[&_[id]]:scroll-mt-36 lg:[&_[id]]:scroll-mt-20 [&_:focus]:scroll-mb-32">
+      <header className="sticky top-14 lg:top-0 z-20 -mx-2 flex min-h-14 flex-col justify-between gap-1 border-b bg-white px-2 py-2 sm:-mx-4 sm:flex-row sm:items-center sm:px-4 xl:-mx-6 xl:px-6">
         <div className="flex items-center gap-3">
           <Link href="/ad-accounts" onClick={e=>{if ((draftDirty || saveState==="saving") && !window.confirm("Bản soạn chưa lưu xong. Vẫn rời trang?")) e.preventDefault();}} className="text-sm font-medium text-blue-700 hover:underline">← Quảng cáo</Link>
           <h1 className="border-l pl-3 text-base font-bold text-slate-900">Tạo quảng cáo</h1>
@@ -661,9 +668,9 @@ function LauncherInner() {
           </div>
           {quick&&<nav className="quick-steps" aria-label="Tạo nhanh">{quickSteps.map((step,i)=><button key={step.index} aria-current={step.index===selectedStep?'step':undefined} onClick={()=>switchEditor(true,step.index)}>{i+1}. {step.label}</button>)}</nav>}
         </div>
-        {!quick&&<div className="mb-4 lg:hidden"><details ref={mobileSteps} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Bước {selectedStep+1}/6 · {launcherSteps[selectedStep].label}</summary><div className="mt-3"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>}
-        <div className={selectedStep===5?(quick?"mx-auto max-w-5xl":"grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]"):quick?"quick-layout":`grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] ${summaryOpen ? "xl:grid-cols-[220px_minmax(0,1fr)_300px]" : "xl:grid-cols-[220px_minmax(0,1fr)_auto]"}`}>
-        {!quick&&<aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>}
+        {!quick&&<div className="mb-4 min-[1200px]:hidden"><details ref={mobileSteps} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Bước {selectedStep+1}/6 · {launcherSteps[selectedStep].label}</summary><div className="mt-3"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>}
+        <div className={selectedStep===5?(quick?"mx-auto max-w-5xl":"grid grid-cols-1 items-start gap-4 min-[1200px]:grid-cols-[220px_minmax(0,1fr)]"):quick?"quick-layout":`grid grid-cols-1 items-start gap-4 min-[1200px]:grid-cols-[220px_minmax(0,1fr)] ${summaryOpen ? "2xl:grid-cols-[220px_minmax(0,1fr)_300px]" : "2xl:grid-cols-[220px_minmax(0,1fr)_auto]"}`}>
+        {!quick&&<aside className="hidden rounded-xl border bg-white p-4 min-[1200px]:sticky min-[1200px]:top-18 min-[1200px]:block min-[1200px]:max-h-[calc(100dvh-10rem)] min-[1200px]:overflow-y-auto"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>}
         <div className="min-w-0 space-y-4">
         <div>
         <LauncherFormSection activeStep={selectedStep} quick={quick?{templates,apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(false,step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}:undefined} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
@@ -777,7 +784,7 @@ function LauncherInner() {
             /></div>
         </div>
         </div>
-        {selectedStep!==5&&<aside className="summary-aside rounded-xl border bg-white p-4 text-sm lg:col-start-2 xl:col-start-3 xl:sticky xl:top-18 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto">
+        {selectedStep!==5&&<aside className="summary-aside rounded-xl border bg-white p-4 text-sm min-[1200px]:col-start-2 2xl:col-start-3 2xl:sticky 2xl:top-18 2xl:max-h-[calc(100dvh-10rem)] 2xl:overflow-y-auto">
           {quick && summaryOpen && <div className="mb-3 border-b pb-3 text-sm"><span className="text-xs text-slate-500">Cấu hình ban đầu</span><p className="font-semibold">{templateLabel}</p><p>{advancedSettings.locations||"Chưa chọn địa điểm"} · {advancedSettings.destinationType||"Chưa chọn đích"}</p><p>{advancedSettings.budgetLevel==="campaign"?"CBO":advancedSettings.budgetLevel==="adset"?"ABO":"Chưa chọn cấp"} · {lifetimeGroup||(advancedSettings.budgetLevel==="campaign"&&advancedSettings.budgetType==="lifetime")?"Trọn đời":"Mỗi ngày"}</p></div>}
           <div className="flex items-center justify-between gap-2">{summaryOpen && <h2 className="font-bold">Tóm tắt chiến dịch</h2>}<button type="button" aria-expanded={summaryOpen} aria-controls="launcher-summary" onClick={()=>setSummaryOpen(v=>!v)} className="rounded border px-2 py-1 text-xs">{summaryOpen?'Thu gọn':'Mở tóm tắt'}</button></div>
           {summaryOpen && <div id="launcher-summary">
