@@ -4,7 +4,7 @@ import {LauncherFormSection,type LauncherBuilderFormProps} from '../src/componen
 const noop=()=>{};
 const base:LauncherBuilderFormProps={flowType:'flow1_drive',onChangeFlowType:noop,productsList:[],productCode:'',onChangeProductCode:noop,objective:'MESSAGES',onChangeObjective:noop,dailyBudget:0,onChangeDailyBudget:noop,adAccounts:[],adAccountMetaId:'123',onChangeAdAccountMetaId:noop,multiAccountIds:[],onToggleMultiAccount:noop,fanpages:[],pageMetaId:'',onChangePageMetaId:noop,ctaType:'SEND_MESSAGE',onChangeCtaType:noop,postsList:[],effectiveObjectStoryId:'',onChangeEffectiveObjectStoryId:noop,creativesList:[],creativeId:'',onChangeCreativeId:noop,copyVersion:'A',onChangeCopyVersion:noop,headline:'',onChangeHeadline:noop,primaryText:'',onChangePrimaryText:noop,targetPresets:[],selectedTargetCodes:[],onToggleTargetPreset:noop,messagePresets:[],messagePresetCode:'',onChangeMessagePresetCode:noop,sourcesPanel:<div>NGUỒN META</div>,campaignMode:'',campaignId:'',onChangeCampaignMode:noop,onChangeCampaignId:noop,campaignLookupPanel:<div>TRA CHIẾN DỊCH</div>};
 function render(p:Partial<LauncherBuilderFormProps>={}){return renderToStaticMarkup(<LauncherFormSection {...base} {...p}/>);}
-test('tables are labelled and collapse into stacked rows on mobile',()=>{const html=render();for(const text of ['Chiến dịch','Nhóm quảng cáo','Quảng cáo','NGUỒN META'])assert(html.includes(text),text);assert.equal((html.match(/<table/g)||[]).length,3);assert(html.includes('scope="row"'));assert(html.includes('sm:table-row'));assert(html.includes('bg-violet-50'));assert(html.includes('bg-blue-50'));assert(html.includes('bg-amber-50'));assert(html.includes('bg-emerald-50'));});
+test('tables are labelled and collapse into stacked rows on mobile',()=>{const html=render();for(const text of ['Chiến dịch','Nhóm quảng cáo','Quảng cáo','NGUỒN META'])assert(html.includes(text),text);assert.equal((html.match(/<table/g)||[]).length,5);assert(html.includes('scope="row"'));assert(html.includes('sm:table-row'));assert(html.includes('bg-violet-50'));assert(html.includes('bg-blue-50'));assert(html.includes('bg-amber-50'));assert(html.includes('bg-emerald-50'));});
 test('each source shows only its own content controls',()=>{const drive=render();assert(drive.includes('id="draft-video"'));assert(drive.includes('id="draft-text"'));assert(!drive.includes('id="draft-post"'));const post=render({flowType:'flow2_post_id'});assert(post.includes('id="draft-post"'));assert(!post.includes('id="draft-video"'));assert(!post.includes('id="draft-text"'));assert(!post.includes('id="draft-message"'));const video=render({flowType:'flow3_video_id',objective:'TRAFFIC'});assert(video.includes('id="draft-video"'));assert(video.includes('id="draft-text"'));assert(!video.includes('id="draft-message"'));assert(!video.includes('id="draft-post"'));});
 test('existing campaign selection only appears when selected',()=>{assert(!render({campaignMode:'new'}).includes('TRA CHIẾN DỊCH'));assert(render({campaignMode:'existing'}).includes('TRA CHIẾN DỊCH'));});
 
@@ -41,4 +41,11 @@ test('all sources offer the same multiple account selection and warn about missi
   const html=render({flowType,multiAccountIds:['1','2'],adAccounts:[{metaId:'1',name:'One',accountStatus:1,currency:'USD'},{metaId:'2',name:'Two',accountStatus:1,currency:'VND'}]});
   assert(html.includes('Tài khoản đã chọn'));assert(html.includes('Bỏ tài khoản One 1'));assert(html.includes('Chưa hỗ trợ ánh xạ riêng'));assert(html.includes('USD'));assert(html.includes('VND'));
  }
+});
+test('five independent editor targets and a single messaging Page in group',()=>{
+ const html=render({advancedSettings:{...emptyLauncherSettings(),destinationType:'messaging'},onChangeAdvancedSettings:noop});
+ for(let i=1;i<=5;i++)assert(html.includes(`id="launcher-section-${i}"`));
+ assert.equal(html.split('id="draft-page"').length,2);
+ assert(html.indexOf('id="draft-page"')>html.indexOf('id="launcher-section-3"'));
+ assert(html.indexOf('id="draft-page"')<html.indexOf('id="launcher-section-4"'));
 });

@@ -27,3 +27,11 @@ test('missing CTA is not silently treated as an accepted CTA',()=>{
  assert(result.checks.some(c=>c.id==='cta_missing'&&c.level==='error'));
  assert(!result.checks.some(c=>c.id==='cta_ok'));
 });
+test('budget scope, cap and end time are checked independently',()=>{
+ const plan:PreflightInput={...base,budgetLevel:'campaign',budgetType:'daily',budgetAmount:'600000'};
+ assert(ids({...plan,budgetLevel:''}).includes('budget_level'));
+ assert(ids(plan).includes('campaign_cap'));
+ assert(ids({...plan,budgetType:'lifetime'}).includes('campaign_end'));
+ assert(ids({...plan,budgetType:'lifetime',endTime:'2027-02-01T18:00'}).includes('campaign_budget_unverified'));
+ assert(ids({...plan,budgetAmount:'1e5'}).includes('campaign_budget_missing'));
+});

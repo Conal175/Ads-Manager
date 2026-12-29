@@ -90,6 +90,7 @@ export async function POST(req: NextRequest) {
       objective: restoreObjective(body.objective),
       budgetLevel: typeof body.budgetLevel === "string" ? body.budgetLevel : "",
       budgetType: typeof body.budgetType === "string" ? body.budgetType : "",
+      endTime: typeof body.endTime === "string" ? body.endTime : "",
       budgetAmount: typeof body.budgetAmount === "string" ? body.budgetAmount : "",
       dailyBudget: Number(body.dailyBudget || 0),
       dailyBudgetSafetyCap: safetyCap,

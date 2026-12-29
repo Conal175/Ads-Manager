@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
+import { estimateDraftBudget } from "@/lib/launcher-estimate";
 import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
 import { mediaAdName } from "@/lib/launcher-naming";
@@ -186,11 +187,14 @@ function LauncherInner() {
   const effectiveCreativeId = flowType === 'flow2_post_id' ? '' : eligibleCreative ? String(eligibleCreative.id) : '';
 
   const dateCompact = getTodayIso().replaceAll("-", "");
+  const estimate = estimateDraftBudget(multiAccountIds, liveAccounts ?? adAccounts, advancedSettings, dailyBudget);
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
 
   const generatedCampaignName = `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}`;
-  const generatedAdsetName = `${productCode}_${primaryTargetCode}_${Math.round(
+  const generatedAdsetName = advancedSettings.budgetLevel === "campaign"
+    ? `${productCode}_${primaryTargetCode}_CBO_PAUSED`
+    : `${productCode}_${primaryTargetCode}_${Math.round(
     dailyBudget / 1000
   )}K_PAUSED`;
   const postCreativeId = postsList.find((p) => p.effectiveObjectStoryId === effectiveObjectStoryId)?.creativeId;
@@ -289,12 +293,12 @@ function LauncherInner() {
   // Only fields consumed by server preflight should trigger a new request.
   // Free-text copy and planning-only settings are not checked by that endpoint.
   const preflightPayload = useMemo(() => ({
-    flowType, objective, dailyBudget, productCode, pageMetaId, ctaType, budgetLevel: advancedSettings.budgetLevel, budgetType: advancedSettings.budgetType, budgetAmount: advancedSettings.budgetAmount,
+    flowType, objective, dailyBudget, productCode, pageMetaId, ctaType, endTime:advancedSettings.endTime, budgetLevel: advancedSettings.budgetLevel, budgetType: advancedSettings.budgetType, budgetAmount: advancedSettings.budgetAmount,
     adAccountMetaId,
     adAccountIds: multiAccountIds,
     creativeId: effectiveCreativeId ? Number(effectiveCreativeId) : undefined,
     effectiveObjectStoryId: flowType === "flow2_post_id" ? effectiveObjectStoryId : "", targetPresetCodes: selectedTargetCodes,
-  }), [flowType,objective,dailyBudget,productCode,pageMetaId,ctaType,advancedSettings.budgetLevel,advancedSettings.budgetType,advancedSettings.budgetAmount,multiAccountIds,adAccountMetaId,effectiveCreativeId,effectiveObjectStoryId,selectedTargetCodes]);
+  }), [flowType,objective,dailyBudget,productCode,pageMetaId,ctaType,advancedSettings.endTime,advancedSettings.budgetLevel,advancedSettings.budgetType,advancedSettings.budgetAmount,multiAccountIds,adAccountMetaId,effectiveCreativeId,effectiveObjectStoryId,selectedTargetCodes]);
   const preflightRequest = useRef(0);
   useEffect(() => {
     const id = ++preflightRequest.current;
@@ -477,7 +481,7 @@ function LauncherInner() {
             {multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
             {advancedSettings.campaignId && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
           </>}
-          sourcesPanel={<LiveMetaSources onAccounts={(items)=>setLiveAccounts(items)} onPages={(items,restored)=>{setLivePages(items);if(!restored)setPageMetaId("");}}/>}
+          sourcesPanel={<LiveMetaSources onAccounts={(items)=>setLiveAccounts(items)} onPages={(items,restored)=>{setLivePages(items);if(!restored){setPageMetaId("");setEffectiveObjectStoryId("");}}}/>}
           flowType={flowType}
             onChangeFlowType={(f) => {
               setFlowType(f);
@@ -504,7 +508,10 @@ function LauncherInner() {
             }
             fanpages={livePages ?? fanpages}
             pageMetaId={pageMetaId}
-            onChangePageMetaId={setPageMetaId}
+            onChangePageMetaId={id=>{
+              if (id !== pageMetaId) setEffectiveObjectStoryId("");
+              setPageMetaId(id);
+            }}
             ctaType={ctaType}
             onChangeCtaType={setCtaType}
             postsList={postsList}
@@ -556,9 +563,14 @@ function LauncherInner() {
               launching={launching}
               launchSteps={launchSteps}
               onFixField={(field) => {
-                const fields:Record<string,string> = {adAccountMetaId:'draft-account', productCode:'draft-product', budgetAmount:'ad-setting-budgetAmount', dailyBudget:'draft-budget', targetPresetCodes:'launcher-section-2', pageMetaId:'draft-page', creativeId:'draft-video', effectiveObjectStoryId:'draft-post', ctaType:'draft-cta'};
+                const fields:Record<string,string> = {adAccountMetaId:'draft-account', productCode:'draft-product', budgetAmount:'ad-setting-budgetAmount', dailyBudget:'draft-budget', targetPresetCodes:'launcher-section-3',budgetLevel:'ad-setting-budgetLevel',endTime:'ad-setting-endTime', pageMetaId:'draft-page', creativeId:'draft-video', effectiveObjectStoryId:'draft-post', ctaType:'draft-cta'};
                 const target=fields[field];
-                if (target) { setSelectedStep(['pageMetaId','creativeId','effectiveObjectStoryId','ctaType'].includes(field)?3:['dailyBudget','targetPresetCodes'].includes(field)?2:1); goToLauncherTarget(target); }
+                if (target) {
+                  const section = document.getElementById(target)?.closest('section[id^="launcher-section-"]');
+                  const index = launcherSteps.findIndex(step=>step.target===section?.id);
+                  if (index >= 0) setSelectedStep(index);
+                  goToLauncherTarget(target);
+                }
               }}
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
@@ -569,8 +581,12 @@ function LauncherInner() {
           <dl className="mt-3 space-y-2"><div><dt className="text-xs text-slate-500">Tài khoản</dt><dd className="break-all">{(multiAccountIds.join(', '))||'Chưa chọn'}</dd></div>
           <div><dt className="text-xs text-slate-500">Ngân sách dự kiến</dt><dd>{advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn kỳ'}` : `${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày/nhóm`}</dd></div>
           <div><dt className="text-xs text-slate-500">Kiểm tra nội bộ</dt><dd>{preflightChecks.filter(c=>c.level==='error').length} lỗi · {preflightChecks.filter(c=>c.level==='warning').length} cảnh báo</dd></div></dl>
-          <p className="mt-3 text-xs text-amber-800">Chưa tính tổng theo tài khoản hoặc tiền tệ; không dùng số này làm xác nhận chi tiêu. Chưa xác minh Meta.</p>
-          <button type="button" onClick={()=>navigateStep(4)} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
+          <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <p className="font-semibold">{multiAccountIds.length} tài khoản · Dự toán bản gốc</p>
+            <p className="mt-1">{estimate}</p>
+            <p className="mt-1">Chưa tính bản sao. Chưa xác minh trên Meta.</p>
+          </div>
+          <button type="button" onClick={()=>goToLauncherTarget("ad-review")} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
         </aside>
         </div>
         <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap gap-2 rounded-xl border bg-white/95 p-3 shadow-lg" aria-label="Thao tác bản nháp">

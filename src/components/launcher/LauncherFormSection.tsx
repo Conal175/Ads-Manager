@@ -98,10 +98,12 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
  const currencyWarning=currencies.some(c=>c!=='VND') || currencies.length>1 || currencyUnverified;
  const destinationOptions=draftDestinationOptions(objective);
  const destination=advancedSettings?.destinationType || '';
+ const pageAtGroup=destination==='messaging' || (!destination && objective==='MESSAGES');
+ const pageRow= <Row label="Fanpage" htmlFor="draft-page"><select id="draft-page" value={pageMetaId} onChange={e=>onChangePageMetaId(e.target.value)} className={inputClass}><option value="">Chọn Trang</option>{fanpages.map(p=><option key={p.metaId} value={p.metaId}>{p.name} · {p.metaId}</option>)}</select></Row>;
  const destinationIsPrevious=!!destination && !destinationOptions.some(option=>option.value===destination);
 
  return <div className="space-y-5">
-  <TableSection number="1" title="Chiến dịch" subtitle="Tài khoản, mục tiêu và chiến dịch" tone="blue">
+  <TableSection number="1" title="Khởi tạo" subtitle="Tài khoản quảng cáo và sản phẩm" tone="blue">
    <Row label="Tải danh sách">{sourcesPanel}</Row>
    <Row label="Tài khoản quảng cáo" htmlFor="draft-account" hint="Tìm và thêm một hoặc nhiều tài khoản cho mọi nguồn nội dung. Các lựa chọn được giữ khi đổi nguồn.">
     <AccountCombobox accounts={adAccounts} value="" onChange={onChangeAdAccountMetaId}/>
@@ -110,6 +112,8 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    </Row>
    {selectedAccounts.length>0&&<Row label="Thông tin tài khoản" hint="Thông tin đã lưu có thể đã cũ; chưa xác nhận quyền hoặc trạng thái hiện tại trên Meta."><ul className="space-y-1 text-sm text-slate-700">{selectedAccounts.map(account=><li key={account.metaId}>{account.name} · {account.metaId} · {account.currency || 'Chưa rõ tiền tệ'} · {account.timeZone || 'Chưa rõ múi giờ'} · {account.accountStatus===1?'Hoạt động trong dữ liệu lưu':account.accountStatus==null?'Chưa rõ trạng thái':`Trạng thái đã lưu: ${account.accountStatus}`}</li>)}</ul>{currencyWarning&&<p role="status" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Ngân sách ngày của nhóm hiện chỉ là số VNĐ trong nháp. Với tài khoản khác VNĐ hoặc chưa rõ tiền tệ, không dùng số này làm ngân sách Meta; web chưa hỗ trợ ngân sách riêng theo từng tiền tệ.</p>}</Row>}
    <Row label="Sản phẩm" htmlFor="draft-product"><select id="draft-product" value={productCode} onChange={e=>onChangeProductCode(e.target.value)} className={inputClass}><option value="">Chọn sản phẩm</option>{productsList.map(p=><option key={p.id} value={p.code}>{p.code} — {p.name}</option>)}</select></Row>
+  </TableSection>
+  <TableSection number="2" title="Chiến dịch" subtitle="Mục tiêu và cấp ngân sách" tone="blue">
    <Row label="Cách mua" hint="Mới là lựa chọn dự kiến trong nháp; cần xác minh trên Meta."><select aria-label="Cách mua" value={advancedSettings?.buyingType || ''} onChange={e=>advancedSettings && onChangeAdvancedSettings?.({...advancedSettings,buyingType:e.target.value})} className={inputClass}><option value="">Chưa chọn</option><option value="AUCTION">Đấu giá</option></select></Row>
    <Row label="Bạn muốn đạt kết quả gì?">
     <fieldset><legend className="sr-only">Mục tiêu chiến dịch</legend><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{metaObjectives.map(([id,label])=><label key={id} className={`cursor-pointer rounded-xl border-2 p-3 text-sm ${objective===id?'border-blue-600 bg-blue-50 text-blue-950':'border-slate-200 bg-white text-slate-700 hover:border-blue-300'}`}><span className="flex items-center gap-2 font-semibold"><input type="radio" name="campaign-objective" value={id} checked={objective===id} onChange={()=>onChangeObjective(id)}/>{label}</span><span className="mt-1 block text-xs font-normal text-slate-600">{objectiveDescriptions[id]}</span></label>)}</div></fieldset>
@@ -121,7 +125,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {advancedRows("campaign","budgetLevel")}
    {optionalRow("campaign","other")}
   </TableSection>
-  <TableSection number="2" title="Nhóm quảng cáo" subtitle="Ngân sách và đối tượng" tone="orange">
+  <TableSection number="3" title="Nhóm quảng cáo" subtitle="Ngân sách và đối tượng" tone="orange">
    {advancedSettings && onChangeAdvancedSettings && <>
     <Row label="Khách hàng thực hiện ở đâu?" htmlFor="draft-destination" hint="Các lựa chọn là ví dụ để soạn nháp, không phải danh sách đầy đủ hay xác nhận Meta hỗ trợ.">
      <select id="draft-destination" aria-label="Nơi chuyển đổi" value={destination} onChange={e=>onChangeAdvancedSettings({...advancedSettings,destinationType:e.target.value})} className={inputClass}><option value="">Chưa chọn</option>{destinationOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}{destinationIsPrevious&&<option value={destination}>{draftDestinationLabel(destination)} — lựa chọn đã lưu, cần kiểm tra</option>}</select>
@@ -131,19 +135,20 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
     {destination==='messaging'&&<Row label="Ứng dụng nhận tin" htmlFor="draft-messaging-channel" hint="Chỉ ghi lựa chọn trong nháp; chưa kiểm tra liên kết hoặc tính tương thích trên Meta."><select id="draft-messaging-channel" value={advancedSettings.messagingChannel} onChange={e=>onChangeAdvancedSettings({...advancedSettings,messagingChannel:e.target.value})} className={inputClass}><option value="">Chưa chọn</option><option value="messenger">Messenger</option><option value="instagram">Instagram Direct</option><option value="whatsapp">WhatsApp</option>{advancedSettings.messagingChannel&&!['messenger','instagram','whatsapp'].includes(advancedSettings.messagingChannel)&&<option value={advancedSettings.messagingChannel}>{advancedSettings.messagingChannel} — cần kiểm tra</option>}</select></Row>}
     <Row label="Bạn muốn tối ưu điều gì?" htmlFor="draft-optimization" hint="Ghi kết quả mong muốn. Meta có thể cung cấp lựa chọn khác tùy cấu hình; thông tin này chưa được xác minh."><input id="draft-optimization" aria-label="Mục tiêu hiệu quả" value={advancedSettings.optimization} onChange={e=>onChangeAdvancedSettings({...advancedSettings,optimization:e.target.value})} className={inputClass} placeholder={destination==='messaging'?'Ví dụ: cuộc trò chuyện':destination==='website'?'Ví dụ: lượt xem trang đích':'Ví dụ: lượt tương tác'}/></Row>
    </>}
+   {pageAtGroup && pageRow}
    {advancedSettings?.budgetLevel!=='campaign' && <Row label="Ngân sách ngày / nhóm" htmlFor="draft-budget" hint={advancedSettings?.budgetLevel==='campaign'?'Bạn đang dự kiến ngân sách ở chiến dịch. Trường ngân sách nhóm này vẫn được giữ để kiểm tra nháp; chưa áp dụng lên Meta.':'Nhập ngân sách ngày của nhóm. Đơn vị hiển thị: VNĐ; cần đối chiếu tiền tệ tài khoản Meta. Ngân sách trọn đời cấp nhóm chưa được hỗ trợ trong biểu mẫu này.'}><div className="relative max-w-sm"><input id="draft-budget" type="number" min="0" step="50000" value={dailyBudget} onChange={e=>onChangeDailyBudget(Number(e.target.value))} className={`${inputClass} pr-16`}/><span className="absolute right-3 top-3 text-xs font-semibold text-slate-500">VNĐ / ngày</span></div></Row>}
    <Row label="Mẫu đối tượng" hint={postFlow?'Có thể chọn nhiều mẫu cho bản nháp.':'Chọn một mẫu; bạn có thể ghi thêm thiết lập bên dưới.'}><div className="flex flex-wrap gap-2">{targetPresets.map(tp=>{const active=selectedTargetCodes.includes(tp.code);return <button type="button" key={tp.id} aria-pressed={active} onClick={()=>onToggleTargetPreset(tp.code)} className={`rounded-lg border px-3 py-2 text-left text-sm ${active?'border-amber-500 bg-amber-50 text-amber-950':'border-slate-200 text-slate-700 hover:bg-slate-50'}`}><span className="font-semibold">{tp.code}</span><span className="ml-2 text-xs">{tp.name}</span></button>;})}{!targetPresets.length&&<span className="text-sm text-slate-500">Chưa có mẫu đối tượng đã lưu.</span>}</div></Row>
    {optionalRow("group")}
   </TableSection>
-  <TableSection number="3" title="Quảng cáo" subtitle={postFlow?'Sử dụng bài viết có sẵn':flowType==='flow3_video_id'?'Video đã có và nội dung mới':'Video Drive và nội dung mới'} tone="green">
-   <Row label="Nguồn nội dung" hint="Khi đổi nguồn, thông tin chung vẫn được giữ. Có thể chọn nhiều tài khoản ở bảng Chiến dịch cho cả ba nguồn."><div id="ad-source" aria-label="Chọn nguồn nội dung">
+  <TableSection number="4" title="Quảng cáo" subtitle={postFlow?'Sử dụng bài viết có sẵn':flowType==='flow3_video_id'?'Video đã có và nội dung mới':'Video Drive và nội dung mới'} tone="green">
+   <Row label="Nguồn nội dung" hint="Khi đổi nguồn, thông tin chung vẫn được giữ. Có thể chọn nhiều tài khoản ở bước Khởi tạo cho cả ba nguồn."><div id="ad-source" aria-label="Chọn nguồn nội dung">
    <div className="grid gap-2 sm:grid-cols-3">{[
     {id:'flow1_drive' as const,title:'Video từ Drive',description:'Video mới và nội dung mới',icon:Film},
     {id:'flow2_post_id' as const,title:'Bài viết có sẵn',description:'Dùng Post ID',icon:Layers},
     {id:'flow3_video_id' as const,title:'Video Meta có sẵn',description:'Video cũ, nội dung mới',icon:Sparkles},
    ].map(item=>{const Icon=item.icon,active=flowType===item.id;return <button key={item.id} type="button" aria-pressed={active} onClick={()=>onChangeFlowType(item.id)} className={`rounded-xl border-2 px-4 py-3 text-left transition-colors ${active?'border-violet-600 bg-violet-50 text-violet-950':'border-slate-200 bg-white text-slate-700 hover:border-violet-300'}`}><span className="flex items-center gap-2 text-sm font-bold"><Icon className="h-4 w-4"/>{item.title}</span><span className="mt-1 block text-xs opacity-80">{item.description}{active?' · Đang chọn':''}</span></button>;})}</div>
    </div></Row>
-   <Row label="Fanpage" htmlFor="draft-page"><select id="draft-page" value={pageMetaId} onChange={e=>onChangePageMetaId(e.target.value)} className={inputClass}><option value="">Chọn Trang</option>{fanpages.map(p=><option key={p.metaId} value={p.metaId}>{p.name} · {p.metaId}</option>)}</select></Row>
+   {!pageAtGroup && pageRow}
    {postFlow?<Row label="Bài viết có sẵn" htmlFor="draft-post" hint="Nội dung sử dụng từ bài viết; thay đổi ở đây không sửa bài trên Trang."><div className="space-y-2"><select aria-label="Chọn bài viết đã lưu" value={postsList.some(p=>p.effectiveObjectStoryId===effectiveObjectStoryId)?effectiveObjectStoryId:''} onChange={e=>{const val=e.target.value;onChangeEffectiveObjectStoryId(val);const found=postsList.find(p=>p.effectiveObjectStoryId===val);if(found){onChangePageMetaId(found.pageMetaId);onChangeCtaType(found.ctaType);}}} className={inputClass}><option value="">Chọn bài viết đã lưu</option>{postsList.map(p=><option key={p.id} value={p.effectiveObjectStoryId}>{p.effectiveObjectStoryId} — {p.headline}</option>)}</select><input id="draft-post" value={effectiveObjectStoryId} onChange={e=>onChangeEffectiveObjectStoryId(e.target.value)} placeholder="Hoặc nhập Post ID: page_id_post_id" className={inputClass}/>{metaPostsPanel}</div></Row>:<>
     <Row label={flowType==='flow3_video_id'?'Video Meta có sẵn':'Video từ Drive'} htmlFor="draft-video" hint={flowType==='flow3_video_id'?'Chỉ hiện video có ID Meta sẵn sàng cho tất cả tài khoản đang chọn trong dữ liệu đã lưu; chưa xác minh lại trên Meta.':'Chọn video đã có trong kho nội dung.'}><select id="draft-video" value={creativeId} onChange={e=>onChangeCreativeId(e.target.value)} className={inputClass}><option value="">Chọn video</option>{creativeId&&!videos.some(c=>String(c.id)===creativeId)&&<option value={creativeId}>Lựa chọn cũ không phù hợp — hãy chọn lại</option>}{videos.map(c=><option key={c.id} value={c.id}>{c.creativeCode} — {c.fileName}{c.fileSizeMb?` · ${c.fileSizeMb} MB`:''}</option>)}</select>{!videos.length&&<p className="mt-2 text-sm text-slate-500">{flowType==='flow3_video_id'?'Chưa có video sẵn sàng cho tài khoản này.':'Chưa có video trong kho.'}</p>}</Row>
     <Row label="Nội dung chính" htmlFor="draft-text"><textarea id="draft-text" rows={3} value={primaryText} onChange={e=>onChangePrimaryText(e.target.value)} placeholder="Nhập nội dung quảng cáo" className={inputClass}/></Row>
@@ -153,6 +158,16 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    <Row label={postFlow?'CTA tham khảo':'Nút kêu gọi hành động'} htmlFor="draft-cta" hint={postFlow?'Chỉ dùng để kiểm tra nháp; không thay đổi CTA của bài viết hiện có.':undefined}><select id="draft-cta" value={ctaType} onChange={e=>onChangeCtaType(e.target.value)} className={inputClass}><option value="">Chọn CTA</option><option value="SEND_MESSAGE">Gửi tin nhắn</option><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option></select></Row>
    {(objective === "MESSAGES" || advancedSettings?.destinationType === "messaging") && flowType !== "flow2_post_id" && <Row label="Mẫu tin nhắn" htmlFor="draft-message"><select id="draft-message" value={messagePresetCode} onChange={e=>onChangeMessagePresetCode(e.target.value)} className={inputClass}><option value="">Không chọn mẫu tin nhắn</option>{messagePresets.map(mp=><option key={mp.id} value={mp.code}>{mp.code} — {mp.name}</option>)}</select></Row>}
    {optionalRow("ad")}
+  </TableSection>
+  <TableSection number="5" title="Phân bổ" subtitle="Rà soát từng tài khoản trước khi nhân bản" tone="green">
+   <Row label="Tài khoản đã chọn">
+    {selectedAccounts.length ? <ul className="divide-y divide-slate-200">
+     {selectedAccounts.map(a=><li key={a.metaId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">
+      <span className="break-all">{a.name} · {a.metaId}</span>
+      <span className={a.currency==='VND'?'text-teal-700':'text-amber-800'}>{a.currency || 'Chưa rõ tiền tệ'} · {a.timeZone || 'Chưa rõ múi giờ'}</span>
+     </li>)}
+    </ul> : <a className="text-sm text-indigo-700 underline" href="#draft-account">Chọn tài khoản ở bước 1</a>}
+   </Row>
    {copiesPanel && <Row label="Nhân bản nháp">{copiesPanel}</Row>}
   </TableSection>
  </div>;

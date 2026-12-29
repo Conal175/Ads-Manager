@@ -85,6 +85,7 @@ export function translateMetaError(
 export interface PreflightInput {
   flowType: "flow1_drive" | "flow2_post_id" | "flow3_video_id";
   objective: LauncherObjective;
+  endTime?: string;
   budgetLevel?: string;
   budgetType?: string;
   budgetAmount?: string;
@@ -137,10 +138,16 @@ export function runPreflightChecks(input: PreflightInput): {
   if (!input.targetPresetCodes?.length) checks.push({id:"target_missing",field:"targetPresetCodes",level:"warning",title:"Chưa chọn mẫu target",detail:"Kiểm tra lại nhóm đối tượng trước khi hoàn thiện bản nháp."});
 
   // Budget checks are local only, not Meta minimum or currency validation.
-  if (input.budgetLevel === 'campaign') {
+  if (input.budgetLevel === '') {
+    checks.push({id:'budget_level',field:'budgetLevel',level:'error',title:'Chưa chọn cấp ngân sách',detail:'Chọn ngân sách chiến dịch hoặc nhóm ở bước 2.'});
+  } else if (input.budgetLevel === 'campaign') {
     const amount = Number(input.budgetAmount);
-    if (!['daily','lifetime'].includes(input.budgetType || '') || !input.budgetAmount?.trim() || !Number.isFinite(amount) || amount <= 0) {
+    if (!['daily','lifetime'].includes(input.budgetType || '') || !/^\d+$/.test(input.budgetAmount?.trim() || '') || !Number.isSafeInteger(amount) || amount <= 0) {
       checks.push({id:'campaign_budget_missing',field:'budgetAmount',level:'error',title:'Chưa nhập đủ ngân sách chiến dịch',detail:'Chọn loại và nhập số tiền dương; cần đối chiếu tiền tệ và điều kiện tài khoản Meta.'});
+    } else if (input.budgetType==='lifetime' && (!input.endTime || !Number.isFinite(Date.parse(input.endTime)))) {
+      checks.push({id:'campaign_end',field:'endTime',level:'error',title:'Thiếu thời gian kết thúc',detail:'Chọn thời gian kết thúc hợp lệ ở phần nhóm quảng cáo.'});
+    } else if (input.budgetType==='daily' && amount>input.dailyBudgetSafetyCap) {
+      checks.push({id:'campaign_cap',field:'budgetAmount',level:'warning',title:'CBO vượt ngưỡng ngày nội bộ',detail:'Rà soát ngân sách chiến dịch trước khi sử dụng.'});
     } else {
       checks.push({id:'campaign_budget_unverified',field:'budgetAmount',level:'warning',title:'Ngân sách chiến dịch chưa được Meta xác minh',detail:'Số tiền là thông tin dự kiến; chưa kiểm tra mức tối thiểu hoặc tiền tệ tài khoản.'});
     }

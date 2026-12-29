@@ -4,10 +4,10 @@ import type {PreflightCheckItem} from '@/lib/meta-errors';
 
 export const launcherSteps = [
  {label:'Khởi tạo',target:'launcher-section-1',fields:['adAccountMetaId','productCode']},
- {label:'Chiến dịch',target:'launcher-section-1',fields:['budgetAmount']},
- {label:'Nhóm quảng cáo',target:'launcher-section-2',fields:['dailyBudget','targetPresetCodes']},
- {label:'Quảng cáo',target:'launcher-section-3',fields:['pageMetaId','creativeId','effectiveObjectStoryId','ctaType']},
- {label:'Phân bổ',target:'ad-review',fields:[]},
+ {label:'Chiến dịch',target:'launcher-section-2',fields:['budgetAmount','budgetLevel']},
+ {label:'Nhóm quảng cáo',target:'launcher-section-3',fields:['dailyBudget','targetPresetCodes','endTime']},
+ {label:'Quảng cáo',target:'launcher-section-4',fields:['pageMetaId','creativeId','effectiveObjectStoryId','ctaType']},
+ {label:'Phân bổ',target:'launcher-section-5',fields:[]},
  {label:'Kiểm tra và đăng',target:'launcher-checks',fields:['status']},
 ] as const;
 
