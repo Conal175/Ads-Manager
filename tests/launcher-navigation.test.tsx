@@ -11,7 +11,7 @@ test('all six sections remain navigable and validation is not claimed complete',
 });
 test('fix action appears on actionable errors, not Meta connection warning',()=>{
  const html=renderToStaticMarkup(<PreflightAndNamingPanel generatedCampaignName="" generatedAdsetName="" generatedAdName="" preflightChecks={[{id:'a',field:'pageMetaId',level:'error',title:'Thiếu',detail:'Chọn'},{id:'b',field:'status',level:'warning',title:'Chưa kết nối',detail:'Chưa xác minh'}]} canLaunch={false} translatedError={null} launching={false} launchSteps={[]} onFixField={()=>{}} onSaveDraft={()=>{}} onLaunchPaused={()=>{}}/>);
- assert.equal((html.match(/Sửa ngay/g)||[]).length,1);assert.match(html,/disabled=""/);
+ assert.equal((html.match(/Sửa ngay/g)||[]).length,1);assert.doesNotMatch(html,/Lưu bản nháp|Chưa hỗ trợ đẩy lên Meta/);
 });
 
 test('step status is conservative and prioritizes errors',()=>{
@@ -20,4 +20,13 @@ test('step status is conservative and prioritizes errors',()=>{
  assert.equal(getStepStatus({visited:true,complete:true,errors:0,warnings:0}),'complete');
  assert.equal(getStepStatus({visited:true,complete:true,errors:0,warnings:1}),'warning');
  assert.equal(getStepStatus({visited:true,complete:true,errors:1,warnings:1}),'error');
+});
+
+test('advanced validation follows visible flow and preserves unverified status',async()=>{
+ const {getAdvancedDraftIssues}=await import('../src/components/launcher/AdvancedAdSettings');
+ const {emptyLauncherSettings}=await import('../src/lib/launcher-settings');
+ const settings={...emptyLauncherSettings(),ageMin:'12',destinationUrl:'not a url'};
+ assert.ok(getAdvancedDraftIssues(settings,'flow1_drive','OUTCOME_TRAFFIC').some(i=>i.field==='ageMin'));
+ assert.ok(getAdvancedDraftIssues(settings,'flow1_drive','OUTCOME_TRAFFIC').some(i=>i.field==='destinationUrl'));
+ assert.ok(!getAdvancedDraftIssues({...settings,destinationType:'messaging'},'flow1_drive','OUTCOME_ENGAGEMENT').some(i=>i.field==='destinationUrl'));
 });

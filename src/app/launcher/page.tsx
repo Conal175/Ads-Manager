@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { estimateDraftBudget } from "@/lib/launcher-estimate";
-import { Lock } from "lucide-react";
+import { Lock, RefreshCw } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
 import { mediaAdName } from "@/lib/launcher-naming";
 import { restoreLauncherDraft } from "@/lib/launcher-draft";
@@ -16,7 +16,7 @@ import { AdDraftCopies } from "@/components/launcher/AdDraftCopies";
 import { LiveMetaSources, type LauncherAccount, type LauncherPage } from '@/components/launcher/LiveMetaSources';
 import { MetaPostPicker } from "@/components/launcher/MetaPostPicker";
 import { CampaignPicker } from "@/components/launcher/CampaignPicker";
-import { AdvancedAdSettings } from "@/components/launcher/AdvancedAdSettings";
+import { AdvancedAdSettings, getAdvancedDraftIssues } from "@/components/launcher/AdvancedAdSettings";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LauncherFormSection } from "@/components/launcher/LauncherFormSection";
 import { PreflightAndNamingPanel } from "@/components/launcher/PreflightAndNamingPanel";
@@ -42,6 +42,7 @@ function LauncherInner() {
   );
   const [copySaving,setCopySaving]=useState(false);
   const [selectedStep,setSelectedStep]=useState(0);
+  const [summaryOpen,setSummaryOpen]=useState(true);
   const [visitedSteps,setVisitedSteps]=useState<number[]>([0]);
   const pendingTarget = useRef<string | null>(null);
   const navigateStep = (step:number, target?:string) => {
@@ -210,6 +211,7 @@ function LauncherInner() {
 
   const dateCompact = getTodayIso().replaceAll("-", "");
   const completeSteps = !loading && preflightChecks.length && multiAccountIds.length && productCode ? [0] : [];
+  const advancedIssues = getAdvancedDraftIssues(advancedSettings, flowType, objective);
   const estimate = estimateDraftBudget(multiAccountIds, liveAccounts ?? adAccounts, advancedSettings, dailyBudget);
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
@@ -487,7 +489,7 @@ function LauncherInner() {
       <details className="rounded-xl border bg-white p-4 text-sm space-y-2">
         <summary className="cursor-pointer font-semibold">Dữ liệu đã lưu trên web</summary>
         <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Đây là số lượng đã lưu, không bao gồm danh sách Meta vừa tải; dữ liệu có thể chưa mới.</p>
-        <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border px-3 py-2 disabled:opacity-50">{loading ? 'Đang tải…' : 'Làm mới dữ liệu đã lưu'}</button>
+        <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border p-2 disabled:opacity-50" aria-label="Làm mới dữ liệu đã lưu" title="Làm mới dữ liệu đã lưu"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}/></button>
         <p className="text-xs text-slate-500">Làm mới chỉ đọc dữ liệu ứng dụng; không đồng bộ hay tạo quảng cáo trên Meta.</p>
       </details>
       <FeedbackBanner
@@ -511,9 +513,9 @@ function LauncherInner() {
       {recoveryState === "unavailable" && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Không thể lưu bản khôi phục trong tab. Hãy dùng nút Lưu nháp; kiểm tra quyền lưu trữ của trình duyệt.</p>}
       {mainTab === "builder" && (
         <div>
-        <p className="mb-3 text-xs text-slate-500">Bản khôi phục tạm chỉ lưu trong tab trình duyệt, có thể mất khi đóng tab hoặc xóa dữ liệu. Dùng Lưu nháp để lưu lên máy chủ; không dùng tab chung cho nội dung nhạy cảm.</p>
+
         <div className="mb-4 lg:hidden"><details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Cấu trúc và sáu phần soạn</summary><div className="mt-3"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px]">
+        <div className={`grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] ${summaryOpen ? "xl:grid-cols-[220px_minmax(0,1fr)_300px]" : "xl:grid-cols-[220px_minmax(0,1fr)_auto]"}`}>
         <aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>
         <div className="min-w-0 space-y-4">
         <div onChangeCapture={markEdited} onInputCapture={markEdited} onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) markEdited(); }}>
@@ -601,7 +603,6 @@ function LauncherInner() {
         </div>
         {selectedStep === 2 && flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
         <div hidden={selectedStep !== 5} className={selectedStep !== 5 ? "hidden" : "space-y-4"}>
-        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>
         <details id="ad-review" className="scroll-mt-4 rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết được nhập trong các bảng phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
           ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',multiAccountIds.join(', ')],['Trang',pageMetaId],[advancedSettings.budgetLevel==='campaign' ? 'Ngân sách chiến dịch dự kiến' : 'Ngân sách ngày / nhóm (VNĐ)',advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn loại'}` : String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...((objective==='MESSAGES' || advancedSettings.destinationType==='messaging') && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName]
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
@@ -617,20 +618,21 @@ function LauncherInner() {
               onFixField={fixField}
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
+              advancedChecks={<AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>}
             /></div>
         </div>
         </div>
         <aside className="rounded-xl border bg-white p-4 text-sm lg:col-start-2 xl:col-start-3 xl:sticky xl:top-18 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto">
-          <h2 className="font-bold">Tóm tắt bản soạn</h2>
-          <dl className="mt-3 space-y-2"><div><dt className="text-xs text-slate-500">Tài khoản</dt><dd className="break-all">{(multiAccountIds.join(', '))||'Chưa chọn'}</dd></div>
-          <div><dt className="text-xs text-slate-500">Ngân sách dự kiến</dt><dd>{advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn kỳ'}` : `${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày/nhóm`}</dd></div>
-          <div><dt className="text-xs text-slate-500">Kiểm tra nội bộ</dt><dd>{preflightChecks.filter(c=>c.level==='error').length} lỗi · {preflightChecks.filter(c=>c.level==='warning').length} cảnh báo</dd></div></dl>
-          <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-            <p className="font-semibold">{multiAccountIds.length} tài khoản · Dự toán bản gốc</p>
-            <p className="mt-1">{estimate}</p>
-            <p className="mt-1">Chưa tính bản sao. Chưa xác minh trên Meta.</p>
-          </div>
-          <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
+          <div className="flex items-center justify-between gap-2"><h2 className="font-bold">Tóm tắt chiến dịch</h2><button type="button" aria-expanded={summaryOpen} aria-controls="launcher-summary" onClick={()=>setSummaryOpen(v=>!v)} className="rounded border px-2 py-1 text-xs">{summaryOpen?'Thu gọn':'Mở tóm tắt'}</button></div>
+          {summaryOpen && <div id="launcher-summary"><dl className="mt-3 space-y-2">
+            <div className="flex justify-between gap-2"><dt>Tài khoản</dt><dd>{multiAccountIds.length}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Chiến dịch</dt><dd>1 cấu hình gốc</dd></div>
+            <div className="flex justify-between gap-2"><dt>Nhóm quảng cáo</dt><dd>1 cấu hình gốc</dd></div>
+            <div className="flex justify-between gap-2"><dt>Quảng cáo</dt><dd>1 cấu hình gốc</dd></div>
+            <div><dt>Ngân sách dự kiến</dt><dd className="mt-1 text-xs text-slate-600">{estimate}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Trường cần sửa</dt><dd>{preflightChecks.length ? new Set([...preflightChecks.filter(c=>c.level==='error').map(c=>c.field),...advancedIssues.map(issue=>issue.field)]).size : 'Chưa kiểm tra'}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Cảnh báo</dt><dd>{preflightChecks.length ? preflightChecks.filter(c=>c.level==='warning').length : 'Chưa kiểm tra'}</dd></div>
+          </dl><p className="mt-3 text-xs text-slate-500">Chỉ tính cấu hình gốc; chưa tính bản sao hoặc xác minh Meta.</p></div>}
         </aside>
         </div>
         <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap justify-center gap-2 border-t bg-white p-3 shadow-lg sm:justify-end max-sm:p-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs" aria-label="Thao tác bản nháp">
@@ -638,7 +640,8 @@ function LauncherInner() {
           <span role="status" className="self-center text-xs text-slate-600">{saveState==='saving'?'Đang lưu nháp thủ công…':autosave.state==='saving'?'Đang tự lưu lên máy chủ…':autosave.state==='saved'&&!draftDirty?'Đã tự lưu lên máy chủ':autosave.state==='conflict'?'Xung đột bản tự lưu':autosave.state==='unknown'?'Chưa rõ kết quả tự lưu':autosave.state==='unavailable'?'Tự lưu không khả dụng':saveState==='error'?'Lưu thủ công lỗi hoặc chưa rõ':saveState==='saved'&&!draftDirty?'Đã lưu thủ công':draftDirty?'Chưa lưu lên máy chủ':'Chưa có thay đổi'}</span>
           <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
           <button type="button" disabled={selectedStep===5} onClick={()=>navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Tiếp tục</button>
-          <button type="button" onClick={()=>navigateStep(5)} className="rounded-lg border px-3 py-2 text-sm">Xem kiểm tra nội bộ</button>
+          <button type="button" onClick={()=>navigateStep(5)} className="rounded-lg border px-3 py-2 text-sm">Kiểm tra</button>
+          <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="rounded-lg border px-3 py-2 text-sm">Xem trước</button>
           <button type="button" disabled title="Chưa kết nối tạo quảng cáo thật" className="rounded-lg bg-slate-200 px-3 py-2 text-sm text-slate-600">Đăng · chưa hỗ trợ</button>
         </div>
         </div>

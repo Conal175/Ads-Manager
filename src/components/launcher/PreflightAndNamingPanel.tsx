@@ -6,8 +6,6 @@ import {
   XCircle,
   AlertTriangle,
   CheckCircle2,
-  Save,
-  Rocket,
 } from "lucide-react";
 import type { PreflightCheckItem, TranslatedMetaError } from "@/lib/meta-errors";
 
@@ -23,6 +21,7 @@ interface PreflightAndNamingPanelProps {
   onFixField: (field: string) => void;
   onSaveDraft: () => void;
   onLaunchPaused: () => void;
+  advancedChecks?: React.ReactNode;
 }
 
 export function PreflightAndNamingPanel({
@@ -34,9 +33,8 @@ export function PreflightAndNamingPanel({
   translatedError,
   launching,
   launchSteps,
-  onSaveDraft,
   onFixField,
-  onLaunchPaused,
+  advancedChecks,
 }: PreflightAndNamingPanelProps) {
   return (
     <div className="lg:col-span-5 space-y-5">
@@ -65,7 +63,7 @@ export function PreflightAndNamingPanel({
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-600" />
-            Kiểm tra an toàn (Pre-flight Check)
+            Kiểm tra
           </h3>
           <span
             className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
@@ -78,7 +76,7 @@ export function PreflightAndNamingPanel({
           </span>
         </div>
 
-        <p className="text-xs text-amber-800">Kiểm tra này không kiểm tra các thiết lập chi tiết phía dưới và không xác nhận quyền hay tính hợp lệ trên Meta.</p>
+        <p className="text-xs text-amber-800">Kiểm tra nội bộ không xác nhận quyền hay tính hợp lệ trên Meta.</p>
         <details className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">Xem chi tiết kiểm tra ({preflightChecks.filter(c=>c.level==='error').length} mục cần bổ sung)</summary>
         <div className="mt-3 space-y-2">
           {preflightChecks.map((chk) => (
@@ -126,31 +124,12 @@ export function PreflightAndNamingPanel({
           </div>
         )}
 
-        <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-          <button
-            type="button"
-            onClick={onSaveDraft}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200"
-          >
-            <Save className="w-4 h-4" />
-            Lưu bản nháp
-          </button>
-          <button
-            type="button"
-            onClick={onLaunchPaused}
-            disabled={true}
-            className="flex-[1.5] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
-          >
-            <Rocket className="w-4 h-4" />
-            {launching
-              ? "Đang đẩy lên Meta..."
-              : "Chưa hỗ trợ đẩy lên Meta"}
-          </button>
-        </div>
+        {advancedChecks}
+
       </div>
 
       {launchSteps.length > 0 && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
+        <details><summary className="cursor-pointer text-sm">Chi tiết kỹ thuật</summary><div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
           <div className="text-xs font-bold text-emerald-900">
             Nhật ký chuỗi lệnh Meta Marketing API vừa thực thi:
           </div>
@@ -166,7 +145,7 @@ export function PreflightAndNamingPanel({
               <div className="text-[11px] text-slate-600 mt-0.5">{s.detail}</div>
             </div>
           ))}
-        </div>
+        </div></details>
       )}
     </div>
   );

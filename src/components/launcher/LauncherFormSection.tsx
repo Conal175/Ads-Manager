@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, {useEffect,useRef,useState} from "react";
 import {metaObjectives, objectiveDescriptions, draftDestinationOptions, draftDestinationLabel, type LauncherObjective} from "@/lib/launcher-objectives";
 import { AccountCombobox } from "./AccountCombobox";
 import { videoReadyForAccounts } from '@/lib/launcher-account-selection';
-import { AdvancedSettingRows } from "./AdvancedAdSettings";
+import { AdvancedSettingRows, getAdvancedDraftIssues } from "./AdvancedAdSettings";
+import {launcherFields} from "@/lib/launcher-settings";
 import type { LauncherSettings } from "@/lib/launcher-settings";
 import { Layers, Film, Sparkles } from "lucide-react";
 import type {
@@ -74,6 +75,16 @@ const palettes = {
  orange:{bar:'bg-amber-50 text-amber-950 border-amber-200',badge:'bg-amber-600',border:'border-amber-200'},
  green:{bar:'bg-emerald-50 text-emerald-950 border-emerald-200',badge:'bg-emerald-700',border:'border-emerald-200'},
 } as const;
+function CopyableId({value}:{value:string}) {
+ const [notice,setNotice]=useState('');
+ async function copy(){try{await navigator.clipboard.writeText(value);setNotice('Đã sao chép');}catch{setNotice('Không thể sao chép tự động; hãy chọn và sao chép ID.');}}
+ return <details className="text-xs text-slate-600"><summary className="cursor-pointer">ID tài khoản</summary><span className="break-all">{value}</span> <button type="button" onClick={()=>void copy()} className="rounded border bg-white px-2 py-1">Sao chép</button>{notice&&<span role="status" className="ml-2">{notice}</span>}</details>;
+}
+function AdvancedOptions({issueKey,children}:{issueKey:string;children:React.ReactNode}) {
+ const ref=useRef<HTMLDetailsElement>(null);
+ useEffect(()=>{if(issueKey && ref.current)ref.current.open=true;},[issueKey]);
+ return <details ref={ref} className="rounded-lg border border-slate-200 bg-slate-50"><summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">Cài đặt nâng cao</summary><p className="px-3 text-xs text-slate-600">Chỉ lưu trong nháp; đóng lại không xóa thông tin.</p><table className="w-full border-collapse text-left"><tbody className="divide-y divide-slate-200">{children}</tbody></table></details>;
+}
 function TableSection({number,title,subtitle,tone,children,hidden=false}:{number:string;title:string;subtitle:string;tone:keyof typeof palettes;children:React.ReactNode;hidden?:boolean}){
  const c=palettes[tone];
  return <section id={`launcher-section-${number}`} aria-label={title} tabIndex={-1} hidden={hidden} className={`${hidden ? "hidden" : ""} scroll-mt-5 overflow-hidden rounded-2xl border bg-white shadow-sm ${c.border}`}>
@@ -82,14 +93,20 @@ function TableSection({number,title,subtitle,tone,children,hidden=false}:{number
  </section>;
 }
 function Row({label,htmlFor,children,hint}:{label:string;htmlFor?:string;children:React.ReactNode;hint?:string}){
- return <tr className="block sm:table-row"><th scope="row" className="block px-4 pb-1 pt-4 text-left align-top text-sm font-semibold text-slate-700 sm:table-cell sm:w-52 sm:px-5 sm:py-4">{htmlFor?<label htmlFor={htmlFor}>{label}</label>:label}</th><td className="block px-4 pb-4 sm:table-cell sm:px-5 sm:py-3">{children}{hint&&<p className="mt-1.5 text-xs leading-relaxed text-slate-500">{hint}</p>}</td></tr>;
+ return <tr className="block sm:table-row"><th scope="row" className="block px-4 pb-1 pt-4 text-left align-top text-sm font-semibold text-slate-700 sm:table-cell sm:w-52 sm:px-5 sm:py-4">{htmlFor?<label htmlFor={htmlFor}>{label}</label>:label}</th><td className="block px-4 pb-4 sm:table-cell sm:px-5 sm:py-3">{children}{hint&&<details className="mt-1 text-xs text-slate-600"><summary className="inline-block cursor-pointer" aria-label={`Thông tin: ${label}`}>ⓘ Thông tin</summary><p className="mt-1 leading-relaxed">{hint}</p></details>}</td></tr>;
 }
 export function LauncherFormSection(props: LauncherBuilderFormProps) {
  const {flowType,onChangeFlowType,productsList,productCode,onChangeProductCode,objective,onChangeObjective,dailyBudget,onChangeDailyBudget,adAccounts,adAccountMetaId,onChangeAdAccountMetaId,multiAccountIds,onToggleMultiAccount,fanpages,pageMetaId,onChangePageMetaId,ctaType,onChangeCtaType,postsList,effectiveObjectStoryId,onChangeEffectiveObjectStoryId,creativesList,creativeId,onChangeCreativeId,copyVersion,onChangeCopyVersion,headline,onChangeHeadline,primaryText,onChangePrimaryText,targetPresets,selectedTargetCodes,onToggleTargetPreset,messagePresets,messagePresetCode,onChangeMessagePresetCode,sourcesPanel,campaignMode,campaignId,onChangeCampaignMode,onChangeCampaignId,campaignLookupPanel}=props;
  const {advancedSettings,onChangeAdvancedSettings,copiesPanel,metaPostsPanel}=props;
 
  const advancedRows=(section:"campaign"|"group"|"ad",part:"all"|"budgetLevel"|"other"="all")=>advancedSettings && onChangeAdvancedSettings ? <AdvancedSettingRows settings={advancedSettings} onChange={onChangeAdvancedSettings} flowType={flowType} objective={objective} section={section} part={part}/> : null;
- const optionalRow=(section:"campaign"|"group"|"ad",part:"all"|"other"="all")=>advancedSettings && onChangeAdvancedSettings ? <Row label="Thiết lập tùy chọn"><details className="rounded-lg border border-slate-200 bg-slate-50"><summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">Mở / ẩn thiết lập bổ sung</summary><p className="px-3 text-xs text-slate-600">Các mục này chỉ lưu trong nháp; đóng lại không xóa thông tin đã nhập.</p><table className="w-full border-collapse text-left"><tbody className="divide-y divide-slate-200">{advancedRows(section,part)}</tbody></table></details></Row> : null;
+ const optionalRow=(section:"campaign"|"group"|"ad",part:"all"|"other"="all")=>{
+  if(!advancedSettings || !onChangeAdvancedSettings)return null;
+  const [start,end]=section==='campaign'?[2,7]:section==='group'?[7,30]:[30,launcherFields.length];
+  const keys=launcherFields.slice(start,end).map(field=>field.key as string);
+  const issueKey=getAdvancedDraftIssues(advancedSettings,flowType,objective).filter(issue=>keys.includes(issue.field) && (part==='all'||!issue.field.startsWith('budget'))).map(issue=>issue.field+':'+issue.message).join('|');
+  return <Row label="Cài đặt nâng cao"><AdvancedOptions issueKey={issueKey}>{advancedRows(section,part)}</AdvancedOptions></Row>;
+ };
  const postFlow=flowType === "flow2_post_id";
  const isReadyVideo=(c:CreativeDTO)=>c.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || videoReadyForAccounts(c.mediaCache,multiAccountIds));
  const videos=creativesList.filter(isReadyVideo);
@@ -108,10 +125,10 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    <Row label="Tải danh sách">{sourcesPanel}</Row>
    <Row label="Tài khoản quảng cáo" htmlFor="draft-account" hint="Tìm và thêm một hoặc nhiều tài khoản cho mọi nguồn nội dung. Các lựa chọn được giữ khi đổi nguồn.">
     <AccountCombobox accounts={adAccounts} value="" onChange={onChangeAdAccountMetaId}/>
-    {selectedAccounts.length>0 && <div aria-label="Tài khoản đã chọn" className="mt-2 space-y-3">{[...new Set(selectedAccounts.map(account=>account.currency || 'Chưa rõ tiền tệ'))].map(currency=><section key={currency}><h3 className="text-xs font-bold text-slate-600">{currency} · {selectedAccounts.filter(account=>(account.currency || 'Chưa rõ tiền tệ')===currency).length} tài khoản</h3><ul className="mt-1 space-y-2">{selectedAccounts.filter(account=>(account.currency || 'Chưa rõ tiền tệ')===currency).map(account=><li key={account.metaId} className="flex flex-wrap items-center justify-between gap-2 rounded border bg-slate-50 p-2 text-sm"><span>{account.name} · {account.metaId} · {account.timeZone || 'chưa rõ múi giờ'}<span className="block text-xs text-amber-800">Quyền sử dụng tài sản trên Meta: chưa xác minh</span></span><button type="button" onClick={()=>onToggleMultiAccount(account.metaId)} className="rounded border bg-white px-2 py-1 text-xs" aria-label={`Bỏ tài khoản ${account.name} ${account.metaId}`}>Bỏ chọn</button></li>)}</ul></section>)}</div>}
+    {selectedAccounts.length>0 && <div aria-label="Tài khoản đã chọn" className="mt-2 space-y-3">{[...new Set(selectedAccounts.map(account=>account.currency || 'Chưa rõ tiền tệ'))].map(currency=><section key={currency}><h3 className="text-xs font-bold text-slate-600">{currency} · {selectedAccounts.filter(account=>(account.currency || 'Chưa rõ tiền tệ')===currency).length} tài khoản</h3><ul className="mt-1 space-y-2">{selectedAccounts.filter(account=>(account.currency || 'Chưa rõ tiền tệ')===currency).map(account=><li key={account.metaId} className="flex flex-wrap items-center justify-between gap-2 rounded border bg-slate-50 p-2 text-sm"><div>{account.name} · {account.timeZone || 'chưa rõ múi giờ'}<CopyableId value={account.metaId}/></div><button type="button" onClick={()=>onToggleMultiAccount(account.metaId)} className="rounded border bg-white px-2 py-1 text-xs" aria-label={`Bỏ tài khoản ${account.name} ${account.metaId}`}>Bỏ chọn</button></li>)}</ul></section>)}</div>}
     {selectedAccounts.length>1 && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">Mới chỉ lưu danh sách tài khoản trong một nháp. Chưa hỗ trợ ánh xạ riêng Page, Pixel, video, lịch và ngân sách cho từng tài khoản; quyền đều chưa xác minh. Không thể tạo hàng loạt.</p>}
    </Row>
-   {selectedAccounts.length>0&&<Row label="Thông tin tài khoản" hint="Thông tin đã lưu có thể đã cũ; chưa xác nhận quyền hoặc trạng thái hiện tại trên Meta."><ul className="space-y-1 text-sm text-slate-700">{selectedAccounts.map(account=><li key={account.metaId}>{account.name} · {account.metaId} · {account.currency || 'Chưa rõ tiền tệ'} · {account.timeZone || 'Chưa rõ múi giờ'} · {account.accountStatus===1?'Hoạt động trong dữ liệu lưu':account.accountStatus==null?'Chưa rõ trạng thái':`Trạng thái đã lưu: ${account.accountStatus}`}</li>)}</ul>{currencyWarning&&<p role="status" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Ngân sách ngày của nhóm hiện chỉ là số VNĐ trong nháp. Với tài khoản khác VNĐ hoặc chưa rõ tiền tệ, không dùng số này làm ngân sách Meta; web chưa hỗ trợ ngân sách riêng theo từng tiền tệ.</p>}</Row>}
+   {selectedAccounts.length>0&&<Row label="Thông tin tài khoản" hint="Thông tin đã lưu có thể đã cũ; chưa xác nhận quyền hoặc trạng thái hiện tại trên Meta."><ul className="space-y-1 text-sm text-slate-700">{selectedAccounts.map(account=><li key={account.metaId}>{account.name} · {account.currency || 'Chưa rõ tiền tệ'} · {account.timeZone || 'Chưa rõ múi giờ'} · {account.accountStatus===1?'Hoạt động trong dữ liệu lưu':account.accountStatus==null?'Chưa rõ trạng thái':`Trạng thái đã lưu: ${account.accountStatus}`}</li>)}</ul>{currencyWarning&&<p role="status" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Ngân sách ngày của nhóm hiện chỉ là số VNĐ trong nháp. Với tài khoản khác VNĐ hoặc chưa rõ tiền tệ, không dùng số này làm ngân sách Meta; web chưa hỗ trợ ngân sách riêng theo từng tiền tệ.</p>}</Row>}
    <Row label="Sản phẩm" htmlFor="draft-product"><select id="draft-product" value={productCode} onChange={e=>onChangeProductCode(e.target.value)} className={inputClass}><option value="">Chọn sản phẩm</option>{productsList.map(p=><option key={p.id} value={p.code}>{p.code} — {p.name}</option>)}</select></Row>
   </TableSection>
   <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 1} number="2" title="Chiến dịch" subtitle="Mục tiêu và cấp ngân sách" tone="blue">
@@ -164,7 +181,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    <Row label="Tài khoản đã chọn">
     {selectedAccounts.length ? <ul className="divide-y divide-slate-200">
      {selectedAccounts.map(a=><li key={a.metaId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">
-      <span className="break-all">{a.name} · {a.metaId}</span>
+      <div className="break-all">{a.name}<CopyableId value={a.metaId}/></div>
       <span className={a.currency==='VND'?'text-teal-700':'text-amber-800'}>{a.currency || 'Chưa rõ tiền tệ'} · {a.timeZone || 'Chưa rõ múi giờ'}</span>
      </li>)}
     </ul> : <a className="text-sm text-indigo-700 underline" href="#draft-account">Chọn tài khoản ở bước 1</a>}
