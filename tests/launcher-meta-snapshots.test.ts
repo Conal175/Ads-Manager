@@ -19,3 +19,28 @@ test('incomplete account metadata preserves last complete snapshot',async()=>{
  const x=setup({graphResult:{data:[{id:'act_123',name:'Test',currency:'USD',account_status:1}]}});
  const b=await (await x.req({kind:'accounts',refresh:true})).json();assert(b.warning);assert.deepEqual(b.snapshot.items,[{id:'old'}]);assert(!x.queries.some(q=>q.includes('insert into public.launcher_meta_snapshots')));
 });
+
+import {scopedResources} from '../src/lib/launcher-resources';
+test('account grants and Page permissions are enforced before reading resources',async()=>{
+ const t=setup({role:'operator',allowed:false});
+ for(const kind of ['audiences','greetings','flows']){
+  assert.equal((await t.req({kind,scopeId:'123',pageId:'456',refresh:true})).status,403);
+ }
+ assert.equal(t.calls(),0);
+});
+test('audiences are bound to one granted account and omit extra fields',async()=>{
+ const t=setup({role:'operator',graphResult:{data:[{id:'11',name:'MN',access_token:'secret'},{id:'12',account_id:'999'}]}});
+ const b=await (await t.req({kind:'audiences',scopeId:'123',refresh:true})).json();
+ assert.deepEqual(b.items,[{id:'11',name:'MN',account:'123',page:'',kind:'audiences',text:''}]);
+ assert.deepEqual(scopedResources(b.items,['999'],'',false),[]);
+ assert.equal(scopedResources([...b.items,...b.items],['act_123'],'',false).length,1);
+});
+test('old ad greetings require matching account, page and Messenger',async()=>{
+ const t=setup({graphResult:{data:['456','567'].map(page_id=>({id:page_id,object_story_spec:{page_id,video_data:{page_welcome_message:'Hello'}}}))}});
+ const {items}=await (await t.req({kind:'greetings',scopeId:'123',pageId:'456',refresh:true})).json();
+ assert.equal(items.length,1);
+ assert.equal(scopedResources(items,['123'],'456',true)[0].text,'Hello');
+ assert.deepEqual(scopedResources(items,['123'],'567',true),[]);
+ assert.deepEqual(scopedResources(items,['124'],'456',true),[]);
+ assert.deepEqual(scopedResources(items,['123'],'456',false),[]);
+});

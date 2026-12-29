@@ -1,3 +1,4 @@
+import { scopedResources } from "@/lib/launcher-resources";
 import { authorizeApi } from "@/lib/auth/server";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -126,7 +127,7 @@ export async function POST(req: NextRequest) {
           generatedCampaignName: String(body.generatedCampaignName || ""),
           generatedAdsetName: String(body.generatedAdsetName || ""),
           generatedAdName: String(body.generatedAdName || ""),
-          payloadJson: body,
+          payloadJson: { ...body, metaResources: scopedResources(body.metaResources,targetAccountIds,String(body.pageMetaId||""),flowType!=="flow2_post_id").map(item=>({...item,text:""})) },
         })
         .returning();
 

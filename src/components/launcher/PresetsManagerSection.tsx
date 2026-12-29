@@ -5,6 +5,7 @@ import { Trash2, Plus } from "lucide-react";
 import type { AdPresetDTO } from "@/types/domain";
 
 interface PresetsManagerSectionProps {
+  pages:{metaId:string;name:string}[];pageId:string;onPageChange:(id:string)=>void;
   presetsList: AdPresetDTO[];
   newPreset: {
     presetType: "target" | "message";
@@ -23,7 +24,7 @@ interface PresetsManagerSectionProps {
 }
 
 export function PresetsManagerSection({
-  presetsList,
+  presetsList,pages,pageId,onPageChange,
   newPreset,
   onChangeNewPreset,
   onCreatePreset,
@@ -51,7 +52,7 @@ export function PresetsManagerSection({
                 <span className="font-mono text-xs font-bold text-slate-900">
                   {p.code}
                 </span>
-                <span className="text-xs text-slate-600 ml-2">— {p.name}</span>
+                <span className="text-xs text-slate-600 ml-2">— {p.name}{p.presetType==='message'&&typeof p.configJson?.pageMetaId==='string'&&p.configJson.pageMetaId?' · Trang '+p.configJson.pageMetaId:''}</span>
               </div>
               <button
                 onClick={() => onDeletePreset(p.id)}
@@ -82,7 +83,7 @@ export function PresetsManagerSection({
               value={newPreset.presetType}
               onChange={(e) =>
                 onChangeNewPreset({
-                  ...newPreset,
+                  code:"",name:"",configJson:e.target.value==="message"?'{"greeting":""}':"{}",
                   presetType: e.target.value as "target" | "message",
                 })
               }
@@ -96,6 +97,7 @@ export function PresetsManagerSection({
               </option>
             </select>
           </div>
+          {newPreset.presetType==="message"&&<label>Áp dụng cho Fanpage<select className="block w-full border rounded-lg p-2" value={pageId} onChange={e=>onPageChange(e.target.value)}><option value="">Dùng chung mọi Trang</option>{pages.map(x=><option key={x.metaId} value={x.metaId}>{x.name} · {x.metaId}</option>)}</select></label>}
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Mã Preset (dùng ghép Auto-Naming)
@@ -122,7 +124,11 @@ export function PresetsManagerSection({
               className="w-full px-3 py-2 rounded-lg border border-slate-300"
             />
           </div>
-          <div>
+          {newPreset.presetType==="message"?<label className="block font-semibold">Lời chào Messenger
+            <textarea required rows={4} className="block w-full border rounded-lg p-2 font-normal"
+              value={JSON.parse(newPreset.configJson).greeting||""}
+              onChange={e=>onChangeNewPreset({...newPreset,configJson:JSON.stringify({greeting:e.target.value})})}/>
+          </label>:<div>
             <label className="block font-semibold text-slate-700 mb-1">
               JSON cấu hình nháp (chưa kiểm chứng với Meta)
             </label>
@@ -134,7 +140,7 @@ export function PresetsManagerSection({
               }
               className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-[11px]"
             />
-          </div>
+          </div>}
           <button
             type="submit"
             className="w-full py-2.5 rounded-lg font-semibold bg-blue-600 text-white hover:bg-blue-700"

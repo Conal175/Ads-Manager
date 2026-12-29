@@ -1,3 +1,4 @@
+import {parseResources} from './launcher-resources';
 import {NextRequest,NextResponse} from 'next/server';
 import {graphAds,MetaAdsError,parseAdAccounts,parseCampaigns,validId} from '@/lib/meta-ad-management';
 import {parseLauncherAccountSnapshot} from '@/lib/launcher-account-snapshot';
@@ -16,16 +17,46 @@ export function createLauncherSnapshotsHandler(deps:Deps){
   if(identity.role!=='admin'&&identity.role!=='operator')return reply({error:'Không có quyền.'},403);
   const {data:{user},error}=await client.auth.getUser();if(error||!user)return reply({error:'Vui lòng đăng nhập.'},401);
   const body=await req.json(),kind=body.kind,refresh=body.refresh===true;
-  if(!['accounts','pages','campaigns','posts'].includes(kind)||typeof body.refresh!=='boolean')return reply({error:'Yêu cầu không hợp lệ.'},400);
-  const scoped=kind==='campaigns'||kind==='posts',scope=scoped?body.scopeId:'';
+  const resource=['audiences','flows','greetings'].includes(kind);
+  if(!['accounts','pages','campaigns','posts','audiences','flows','greetings'].includes(kind)||typeof body.refresh!=='boolean')return reply({error:'Yêu cầu không hợp lệ.'},400);
+  const scoped=resource||kind==='campaigns'||kind==='posts',scope=scoped?body.scopeId:'';
   if(scoped&&!validId(scope))return reply({error:'ID không hợp lệ.'},400);
-  if(kind!=='campaigns'&&identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể xem danh sách này.'},403);
-  if(kind==='campaigns'&&identity.role!=='admin'){
+  const accountAccess=['campaigns','audiences','greetings'].includes(kind);
+  if(!accountAccess&&identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể xem danh sách này.'},403);
+  if(accountAccess&&identity.role!=='admin'){
    const allowed=await pool.query('select 1 from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,scope]);
    if(!allowed.rowCount)return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);
   }
+  if(resource&&!refresh)return reply({error:'Hãy chọn Tải từ Meta.'},400);
   const existing=async()=>{const {rows}=await pool.query('select data,refreshed_at from public.launcher_meta_snapshots where kind=$1 and scope_id=$2',[kind,scope]);return rows[0]?{items:rows[0].data,refreshedAt:rows[0].refreshed_at}:null;};
   if(!refresh)return reply({snapshot:await existing()});
+  if(resource){
+   if((kind==='greetings'&&!validId(body.pageId)))return reply({error:'Chọn đúng tài khoản và Trang.'},400);
+   const version=env.META_GRAPH_API_VERSION?.trim()||'v24.0';
+   const pageToken=kind==='flows'?env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
+   const token=pageToken||env.META_READ_ACCESS_TOKEN?.trim();
+   if(!token)return reply({error:'Chưa cấu hình kết nối đọc Meta.'},503);
+   let after=body.after;
+   if(after!==undefined&&(typeof after!=='string'||!after||after.length>1500))return reply({error:'Con trỏ trang không hợp lệ.'},400);
+   const pageId=kind==='flows'?scope:kind==='greetings'?body.pageId:'';
+   const reader=kind==='flows'?await createPageReader(token,version,fetch,pageToken?(env.META_PAGE_ID?.trim()||scope):undefined):null;
+   const found=new Map();
+   let truncated=false;
+   for(let i=0;i<4;i++){
+    const params:Record<string,string>={limit:'50',fields:kind==='audiences'?'id,name':'id,name,object_story_spec'};
+    if(after)params.after=after;
+    const data=reader?await reader.welcomeFlows(scope,after):await graphAds(token,version,`act_${scope}/${kind==='audiences'?'saved_audiences':'adcreatives'}`,params);
+    if(!Array.isArray(data.data))return reply({error:'Meta trả dữ liệu không hợp lệ.'},502);
+    for(const item of parseResources(data.data,kind,reader?'':scope,pageId))found.set(item.id,item);
+    const paging=data.paging as {next?:unknown;cursors?:{after?:unknown}}|undefined;
+    const next=paging?.cursors?.after;
+    if(!paging?.next){after=undefined;break;}
+    if(typeof next!=='string'||!next||next===after||next.length>1500||next.includes('access_token')){after=undefined;truncated=true;break;}
+    after=next;
+    if(found.size>=50)break;
+   }
+   return reply({items:Array.from(found.values()),after,truncated});
+  }
   const started=new Date().toISOString();let items:unknown[]=[],incomplete=false;
   const pageToken=env.META_PAGE_ACCESS_TOKEN?.trim(),token=(kind==='posts'||kind==='pages'?pageToken:undefined)||env.META_READ_ACCESS_TOKEN?.trim(),version=env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   if(!token)throw Error('Chưa cấu hình kết nối Meta trên máy chủ.');

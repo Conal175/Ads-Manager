@@ -1,6 +1,8 @@
 "use client";
 
 import "./launcher.css";
+import {ScopedPicker} from "@/components/launcher/ScopedPicker";
+import {scopedResources,type Resource} from "@/lib/launcher-resources";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -104,7 +106,9 @@ function LauncherInner() {
   const [creativeId, setCreativeId] = useState<string>("");
   const [effectiveObjectStoryId, setEffectiveObjectStoryId] = useState("");
   const [selectedTargetCodes, setSelectedTargetCodes] = useState<string[]>([]);
-  const [messagePresetCode, setMessagePresetCode] = useState("");
+  const [localMessage, setMessagePresetCode] = useState("");
+  const [resources,setResources]=useState<Resource[]>([]);
+  const [presetPage,setPresetPage]=useState("");
   const [copyVersion, setCopyVersion] = useState("BanChuA");
   const [primaryText, setPrimaryText] = useState("");
   const [headline, setHeadline] = useState("");
@@ -235,8 +239,39 @@ function LauncherInner() {
   const dateCompact = getTodayIso().replaceAll("-", "");
   const lifetimeGroup = advancedSettings.budgetLevel==='adset' && advancedSettings.groupPeriod==='lifetime';
   const pageAtGroup = advancedSettings.destinationType==='messaging' || (!advancedSettings.destinationType && objective==='MESSAGES');
+  const messenger=pageAtGroup && (!advancedSettings.messagingChannel || advancedSettings.messagingChannel==='messenger') && flowType!=='flow2_post_id';
+  const activeResources=useMemo(()=>scopedResources(resources,multiAccountIds,pageMetaId,messenger),[resources,multiAccountIds,pageMetaId,messenger]);
+  const messages=presetsList.filter(p=>p.presetType==='message' && (!p.configJson?.pageMetaId || p.configJson.pageMetaId===pageMetaId));
+  const messagePresetCode=messenger && messages.some(p=>p.code===localMessage)?localMessage:'';
+  const accounts=uniqueAccounts(multiAccountIds).map(id=>id.replace(/^act_/,''));
+  const audienceSelections=activeResources.filter(x=>x.kind==='audiences');
+  const allScoped=accounts.length>0&&accounts.length===audienceSelections.length;
+  function selectResource(account:string,audience:boolean,value?:Resource){
+    markEdited();
+    const kept=activeResources.filter(x=>audience?x.kind!=='audiences'||x.account!==account:x.kind==='audiences');
+    if(value){
+      if(audience)setSelectedTargetCodes([]);else setMessagePresetCode('');
+      kept.push(value);
+    }
+    setResources(kept);
+  }
+  const accountLabel=(id:string)=>(liveAccounts??adAccounts).find(x=>x.metaId.replace(/^act_/,'')===id)?.name||id;
+  const audiencePanel=accounts.length>0?<div className="space-y-2">{accounts.map(id=>
+    <ScopedPicker key={id} kind="audiences" account={id} label={'Đối tượng · '+accountLabel(id)}
+      selected={audienceSelections.find(x=>x.account===id)} onSelect={item=>selectResource(id,true,item)}/>)}
+    {audienceSelections.length>0&&!allScoped&&<p role="alert">Còn tài khoản chưa chọn đối tượng.</p>}
+  </div>:null;
+  const messagePanel=messenger && pageMetaId?<div className="space-y-2" key={pageMetaId}>
+    <ScopedPicker kind="flows" page={pageMetaId} label={'Luồng chào · '+((livePages??fanpages).find(x=>x.metaId===pageMetaId)?.name||pageMetaId)}
+      selected={activeResources.find(x=>x.kind==='flows')} onSelect={item=>selectResource('',false,item)}/>
+    {accounts.map(id=><ScopedPicker key={id} kind="greetings" account={id} page={pageMetaId}
+      label={'Lời chào từ quảng cáo cũ · '+accountLabel(id)}
+      selected={activeResources.find(x=>x.kind==='greetings'&&x.account===id)} onSelect={item=>selectResource(id,false,item)}/>)}
+    <p className="text-xs text-slate-500">Chỉ hiện dữ liệu Meta trả về cho Trang đã chọn. Chọn một nguồn tin nhắn cho bản nháp.</p>
+  </div>:null;
   const advancedIssues = getAdvancedDraftIssues(advancedSettings, flowType, objective);
-  const stepChecks: PreflightCheckItem[] = [...preflightChecks];
+  const stepChecks: PreflightCheckItem[] = preflightChecks.filter(c=>!allScoped||c.id!=='target_missing');
+  if(audienceSelections.length&&!allScoped)stepChecks.push({id:'missing_scope',field:'targetPresetCodes',level:'error',title:'Thiếu đối tượng',detail:'Chọn đối tượng cho từng tài khoản hoặc dùng mẫu chung.'});
   if(flowType!=='flow2_post_id' && selectedCreative?.product && productCode && selectedCreative.product.code!==productCode)
     stepChecks.push({id:'productMismatch',field:'creativeId',level:'error',title:'Video khác sản phẩm',detail:'Chọn lại sản phẩm hoặc video trước khi sử dụng.'});
   if(flowType==='flow2_post_id' && pageMetaId && effectiveObjectStoryId.includes('_') && effectiveObjectStoryId.split('_')[0]!==pageMetaId)
@@ -249,9 +284,9 @@ function LauncherInner() {
   const completeSteps = loading || !preflightChecks.length ? [] : [
     multiAccountIds.length && productCode,
     objective && advancedSettings.campaignMode && advancedSettings.budgetLevel,
-    selectedTargetCodes.length && advancedSettings.destinationType && (!pageAtGroup || pageMetaId) && (advancedSettings.budgetLevel==='campaign'|| (lifetimeGroup?Number(advancedSettings.groupTotal)>0:dailyBudget>0)),
+    (selectedTargetCodes.length||allScoped) && advancedSettings.destinationType && (!pageAtGroup || pageMetaId) && (advancedSettings.budgetLevel==='campaign'|| (lifetimeGroup?Number(advancedSettings.groupTotal)>0:dailyBudget>0)),
     pageMetaId && (flowType==='flow2_post_id'?effectiveObjectStoryId:effectiveCreativeId),
-    multiAccountIds.length && selectedTargetCodes.length,
+    multiAccountIds.length && (selectedTargetCodes.length||allScoped),
     false
   ].flatMap((ok,index)=>ok?[index]:[]);
   const estimate = estimateDraftBudget(multiAccountIds, liveAccounts ?? adAccounts, advancedSettings, dailyBudget);
@@ -289,6 +324,7 @@ function LauncherInner() {
       effectiveObjectStoryId: flowType === "flow2_post_id" ? effectiveObjectStoryId : "",
       targetPresetCodes: selectedTargetCodes,
       messagePresetCode,
+      metaResources:activeResources,
       copyVersion: flowType === "flow2_post_id" ? "" : copyVersion,
       primaryText: flowType === "flow2_post_id" ? "" : primaryText,
       headline: flowType === "flow2_post_id" ? "" : headline,
@@ -321,7 +357,7 @@ function LauncherInner() {
     creativeId,
     effectiveObjectStoryId,
     selectedTargetCodes,
-    messagePresetCode,
+    messagePresetCode, activeResources,
     copyVersion,
     primaryText,
     headline,
@@ -366,6 +402,7 @@ function LauncherInner() {
     setFlowType(p.flowType);setProductCode(p.productCode);setObjective(p.objective);
     setMultiAccountIds(restoreSelectedAccountIds(payload));setPageMetaId(p.pageMetaId);
     setCreativeId(p.creativeId);setEffectiveObjectStoryId(p.effectiveObjectStoryId);
+    setResources(scopedResources((payload as {metaResources?:unknown}|null)?.metaResources,restoreSelectedAccountIds(payload),p.pageMetaId,true));
     setSelectedTargetCodes(p.targetPresetCodes);setMessagePresetCode(p.messagePresetCode);
     setCopyVersion(p.copyVersion);setPrimaryText(p.primaryText);setHeadline(p.headline);
     setCtaType(p.ctaType);setDailyBudget(p.dailyBudget);setAdvancedSettings(p.advancedSettings);
@@ -467,7 +504,7 @@ function LauncherInner() {
     const res = await fetch("/api/presets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPreset),
+      body: JSON.stringify({...newPreset,pageMetaId:presetPage}),
     });
     if (res.ok) {
       setBanner(`Đã lưu mẫu cấu hình ${newPreset.code} vào thư viện Presets.`);
@@ -512,7 +549,7 @@ function LauncherInner() {
       ctaType:website?'SHOP_NOW':'SEND_MESSAGE',dailyBudget
     });
     setAdvancedSettings(t.advancedSettings);setObjective(t.objective);setCtaType(t.ctaType);
-    setSelectedTargetCodes(t.targetPresetCodes);setMessagePresetCode(t.messagePresetCode);
+    setResources([]);setSelectedTargetCodes(t.targetPresetCodes);setMessagePresetCode(t.messagePresetCode);
     setDailyBudget(t.dailyBudget);setTemplateLabel(saved?.name??(website?'Mông Cổ · Website':'Mông Cổ · Messenger'));markEdited();
   }
   function selectProduct(product:string){
@@ -620,6 +657,7 @@ function LauncherInner() {
         <div className="min-w-0 space-y-4">
         <div>
         <LauncherFormSection activeStep={selectedStep} quick={quick?{templates,apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(false,step),targets:codes=>{setSelectedTargetCodes(codes);markEdited();}}:undefined} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
+          audiencePanel={audiencePanel} messagePanel={messagePanel}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
           onChangeAdvancedSettings={value=>{markEdited();setAdvancedSettings(value);}}
@@ -633,7 +671,7 @@ function LauncherInner() {
             {multiAccountIds.length > 1 && <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Chọn một tài khoản để tra cứu chiến dịch. Không áp dụng một ID chiến dịch cho nhiều tài khoản.</p>}
             {advancedSettings.campaignId && <p className="mt-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">{advancedSettings.campaignAccountId && advancedSettings.campaignAccountId===campaignLookupAccount ? `ID chiến dịch đã được chọn từ danh sách của tài khoản ${campaignLookupAccount}; vẫn cần xác minh lại trước khi tạo.` : 'ID chiến dịch nhập tay hoặc thuộc tài khoản khác/chưa xác định. Hãy chọn lại đúng tài khoản và kiểm tra chiến dịch trước khi sử dụng.'}</p>}
           </>}
-          sourcesPanel={<LiveMetaSources onAccounts={(items)=>setLiveAccounts(items)} onPages={(items,restored)=>{setLivePages(items);if(!restored){if(pageMetaId || effectiveObjectStoryId)markEdited();setPageMetaId("");setEffectiveObjectStoryId("");}}}/>}
+          sourcesPanel={<LiveMetaSources onAccounts={(items)=>setLiveAccounts(items)} onPages={(items,restored)=>{setLivePages(items);if(!restored){if(pageMetaId || effectiveObjectStoryId)markEdited();setPageMetaId("");setEffectiveObjectStoryId("");setMessagePresetCode("");setResources(old=>old.filter(x=>x.kind==="audiences"));}}}/>}
           flowType={flowType}
             onChangeFlowType={(f) => {
               markEdited();
@@ -653,6 +691,7 @@ function LauncherInner() {
             onChangeAdAccountMetaId={id=>{if(id)markEdited();if(id)setMultiAccountIds(prev=>uniqueAccounts([...prev,id]));}}
             multiAccountIds={multiAccountIds}
             onToggleMultiAccount={(metaId) => {markEdited();
+              setResources(old=>old.filter(x=>x.account!==metaId.replace(/^act_/,'')));
               setMultiAccountIds((prev) =>
                 prev.some(x => x.replace(/^act_/, '') === metaId.replace(/^act_/, ''))
                   ? prev.filter(x => x.replace(/^act_/, '') !== metaId.replace(/^act_/, ''))
@@ -662,7 +701,7 @@ function LauncherInner() {
             fanpages={livePages ?? fanpages}
             pageMetaId={pageMetaId}
             onChangePageMetaId={id=>{markEdited();
-              if (id !== pageMetaId) setEffectiveObjectStoryId("");
+              if (id !== pageMetaId) {setEffectiveObjectStoryId("");setMessagePresetCode("");setResources(old=>old.filter(x=>x.kind==="audiences"));}
               setPageMetaId(id);
             }}
             ctaType={ctaType}
@@ -681,7 +720,7 @@ function LauncherInner() {
             onChangePrimaryText={value=>{markEdited();setPrimaryText(value);}}
             targetPresets={presetsList.filter((p) => p.presetType === "target")}
             selectedTargetCodes={selectedTargetCodes}
-            onToggleTargetPreset={(code) => {markEdited();
+            onToggleTargetPreset={(code) => {markEdited();setResources(old=>old.filter(x=>x.kind!=="audiences"));
               if (flowType === "flow2_post_id") {
                 setSelectedTargetCodes((prev) =>
                   prev.includes(code)
@@ -694,11 +733,9 @@ function LauncherInner() {
                 setSelectedTargetCodes([code]);
               }
             }}
-            messagePresets={presetsList.filter(
-              (p) => p.presetType === "message"
-            )}
+            messagePresets={messages}
             messagePresetCode={messagePresetCode}
-            onChangeMessagePresetCode={value=>{markEdited();setMessagePresetCode(value);}}
+            onChangeMessagePresetCode={value=>{markEdited();setResources(old=>old.filter(x=>x.kind==="audiences"));setMessagePresetCode(value);}}
 
         />
         </div>
@@ -706,6 +743,7 @@ function LauncherInner() {
         <div id="review-start" tabIndex={-1} hidden={selectedStep !== 5} className={selectedStep !== 5 ? "hidden" : "space-y-4"}>
         {quick && <p className="rounded-xl border bg-white p-4 text-sm">Lưu bản nháp để xem lại trong Nháp &amp; lịch sử. Quảng cáo chưa được gửi lên Meta.</p>}
         <details open={quick && selectedStep===5} id="ad-review" className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Xem trước bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết được nhập trong các bảng phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
+          ...activeResources.map(x=>[x.kind==='audiences'?'Đối tượng · '+accountLabel(x.account):'Tin nhắn · Trang '+x.page,x.name+' · '+x.id]),
           ['Nguồn',flowType==='flow2_post_id'?'Bài viết':flowType==='flow3_video_id'?'Video Meta':'Video Drive'],['Sản phẩm',productCode],['Mục tiêu',objective],['Thị trường',advancedSettings.locations],['Điểm đến',advancedSettings.destinationType],['Lịch chạy', [advancedSettings.startTime,advancedSettings.endTime,advancedSettings.timeZone].filter(Boolean).join(' · ')],['Tài khoản',multiAccountIds.join(', ')],['Trang',pageMetaId],[advancedSettings.budgetLevel==='campaign' ? 'Ngân sách chiến dịch dự kiến' : lifetimeGroup?'Ngân sách trọn đời / nhóm (VNĐ)':'Ngân sách ngày / nhóm (VNĐ)',advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn loại'}` : lifetimeGroup?advancedSettings.groupTotal:String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...((objective==='MESSAGES' || advancedSettings.destinationType==='messaging') && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch',generatedCampaignName],['Tên nhóm',generatedAdsetName],['Tên quảng cáo',generatedAdName]
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
             <div id="launcher-checks" tabIndex={-1} className="scroll-mt-5"><PreflightAndNamingPanel
@@ -713,14 +751,14 @@ function LauncherInner() {
               generatedAdsetName={generatedAdsetName}
               generatedAdName={generatedAdName}
               preflightChecks={reviewChecks}
-              canLaunch={canLaunch}
+              canLaunch={canLaunch&&!advancedIssues.length&&!reviewChecks.some(c=>c.level==='error')}
               translatedError={translatedError}
               launching={launching}
               launchSteps={launchSteps}
               onFixField={fixField}
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
-              advancedChecks={<AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>}
+              advancedChecks={advancedIssues.length>0 && <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>}
             /></div>
         </div>
         </div>
@@ -739,7 +777,7 @@ function LauncherInner() {
             <div className="flex justify-between gap-2"><dt>Quảng cáo</dt><dd>1 cấu hình gốc</dd></div></>}
             <div><dt>Ngân sách dự kiến</dt><dd className="mt-1 text-xs text-slate-600">{estimate}</dd></div>
             <div className="flex justify-between gap-2"><dt>Trường cần sửa</dt><dd>{preflightChecks.length ? new Set([...reviewChecks.filter(c=>c.level==='error').map(c=>c.field),...advancedIssues.map(issue=>issue.field)]).size : 'Chưa kiểm tra'}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Cảnh báo</dt><dd>{preflightChecks.length ? preflightChecks.filter(c=>c.level==='warning').length : 'Chưa kiểm tra'}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Cảnh báo</dt><dd>{preflightChecks.length ? reviewChecks.filter(c=>c.level==='warning'&&c.field!=='status').length : 'Chưa kiểm tra'}</dd></div>
           </dl><p className="mt-3 text-xs text-slate-500">Chỉ tính cấu hình gốc; chưa tính bản sao hoặc xác minh Meta.</p></div>}
         </aside>
         </div>
@@ -758,6 +796,7 @@ function LauncherInner() {
       {mainTab === "presets" && (
         <PresetsManagerSection
           presetsList={presetsList}
+          pageId={presetPage} pages={livePages??fanpages} onPageChange={setPresetPage}
           newPreset={newPreset}
           onChangeNewPreset={setNewPreset}
           onCreatePreset={handleCreatePreset}

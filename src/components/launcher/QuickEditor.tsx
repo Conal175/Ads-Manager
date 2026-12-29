@@ -53,6 +53,7 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    <label>Tiêu đề<input value={p.headline} onChange={e=>p.onChangeHeadline(e.target.value)}/></label>
    <label>Nút hành động<select value={p.ctaType} onChange={e=>p.onChangeCtaType(e.target.value)}><option value="">Chọn nút</option><option value="SEND_MESSAGE">Gửi tin nhắn</option><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option></select></label>
    {s.destinationType==='messaging'&&<label>Mẫu tin nhắn<select value={p.messagePresetCode} onChange={e=>p.onChangeMessagePresetCode(e.target.value)}><option value="">Chưa chọn</option>{p.messagePresets.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>}</>}
+   {p.messagePanel}
    </div>
    <div className="self-start overflow-hidden rounded-xl border border-slate-200 bg-white">
    <div className="p-4"><small>Mô phỏng bảng tin</small><h3 className="font-semibold">{page?.name||p.pageMetaId||'Chưa chọn Fanpage'}</h3><p className="mt-3 whitespace-pre-wrap">{post?savedPost?.primaryText||p.effectiveObjectStoryId:p.primaryText}</p></div>
@@ -77,6 +78,7 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    {(s.startTime||lifetime||s.endTime)&&<label>Múi giờ<input value={s.timeZone} onChange={e=>change({timeZone:e.target.value})}/></label>}
    {s.destinationType==='website'&&<><label>Website<input type="url" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label><label>Pixel / Dataset<input value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value})}/></label></>}
   </div>
+  {p.audiencePanel}
   {p.productCode && q.templates.some(x=>x.configJson?.productCode===p.productCode)&&<details><summary>Mẫu mặc định cho sản phẩm trên thiết bị này</summary>
    <select aria-label="Mẫu mặc định" value={preferred} onChange={e=>{try{localStorage.setItem('launcher:default:'+p.productCode,e.target.value);setPreferred(e.target.value);}catch{window.alert('Trình duyệt không cho phép lưu tùy chọn.');}}}><option value="">Hỏi khi chọn mẫu</option>{q.templates.filter(x=>x.configJson?.productCode===p.productCode).map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></details>}
   <details><summary>Đồng bộ tài khoản và Trang</summary>{p.sourcesPanel}</details>

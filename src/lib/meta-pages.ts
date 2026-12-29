@@ -62,13 +62,21 @@ export async function createPageReader(token:string, version:string, fetcher:typ
   }
   return {pages,more,unavailable};
  }
- return {
-  async listPages():Promise<{pages:PageSummary[];more:boolean;unavailable:number}> {if(configuredPageId)return {pages:[await directPage()],more:false,unavailable:0};const {pages,more,unavailable}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more,unavailable};},
-  async listPostSummaries(pageId:string):Promise<{posts:{id:string;message:string;createdTime:string|null}[];more:boolean;skipped:number}> {
+ async function tokenForPage(pageId:string){
    if(!/^\d{1,30}$/.test(pageId))throw new MetaPagesError('ID Trang không hợp lệ.');
    let pageToken:string;
    if(configuredPageId){if(pageId!==configuredPageId)throw new MetaPagesError('Token riêng chỉ được cấu hình cho một Trang.');await directPage();pageToken=token;}
    else {const page=await get(pageId,{fields:'id,name,access_token'},token,false,'pageToken');if(page.id!==pageId||typeof page.access_token!=='string'||!page.access_token)throw new MetaPagesError('Meta không cấp Page token cho Trang này.');pageToken=page.access_token;}
+   return pageToken;
+ }
+ return {
+  async welcomeFlows(pageId:string,after?:string){
+   const pageToken=await tokenForPage(pageId);
+   return get(`${pageId}/welcome_message_flows`,{fields:'id,name',limit:'50',...(after?{after}:{})},pageToken);
+  },
+  async listPages():Promise<{pages:PageSummary[];more:boolean;unavailable:number}> {if(configuredPageId)return {pages:[await directPage()],more:false,unavailable:0};const {pages,more,unavailable}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more,unavailable};},
+  async listPostSummaries(pageId:string):Promise<{posts:{id:string;message:string;createdTime:string|null}[];more:boolean;skipped:number}> {
+   const pageToken=await tokenForPage(pageId);
    const posts:{id:string;message:string;createdTime:string|null}[]=[];let after:string|undefined,more=false,skipped=0;
    for(let i=0;i<10;i++){const params:Record<string,string>={fields:'id,message,created_time',limit:'100'};if(after)params.after=after;
     const response=await get(`${pageId}/posts`,params,pageToken,true,'posts');

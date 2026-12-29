@@ -44,13 +44,14 @@ export async function POST(req: NextRequest) {
         ? JSON.parse(body.configJson)
         : body.configJson ?? {};
 
+    if(presetType==='message' && body.pageMetaId && !/^\d{1,30}$/.test(String(body.pageMetaId)))return NextResponse.json({error:'ID Trang không hợp lệ.'},{status:400});
     const [created] = await db
       .insert(adPresets)
       .values({
         presetType,
         code,
         name,
-        configJson:presetType==="campaign"?campaignTemplate(configJson):configJson,
+        configJson:presetType==="campaign"?campaignTemplate(configJson):presetType==='message'&&body.pageMetaId?{...configJson,pageMetaId:String(body.pageMetaId)}:configJson,
       })
       .returning();
 

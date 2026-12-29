@@ -20,6 +20,8 @@ import type {LauncherAccount,LauncherPage} from './LiveMetaSources';
 export interface LauncherBuilderFormProps {
   activeStep?: number;
   quick?:QuickOptions;
+  audiencePanel?:React.ReactNode;
+  messagePanel?:React.ReactNode;
   onFixField?:(field:string)=>void;
   names?: {campaign:string;group:string;ad:string};
   advancedSettings?: LauncherSettings;
@@ -171,6 +173,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {advancedSettings?.budgetLevel!=='campaign' && !(advancedSettings?.budgetLevel==='adset' && advancedSettings.groupPeriod==='lifetime') && <Row label="Ngân sách ngày / nhóm" htmlFor="draft-budget" hint={advancedSettings?.budgetLevel==='campaign'?'Bạn đang dự kiến ngân sách ở chiến dịch. Trường ngân sách nhóm này vẫn được giữ để kiểm tra nháp; chưa áp dụng lên Meta.':'Nhập ngân sách ngày của nhóm. Đơn vị hiển thị: VNĐ; cần đối chiếu tiền tệ tài khoản Meta.'}><div className="relative max-w-sm"><input id="draft-budget" type="number" min="0" step="50000" value={dailyBudget} onChange={e=>onChangeDailyBudget(Number(e.target.value))} className={`${inputClass} pr-16`}/><span className="absolute right-3 top-3 text-xs font-semibold text-slate-500">VNĐ / ngày</span></div>{dailyBudget>0 && <small className="text-blue-700">{dailyBudget.toLocaleString("vi-VN")} VNĐ / ngày</small>}</Row>}
    {advancedRows(fieldGroups.group.schedule)}
    {groupTitle("Đối tượng")}
+   {props.audiencePanel&&<Row label="Đối tượng đã lưu">{props.audiencePanel}</Row>}
    <Row label="Mẫu đối tượng" hint={postFlow?'Có thể chọn nhiều mẫu cho bản nháp.':'Chọn một mẫu; bạn có thể ghi thêm thiết lập bên dưới.'}><div id="draft-targets" tabIndex={-1} className="flex flex-wrap gap-2">{targetPresets.map(tp=>{const active=selectedTargetCodes.includes(tp.code);return <button type="button" key={tp.id} aria-pressed={active} onClick={()=>onToggleTargetPreset(tp.code)} className={`rounded-lg border px-3 py-2 text-left text-sm ${active?'border-amber-500 bg-amber-50 text-amber-950':'border-slate-200 text-slate-700 hover:bg-slate-50'}`}><span className="font-semibold">{tp.code}</span><span className="ml-2 text-xs">{tp.name}</span></button>;})}{!targetPresets.length&&<span className="text-sm text-slate-500">Chưa có mẫu đối tượng đã lưu.</span>}</div></Row>
    {advancedRows(fieldGroups.group.audience)}
    {groupTitle("Vị trí quảng cáo")}
@@ -189,6 +192,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    </>}
    <Row label={postFlow?'CTA tham khảo':'Nút kêu gọi hành động'} htmlFor="draft-cta" hint={postFlow?'Chỉ dùng để kiểm tra nháp; không thay đổi CTA của bài viết hiện có.':undefined}><select id="draft-cta" value={ctaType} onChange={e=>onChangeCtaType(e.target.value)} className={inputClass}><option value="">Chọn CTA</option><option value="SEND_MESSAGE">Gửi tin nhắn</option><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option></select></Row>
    {(objective === "MESSAGES" || advancedSettings?.destinationType === "messaging") && flowType !== "flow2_post_id" && <Row label="Mẫu tin nhắn" htmlFor="draft-message"><select id="draft-message" value={messagePresetCode} onChange={e=>onChangeMessagePresetCode(e.target.value)} className={inputClass}><option value="">Không chọn mẫu tin nhắn</option>{messagePresets.map(mp=><option key={mp.id} value={mp.code}>{mp.code} — {mp.name}</option>)}</select></Row>}
+   {props.messagePanel&&<Row label="Tin nhắn theo Trang">{props.messagePanel}</Row>}
    {optionalRow("ad")}
   </TableSection>
   <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 4} number="5" title="Phân bổ" subtitle="Rà soát từng tài khoản trước khi nhân bản">

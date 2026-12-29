@@ -48,14 +48,13 @@ export function PreflightAndNamingPanel({
                 : "bg-red-50 text-red-700"
             }`}
           >
-            {canLaunch ? "Kiểm tra nội bộ đạt" : "Chưa đạt kiểm tra nội bộ"}
+            {!preflightChecks.length?"Chưa có kết quả":canLaunch ? "Kiểm tra nội bộ đạt" : "Cần rà soát"}
           </span>
         </div>
 
-        <p className="text-xs text-amber-800">Kiểm tra nội bộ không xác nhận quyền hay tính hợp lệ trên Meta.</p>
-        <details className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">Xem chi tiết kiểm tra ({preflightChecks.filter(c=>c.level==='error').length} mục cần bổ sung)</summary>
+        {preflightChecks.some(c=>c.level==='error'||(c.level==='warning'&&c.field!=='status'))&&<details open={preflightChecks.some(c=>c.level==='error')} className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">{preflightChecks.filter(c=>c.level==='error').length} lỗi · {preflightChecks.filter(c=>c.level==='warning'&&c.field!=='status').length} cảnh báo</summary>
         <div className="mt-3 space-y-2">
-          {preflightChecks.map((chk) => (
+          {preflightChecks.filter(c=>c.level==='error'||(c.level==='warning'&&c.field!=='status')).map((chk) => (
             <div
               key={chk.id}
               className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
@@ -80,7 +79,7 @@ export function PreflightAndNamingPanel({
               </div>
             </div>
           ))}
-        </div></details>
+        </div></details>}
 
         {translatedError && (
           <div className="p-3.5 rounded-xl bg-red-50 border-2 border-red-300 text-xs text-red-900 space-y-1">
