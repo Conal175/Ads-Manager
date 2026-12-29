@@ -17,7 +17,7 @@ export function quickDefaults(website=false){
 export function campaignTemplate(raw:Record<string,unknown>){
  const settings=restoreLauncherSettings(raw.advancedSettings);
  const text=(v:unknown)=>typeof v==='string'?v:'';
- for(const key of ['campaignId','campaignAccountId','campaignName','adsetName','adName','startTime','endTime','instagramId','creativeNotes','description'] as const)settings[key]='';
+ for(const key of ['metaVideoId','videoAccount','campaignId','campaignAccountId','campaignName','adsetName','adName','startTime','endTime','instagramId','creativeNotes','description'] as const)settings[key]='';
  settings.campaignMode='new';
  return {productCode:text(raw.productCode),objective:restoreObjective(raw.objective),advancedSettings:settings,
   dailyBudget:typeof raw.dailyBudget==='number' && Number.isSafeInteger(raw.dailyBudget) && raw.dailyBudget>=0 ? raw.dailyBudget:0,

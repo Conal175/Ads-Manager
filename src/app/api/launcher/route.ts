@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
       effectiveObjectStoryId: String(body.effectiveObjectStoryId || ""),
       creativeFileSizeMb: creativeRecord?.fileSizeMb,
       adAccountIds: targetAccountIds,
-      hasCachedVideo: allVideosReady,
+      hasCachedVideo: allVideosReady || (targetAccountIds.length===1 && typeof body.metaVideoId==="string" && /^\d{1,30}$/.test(body.metaVideoId)),
     });
 
     if (action === "preflight") {

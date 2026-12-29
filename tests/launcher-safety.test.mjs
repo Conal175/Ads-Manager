@@ -8,7 +8,9 @@ test('launcher cannot execute the simulated launch or claim it is connected', ()
   const page = read('src/app/launcher/page.tsx');
   assert.doesNotMatch(route, /executePausedCampaignLaunch/);
   assert.match(route, /Chức năng tạo quảng cáo thật chưa được kết nối/);
-  assert.match(page, /disabled title="Chưa kết nối tạo quảng cáo thật"/);
-  assert.match(page, /Chưa kết nối tạo quảng cáo thật/);
+  assert.match(page, /selectedStep===5 && <MetaSubmit/);
+  assert.match(read('src/app/api/launcher/paused/route.ts'),/b.confirm==='PAUSED'/);
+  assert.match(read('src/app/api/launcher/paused/route.ts'),/identity.role!=='admin'/);
+  assert.match(read('src/components/launcher/MetaSubmit.tsx'),/snapshot!==current/);
   assert.doesNotMatch(page, /act_1029384756|109283746501_8841209381/);
 });

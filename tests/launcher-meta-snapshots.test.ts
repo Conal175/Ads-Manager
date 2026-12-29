@@ -44,3 +44,12 @@ test('old ad greetings require matching account, page and Messenger',async()=>{
  assert.deepEqual(scopedResources(items,['124'],'456',true),[]);
  assert.deepEqual(scopedResources(items,['123'],'456',false),[]);
 });
+test('ad ID import requires matching account, creative and page',async()=>{
+ const x=setup({graphResult:{account_id:'123',creative:{id:'5',object_story_spec:{page_id:'456',link_data:{page_welcome_message:'Hi'}}}}});
+ const input={kind:'greetings',scopeId:'123',pageId:'456',refresh:true,adId:'100'};
+ const ok=await (await x.req(input)).json();
+ assert.equal(ok.items[0].adId,'100');
+ assert.equal((await x.req({...input,scopeId:'321'})).status,404);
+ assert.equal((await x.req({...input,pageId:'987'})).status,404);
+ assert.equal((await x.req({...input,adId:'me'})).status,400);
+});

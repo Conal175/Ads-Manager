@@ -1,4 +1,4 @@
-/** Planning fields only. They are not mapped to or validated against Meta. */
+/** Draft fields. Only the supported subset is mapped in paused-plan. */
 export const launcherFields = [
  {key:'campaignMode',label:'Chiến dịch',kind:'select',options:[['','Chưa chọn'],['new','Tạo mới'],['existing','Dùng chiến dịch hiện có']]},
  {key:'campaignId',label:'ID chiến dịch hiện có',kind:'text'},
@@ -23,10 +23,12 @@ export const launcherFields = [
  {key:'placements',label:'Vị trí hiển thị mong muốn',kind:'textarea',hint:'Ví dụ Facebook Feed, Instagram Stories; cần kiểm tra hỗ trợ theo mục tiêu.'},
  {key:'placementMode',label:'Cách chọn vị trí',kind:'select',options:[['','Chưa chọn'],['automatic','Tự động'],['manual','Thủ công']]},
  {key:'destinationType',label:'Điểm đến / nơi chuyển đổi',kind:'text'},
+ {key:'metaVideoId',label:'ID video Meta',kind:'text'},
+ {key:'videoAccount',label:'TKQC video',kind:'text'},
  {key:'destinationUrl',label:'Đường dẫn đích',kind:'url'},
  {key:'trackingUrl',label:'Tham số theo dõi URL',kind:'text'},
  {key:'pixelOrDatasetId',label:'Pixel / dataset ID',kind:'text'},
- {key:'conversionEvent',label:'Sự kiện chuyển đổi',kind:'text'},
+ {key:'conversionEvent',label:'Sự kiện chuyển đổi',kind:'select',options:[['','Chọn sự kiện'],['Purchase','Mua hàng'],['AddToCart','Thêm vào giỏ'],['InitiateCheckout','Bắt đầu thanh toán'],['ViewContent','Xem nội dung'],['Lead','Khách hàng tiềm năng'],['CompleteRegistration','Hoàn tất đăng ký']]},
  {key:'optimization',label:'Mục tiêu tối ưu hóa / cách tính phí',kind:'text'},
  {key:'bidStrategy',label:'Chiến lược giá thầu',kind:'text'},
  {key:'bidAmount',label:'Giới hạn giá thầu / chi phí mục tiêu',kind:'text'},

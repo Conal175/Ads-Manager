@@ -1,9 +1,9 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-test('three sources stay on one page with source-specific inputs and disabled launch',()=>{
+test('three sources stay on one page with source-specific inputs and separate confirmation',()=>{
  const page=readFileSync('src/app/launcher/page.tsx','utf8'),form=readFileSync('src/components/launcher/LauncherFormSection.tsx','utf8'),advanced=readFileSync('src/components/launcher/AdvancedAdSettings.tsx','utf8');
  for(const flow of ['flow1_drive','flow2_post_id','flow3_video_id'])assert(form.includes(flow),flow);
  assert(form.includes('aria-pressed={active}'));assert(form.includes('thông tin chung vẫn được giữ'));assert(form.includes('sourcesPanel'));assert(advanced.includes('Kiểm tra thiết lập nâng cao'));assert(page.includes('id="ad-review"'));
- assert(page.includes('disabled title="Chưa kết nối tạo quảng cáo thật"'));
+ assert(page.includes('selectedStep===5 && <MetaSubmit'));
 });
 test('irrelevant data is omitted from submitted draft while source-specific inputs remain separated',()=>{
  const page=readFileSync('src/app/launcher/page.tsx','utf8'),form=readFileSync('src/components/launcher/LauncherFormSection.tsx','utf8');

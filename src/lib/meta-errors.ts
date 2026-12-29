@@ -123,7 +123,7 @@ export function runPreflightChecks(input: PreflightInput): {
 } {
   const checks: PreflightCheckItem[] = [];
 
-  checks.push({id: "not_connected", field: "status", level: "warning", title: "Chưa kết nối tạo quảng cáo thật", detail: "Kiểm tra chỉ dùng dữ liệu đã lưu; không xác nhận quyền hay trạng thái hiện tại trên Meta."});
+  checks.push({id: "not_connected", field: "status", level: "warning", title: "Kiểm tra nội bộ, chưa xác minh trên Meta", detail: "Kiểm tra chỉ dùng dữ liệu đã lưu; không xác nhận quyền hay trạng thái hiện tại trên Meta."});
   const ids = (input.adAccountIds?.length ? input.adAccountIds : [input.adAccountMetaId]).filter(Boolean);
   if (!ids.length) checks.push({id:"ad_account_missing",field:"adAccountMetaId",level:"error",title:"Chưa chọn tài khoản quảng cáo",detail:"Chọn ít nhất một tài khoản đã lưu."});
   else {
@@ -256,7 +256,7 @@ export function runPreflightChecks(input: PreflightInput): {
         id: "video_cache_hit",
         field: "creativeId",
         level: "pass",
-        title: "Đã tìm thấy meta_video_id trong bộ đệm (Cache Hit)",
+        title: "Đã chọn ID video, cần xác minh trên Meta",
         detail: "Tìm thấy bản ghi đã lưu; chưa xác nhận Video ID hoặc quyền truy cập trên Meta.",
       });
     }

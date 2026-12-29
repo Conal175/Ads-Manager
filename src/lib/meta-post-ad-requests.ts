@@ -1,3 +1,4 @@
+import {pausedStep,type Plan} from './paused-plan';
 import {validatePostAdPlan,postAdStep,type PostAdPlan,type AdCreateStep} from './meta-post-ad-plan';
 import type {CreateResult} from './meta-ad-create-transport';
 type Db={query:(sql:string,params:unknown[])=>Promise<{rows:Record<string,unknown>[]}>};
@@ -38,7 +39,7 @@ export async function runClaimedAdReview(db:Db,actor:string,id:string,send:(step
  if(validatePostAdPlan(plan)||plan.accountId!==saved.rows[0].account_id)throw Error('Bản xem lại không hợp lệ.');
  const created:{campaign?:string;adset?:string;creative?:string}={};
  for(let i=0;i<stages.length;i++){
-  const stage=stages[i];const step=postAdStep(plan,stage,created);
+  const stage=stages[i];const step='mode' in plan?pausedStep(plan as Plan,stage,created):postAdStep(plan,stage,created);
   if(!await beginStage(db,actor,id,stage,i?stages[i-1]:null))return {status:'unknown' as const,stage};
   let result:CreateResult;try{result=await send(step);}catch{result={status:'unknown'};}
   if(result.status!=='accepted'){if(!await failStage(db,actor,id,stage,result))return {status:'unknown' as const,stage};return {status:result.status,stage};}

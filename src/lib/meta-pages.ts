@@ -72,7 +72,7 @@ export async function createPageReader(token:string, version:string, fetcher:typ
  return {
   async welcomeFlows(pageId:string,after?:string){
    const pageToken=await tokenForPage(pageId);
-   return get(`${pageId}/welcome_message_flows`,{fields:'id,name',limit:'50',...(after?{after}:{})},pageToken);
+   return get(`${pageId}/welcome_message_flows`,{limit:'50',...(after?{after}:{})},pageToken);
   },
   async listPages():Promise<{pages:PageSummary[];more:boolean;unavailable:number}> {if(configuredPageId)return {pages:[await directPage()],more:false,unavailable:0};const {pages,more,unavailable}=await collectPages();return {pages:pages.map(({id,name})=>({id,name})),more,unavailable};},
   async listPostSummaries(pageId:string):Promise<{posts:{id:string;message:string;createdTime:string|null}[];more:boolean;skipped:number}> {

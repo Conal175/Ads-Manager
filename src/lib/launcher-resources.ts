@@ -1,5 +1,5 @@
-export type ResourceKind='audiences'|'flows'|'greetings';
-export type Resource={kind:ResourceKind;account:string;page:string;id:string;name:string;text:string};
+export type ResourceKind='audiences'|'flows'|'greetings'|'videos'|'pixels';
+export type Resource={kind:ResourceKind;account:string;page:string;id:string;name:string;text:string;adId?:string};
 const numeric=(v:unknown):v is string=>typeof v==='string'&&/^\d{1,30}$/.test(v);
 function object(x:unknown):Record<string,unknown>{
  return x && typeof x==='object'&&!Array.isArray(x)?x as Record<string,unknown>:{};
@@ -10,13 +10,19 @@ function clean(x:unknown){
 export function parseResources(rows:unknown[],kind:ResourceKind,account:string,page:string){
  const result:Resource[]=[];
  for(const raw of rows){
-  const row=object(raw);
+  const r=object(raw);const row={...r,id:r.id??r.flow_id,name:r.name??r.flow_name??r.title} as Record<string,unknown>;
   if(!numeric(row.id))continue;
   let text='';
   if(kind==='greetings'){
-   const spec=object(row.object_story_spec);
-   if(!page||spec.page_id!==page)continue;
-   text=clean(object(spec.link_data).page_welcome_message)||clean(object(spec.video_data).page_welcome_message);
+   let spec=object(row.object_story_spec);
+   if(typeof row.object_story_spec==='string')try{spec=object(JSON.parse(row.object_story_spec))}catch{continue}
+   const owner=spec.page_id??String(row.effective_object_story_id||'').match(/^(\d+)_\d+$/)?.[1];
+   if(!page||String(owner)!==page)continue;
+   for(const part of [spec.link_data,spec.video_data,spec.template_data,spec,row]){
+    const msg=object(part).page_welcome_message;
+    text=clean(msg&&typeof msg==='object'?JSON.stringify(msg):msg);
+    if(text)break;
+   }
    if(!text||text.length>16000)continue;
   }
   if(kind==='audiences' && row.account_id!==undefined && row.account_id!==account)continue;
@@ -38,7 +44,7 @@ export function scopedResources(raw:unknown,accounts:string[],page:string,messag
    if(!messaging||!numeric(page)||page!==source||selected.some(x=>x.kind!=='audiences'))continue;
    if(kind==='flows'?account!=='':!ids.has(account))continue;
   }else continue;
-  selected.push({kind,id,account,page:source,name:clean(item.name).slice(0,180)||id,text:clean(item.text).slice(0,16000)});
+  selected.push({kind,id,account,page:source,...(kind==='greetings'&&numeric(item.adId)?{adId:item.adId}:{}),name:clean(item.name).slice(0,180)||id,text:clean(item.text).slice(0,16000)});
  }
  return selected;
 }

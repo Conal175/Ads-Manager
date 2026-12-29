@@ -1,0 +1,104 @@
+import {NextResponse} from 'next/server';
+import {authClient,sameOrigin} from '@/lib/auth/server';
+import {resolveIdentity} from '@/lib/auth/identity';
+import {pool,db} from '@/db';
+import {systemSettings,adPresets} from '@/db/schema';
+import {eq} from 'drizzle-orm';
+import {validId,graphAds,MetaAdsError} from '@/lib/meta-ad-management';
+import {sendPausedAdStep} from '@/lib/meta-ad-create-transport';
+import {claimAdReview,createAdReview,runClaimedAdReview} from '@/lib/meta-post-ad-requests';
+import {makePlan,PlanError,requirePlan} from '@/lib/paused-plan';
+import {restoreLauncherSettings} from '@/lib/launcher-settings';
+import {parseResources,scopedResources} from '@/lib/launcher-resources';
+export const maxDuration=120;
+const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
+export async function POST(req:Request){
+ let sending=false;
+ try{
+  if(!await sameOrigin())return reply({error:'Nguồn không hợp lệ.'},403);
+  const client=await authClient(),identity=await resolveIdentity(client);
+  const {data:{user},error}=await client.auth.getUser();
+  if(error||!user||!identity.authenticated||identity.role!=='admin')return reply({error:'Cần quản trị viên để tạo quảng cáo trên Meta.'},403);
+  const actor=user.id,b=await req.json(),account=String(b.account||'').replace(/^act_/,'');
+  requirePlan(validId(account),'Chọn đúng một TKQC để tạo trên Meta.');
+  const history=async()=> (await pool.query("select id,status,stage,campaign_id,adset_id,creative_id,ad_id,error_code,created_at from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status<>'review' order by created_at desc limit 5",[actor,account])).rows;
+  if(b.action==='history')return reply({history:await history()});
+  const token=process.env.META_SYSTEM_USER_TOKEN?.trim()||process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
+  requirePlan(token&&/^v\d{2}\.0$/.test(version),'Thiếu token máy chủ Meta hoặc phiên bản API.');
+  const read=(path:string,fields:string,params:Record<string,string>={})=>graphAds(token,version,path,{fields,...params});
+  const acc=await read('act_'+account,'account_id,name,currency,account_status');
+  requirePlan(acc.account_id===account&&acc.account_status===1&&acc.currency==='VND','Chỉ hỗ trợ TKQC hoạt động dùng VNĐ. Kiểm tra quyền và tiền tệ.');
+  const [settings]=await db.select().from(systemSettings).limit(1);
+  const cap=settings?.dailyBudgetSafetyCap??10000000;
+  if(b.action==='confirm'){
+   requirePlan(b.confirm==='PAUSED'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id),'Thiếu xác nhận tạm dừng.');
+   const check=await pool.query("select plan from public.meta_post_ad_requests where id=$1 and actor_id=$2 and account_id=$3 and status='review' and expires_at>now()",[b.id,actor,account]);
+   const plan=check.rows[0]?.plan;
+   requirePlan(plan&&plan.accountId===account&&['sales','messages'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
+   requirePlan(await claimAdReview(pool,actor,b.id),'Phiên không còn hiệu lực.');
+   sending=true;
+   const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step));
+   return reply({result,history:await history()});
+  }
+  requirePlan(b.action==='review'&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
+  requirePlan(!(await pool.query("select id from public.meta_post_ad_requests where account_id=$1 and status in ('sending','needs_attention')",[account])).rowCount,'Có lần gửi chưa hoàn tất. Kiểm tra lịch sử và đối chiếu Meta trước.');
+  requirePlan(typeof b.productCode==='string'&&b.productCode.trim(),'Chọn sản phẩm trước khi tạo.');
+  const s=restoreLauncherSettings(b.advancedSettings),page=String(b.pageMetaId||'');
+  const resources=scopedResources(b.metaResources,[account],page,s.destinationType==='messaging');
+  requirePlan(resources.length===(b.metaResources||[]).length,'Chọn lại tài nguyên đúng TKQC và Trang.');
+  async function find(edge:string,fields:string,id:string){
+   requirePlan(validId(id),'ID tài nguyên không hợp lệ.');
+   let after='';
+   for(let i=0;i<10;i++){
+    const r=await read('act_'+account+'/'+edge,fields,{limit:'100',...(after?{after}:{})});
+    const item=Array.isArray(r.data)&&r.data.find(x=>x.id===id);
+    if(item)return item;
+    const paging=r.paging as {next?:string;cursors?:{after?:string}};
+    if(!paging?.next||!paging.cursors?.after)break;
+    after=paging.cursors.after;
+   }
+   throw new PlanError('Không tìm thấy '+edge+' trong 1.000 mục đầu của TKQC. Chọn lại tài nguyên.');
+  }
+  async function preset(code:string,type:string){
+   const [item]=await db.select().from(adPresets).where(eq(adPresets.code,code)).limit(1);
+   requirePlan(item?.presetType===type,'Mẫu đã thay đổi. Chọn lại mẫu.');
+   return item.configJson;
+  }
+  const a=resources.find(x=>x.kind==='audiences'),m=resources.find(x=>x.kind!=='audiences');
+  const codes=b.targetPresetCodes||[];
+  requirePlan(Array.isArray(codes)&&codes.length<=1&&!(a&&codes.length),'Chọn một đối tượng duy nhất.');
+  const target=a?(await find('saved_audiences','id,targeting',a.id)).targeting:codes.length?await preset(codes[0],'target'):null;
+  requirePlan(!(codes.length||a)||target?.geo_locations,'Không đọc được nhắm chọn của mẫu. Chọn lại đối tượng.');
+  let greeting='',thumbnail='';
+  if(b.flowType!=='flow2_post_id'){
+   requirePlan(b.flowType==='flow3_video_id'&&s.videoAccount===account&&validId(s.metaVideoId),'Chọn video trực tiếp từ TKQC tại bước Nội dung. Video Drive cần tải lên Meta trước.');
+   const video=await find('advideos','id,picture,thumbnails{uri,is_preferred}',s.metaVideoId);
+   thumbnail=video.thumbnails?.data?.find((t:{is_preferred:boolean})=>t.is_preferred)?.uri||video.thumbnails?.data?.[0]?.uri||video.picture;
+   requirePlan(typeof thumbnail==='string'&&thumbnail.startsWith('https://'),'Video chưa có ảnh bìa.');
+   if(s.destinationType==='messaging'){
+    requirePlan(!(m&&b.messagePresetCode),'Chỉ chọn một mẫu tin nhắn.');
+    if(m?.kind==='flows')throw new PlanError('Luồng chào chỉ có ID. Chọn lời chào từ quảng cáo cũ hoặc mẫu tự lưu có nội dung.');
+    if(m){
+     const ad=m.adId?await read(m.adId,'account_id,creative{id,name,effective_object_story_id,object_story_spec}'):null;
+     if(ad)requirePlan(ad.account_id===account&&(ad.creative as {id?:string})?.id===m.id,'Quảng cáo đã đổi nội dung hoặc khác TKQC.');
+     const row=ad?ad.creative:await find('adcreatives','id,name,effective_object_story_id,object_story_spec',m.id);
+     greeting=parseResources([row],'greetings',account,page)[0]?.text||'';
+     requirePlan(greeting,'Không đọc được mẫu của Trang đã chọn.');
+    }else if(b.messagePresetCode){
+     const config=await preset(b.messagePresetCode,'message');
+     requirePlan(!config.pageMetaId||config.pageMetaId===page,'Mẫu thuộc Fanpage khác.');
+     requirePlan(typeof config.greeting==='string'&&config.greeting.trim(),'Mẫu chưa có lời chào.');
+     greeting=JSON.stringify({type:'VISUAL_EDITOR',version:2,landing_screen_type:'welcome_message',media_type:'text',message:{text:config.greeting}});
+    }
+   }
+  }
+  const plan=makePlan(b,account,cap,target,thumbnail,greeting);
+  if(plan.pixel)await find('adspixels','id,name',plan.pixel);
+  const id=crypto.randomUUID();
+  await createAdReview(pool,actor,id,plan);
+  return reply({id,plan,accountName:acc.name});
+ }catch(e){
+  if(e instanceof PlanError||e instanceof MetaAdsError)return reply({error:e.message},400);
+  return reply({error:sending?'Chưa xác định kết quả. Đối chiếu lịch sử và Meta, không gửi lại.':'Không thể chuẩn bị giao dịch. Kiểm tra quyền, lịch sử và cấu hình máy chủ.'},502);
+ }
+}

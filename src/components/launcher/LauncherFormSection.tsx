@@ -21,6 +21,7 @@ export interface LauncherBuilderFormProps {
   activeStep?: number;
   quick?:QuickOptions;
   audiencePanel?:React.ReactNode;
+  videoPanel?:React.ReactNode; pixelPanel?:React.ReactNode;
   messagePanel?:React.ReactNode;
   onFixField?:(field:string)=>void;
   names?: {campaign:string;group:string;ad:string};
@@ -167,6 +168,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
     <Row label="Bạn muốn tối ưu điều gì?" htmlFor="draft-optimization" hint="Ghi kết quả mong muốn. Meta có thể cung cấp lựa chọn khác tùy cấu hình; thông tin này chưa được xác minh."><input id="draft-optimization" aria-label="Mục tiêu hiệu quả" value={advancedSettings.optimization} onChange={e=>onChangeAdvancedSettings({...advancedSettings,optimization:e.target.value})} className={inputClass} placeholder={destination==='messaging'?'Ví dụ: cuộc trò chuyện':destination==='website'?'Ví dụ: lượt xem trang đích':'Ví dụ: lượt tương tác'}/></Row>
    </>}
    {pageAtGroup && pageRow}
+   {props.pixelPanel&&<Row label="Nguồn chuyển đổi">{props.pixelPanel}</Row>}
    {advancedRows(fieldGroups.group.conversion)}
    {groupTitle("Ngân sách và lịch chạy")}
    {advancedRows(fieldGroups.group.budget)}
@@ -184,6 +186,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {advancedRows(fieldGroups.ad.identity,props.names?.ad)}
 
    {!pageAtGroup && pageRow}
+   {props.videoPanel&&<Row label="Video trên Meta">{props.videoPanel}</Row>}
    {postFlow?<Row label="Bài viết có sẵn" htmlFor="draft-post" hint="Nội dung sử dụng từ bài viết; thay đổi ở đây không sửa bài trên Trang."><div className="space-y-2"><select aria-label="Chọn bài viết đã lưu" value={postsList.some(p=>p.effectiveObjectStoryId===effectiveObjectStoryId)?effectiveObjectStoryId:''} onChange={e=>{const val=e.target.value;const found=postsList.find(p=>p.effectiveObjectStoryId===val);if(found){onChangePageMetaId(found.pageMetaId);onChangeCtaType(found.ctaType);}onChangeEffectiveObjectStoryId(val);}} className={inputClass}><option value="">Chọn bài viết đã lưu</option>{postsList.map(p=><option key={p.id} value={p.effectiveObjectStoryId}>{p.effectiveObjectStoryId} — {p.headline}</option>)}</select><input id="draft-post" value={effectiveObjectStoryId} onChange={e=>onChangeEffectiveObjectStoryId(e.target.value)} placeholder="Hoặc nhập Post ID: page_id_post_id" className={inputClass}/>{metaPostsPanel}</div></Row>:<>
     <Row label={flowType==='flow3_video_id'?'Video Meta có sẵn':'Video từ Drive'} htmlFor="draft-video" hint={flowType==='flow3_video_id'?'Chỉ hiện video có ID Meta sẵn sàng cho tất cả tài khoản đang chọn trong dữ liệu đã lưu; chưa xác minh lại trên Meta.':'Chọn video đã có trong kho nội dung.'}><select id="draft-video" value={creativeId} onChange={e=>onChangeCreativeId(e.target.value)} className={inputClass}><option value="">Chọn video</option>{creativeId&&!videos.some(c=>String(c.id)===creativeId)&&<option value={creativeId}>Lựa chọn cũ không phù hợp — hãy chọn lại</option>}{videos.map(c=><option key={c.id} value={c.id}>{c.creativeCode} — {c.fileName}{c.fileSizeMb?` · ${c.fileSizeMb} MB`:''}</option>)}</select>{!videos.length&&<p className="mt-2 text-sm text-slate-500">{flowType==='flow3_video_id'?'Chưa có video sẵn sàng cho tài khoản này.':'Chưa có video trong kho.'}</p>}</Row>
     <Row label="Nội dung chính" htmlFor="draft-text"><textarea id="draft-text" rows={3} value={primaryText} onChange={e=>onChangePrimaryText(e.target.value)} placeholder="Nhập nội dung quảng cáo" className={inputClass}/></Row>
