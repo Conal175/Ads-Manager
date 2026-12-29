@@ -41,8 +41,8 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    <div className="min-w-0 space-y-4">
    {post?<><label>Bài viết trên Trang<select value={savedPost?.effectiveObjectStoryId||''} onChange={e=>p.onChangeEffectiveObjectStoryId(e.target.value)}><option value="">Chọn bài đã lưu</option>{p.postsList.filter(x=>x.pageMetaId===p.pageMetaId).map(x=><option key={x.id} value={x.effectiveObjectStoryId}>{x.headline||x.primaryText.slice(0,55)||x.effectiveObjectStoryId}</option>)}</select></label>
    <label>Post ID<input placeholder="PageID_PostID" value={p.effectiveObjectStoryId} onChange={e=>p.onChangeEffectiveObjectStoryId(e.target.value.trim())}/></label>{p.metaPostsPanel}</>:<>
-   {p.videoPanel}
-   <label>Thư viện video<input type="search" placeholder="Tìm tên hoặc mã video" value={query} onChange={e=>{setQuery(e.target.value);setLimit(12);}}/></label>
+   {p.videoPanel&&<details open={!!s.metaVideoId} className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-medium">Dùng video có sẵn trên Meta</summary>{p.videoPanel}</details>}
+   <label>Video từ Drive<input type="search" placeholder="Tìm tên hoặc mã video" value={query} onChange={e=>{setQuery(e.target.value);setLimit(12);}}/></label>
    <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto sm:grid-cols-3">
    {videos.slice(0,limit).map(x=><button key={x.id} className="overflow-hidden rounded-lg border p-2 text-left text-xs" aria-pressed={String(x.id)===p.creativeId} onClick={()=>{p.onChangeCreativeId(String(x.id));p.onChangeFlowType(route(x));}}>
     {x.thumbnailUrl?.startsWith('https://')?<img src={x.thumbnailUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-video w-full rounded object-cover"/>:<span className="grid aspect-video place-items-center rounded bg-slate-100">▶ {x.durationSec||0}s</span>}
@@ -77,7 +77,7 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    <label>Bắt đầu<input type="datetime-local" value={s.startTime} onChange={e=>change({startTime:e.target.value})}/></label>
    {(lifetime||s.endTime)&&<label>Kết thúc<input type="datetime-local" value={s.endTime} onChange={e=>change({endTime:e.target.value})}/></label>}
    {(s.startTime||lifetime||s.endTime)&&<label>Múi giờ<input value={s.timeZone} onChange={e=>change({timeZone:e.target.value})}/></label>}
-   {s.destinationType==='website'&&<><label>Website<input type="url" placeholder="https://…" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label><label>Pixel / Dataset<input value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value})}/></label>{p.pixelPanel}
+   {s.destinationType==='website'&&<><label>Website<input type="url" placeholder="https://…" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label><div>{p.pixelPanel}<details open={!p.pixelPanel} className="mt-1"><summary className="cursor-pointer">Nhập ID Pixel thủ công</summary><label>Pixel / Dataset<input inputMode="numeric" value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value.trim()})}/></label></details></div>
    <label>Sự kiện chuyển đổi<select value={s.conversionEvent} onChange={e=>change({conversionEvent:e.target.value})}><option value="">Chọn sự kiện</option><option value="Purchase">Mua hàng</option><option value="AddToCart">Thêm vào giỏ</option><option value="InitiateCheckout">Bắt đầu thanh toán</option><option value="ViewContent">Xem nội dung</option><option value="Lead">Khách hàng tiềm năng</option><option value="CompleteRegistration">Hoàn tất đăng ký</option></select></label>
    <label>Tham số UTM (tùy chọn)<input placeholder="utm_source=facebook&utm_medium=paid" value={s.trackingUrl} onChange={e=>change({trackingUrl:e.target.value})}/></label>
    <span>Tối ưu lượt chuyển đổi · {post?'Bài cũ giữ nguyên URL gốc':'Kiểm tra URL và nút Mua ngay ở bước nội dung'}</span></>}

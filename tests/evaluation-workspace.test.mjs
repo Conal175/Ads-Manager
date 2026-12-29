@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=(path)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 test('account selection does not itself load account data',()=>{
  const src=read('src/app/ad-accounts/page.tsx');
- assert.match(src,/onChange=\{e=>\{const id=e\.target\.value;setAccountId\(id\);setData\(null\);/);
+ assert.match(src,/onSelect=\{id=>\{setAccountId\(id\);setData\(null\);/);
  assert.doesNotMatch(src,/void load\(saved\)/);
  assert.match(src,/onClick=\{\(\)=>load\(\)\}/);
 });
@@ -64,11 +64,12 @@ test('legacy rules respect access and require confirmation before changes',()=>{
 });
 test('account search filters loaded names and IDs without pulling data',()=>{
  const src=read('src/app/ad-accounts/page.tsx');
- assert.match(src,/aria-label="Tìm tài khoản quảng cáo theo tên hoặc ID"/);
- assert.match(src,/accounts\.filter\(a=>`\$\{a\.name\} \$\{a\.id\}`/);
- assert.match(src,/grants\.filter\(g=>g\.account_id\.includes\(accountQuery\)\)/);
- assert.match(src,/onChange=\{e=>setAccountSearch\(e\.target\.value\)\}/);
- assert.match(src,/Tài khoản đang chọn vẫn được giữ lại/);
+ assert.match(src,/<ResourceSelect label="Tài khoản quảng cáo"/);
+ assert.match(src,/manual=\{admin\}/);
+ assert.doesNotMatch(src,/manualId|setAccountSearch/);
+ const picker=read('src/components/ui/ResourceSelect.tsx');
+ assert.match(picker,/onChange=\{e=>\{setQuery/);
+ assert.doesNotMatch(picker,/fetch\(/);
 });
 
 test('navigation restores memory only after identity and account grants are checked',()=>{

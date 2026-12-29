@@ -198,7 +198,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {props.messagePanel&&<Row label="Tin nhắn theo Trang">{props.messagePanel}</Row>}
    {optionalRow("ad")}
   </TableSection>
-  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 4} number="5" title="Phân bổ" subtitle="Rà soát từng tài khoản trước khi nhân bản">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 4} number="5" title="Nhân bản nháp" subtitle="Rà soát từng tài khoản trước khi nhân bản">
    <Row label="Tài khoản đã chọn">
     {selectedAccounts.length ? <ul className="divide-y divide-slate-200">
      {selectedAccounts.map(a=><li key={a.metaId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">

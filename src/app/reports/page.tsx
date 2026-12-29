@@ -57,7 +57,7 @@ function ReportsInner() {
   const [heatmapDim, setHeatmapDim] = useState<HeatmapDimension>("hour");
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+
   const [banner, setBanner] = useState<string | null>(null);
 
   const [showSalesModal, setShowSalesModal] = useState(false);
@@ -136,54 +136,6 @@ function ReportsInner() {
     loadReports();
   }, [loadReports]);
 
-  const handleRefreshNow = async () => {
-    if (!window.confirm("Thao tác này chỉ mô phỏng và có thể thay đổi số liệu nội bộ trong chế độ demo; không kéo Meta. Tiếp tục?")) return;
-    setRefreshing(true);
-    setBanner(null);
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "refresh_insights" }),
-      });
-      const json = await res.json();
-      if (res.ok) {
-        setBanner(json.message);
-        await loadReports();
-      } else {
-        setBanner(json.error || "Không thể thực hiện thao tác.");
-      }
-    } catch {
-      setBanner("Không thể kết nối máy chủ.");
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const handleSyncSheets = async () => {
-    if (!window.confirm("Thao tác này chỉ mô phỏng trong chế độ demo, không đồng bộ Sheet thật. Tiếp tục?")) return;
-    setRefreshing(true);
-    setBanner(null);
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync_sheets" }),
-      });
-      const json = await res.json();
-      if (res.ok) {
-        setBanner(json.message);
-        await loadReports();
-      } else {
-        setBanner(json.error || "Không thể thực hiện thao tác.");
-      }
-    } catch {
-      setBanner("Không thể kết nối máy chủ.");
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const handleSaveManualSales = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/reports", {
@@ -212,18 +164,18 @@ function ReportsInner() {
             Báo cáo nội bộ
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Nguồn: PostgreSQL nội bộ, không phải Meta trực tiếp. Các nút làm mới và đồng bộ trong báo cáo này chỉ mô phỏng ở chế độ demo; không kéo Meta hoặc đồng bộ Sheet thật.
+            Xem số liệu đã lưu trong hệ thống và đối soát doanh thu theo ngày.
           </p>
         </div>
         <button
-          onClick={handleRefreshNow}
-          disabled={refreshing}
+          onClick={()=>void loadReports()}
+          disabled={loading}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
         >
           <RefreshCw
-            className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+            className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
           />
-          {refreshing ? "Đang xử lý..." : "Mô phỏng làm mới (demo)"}
+          {loading ? "Đang xử lý..." : "Tải lại số liệu"}
         </button>
       </div>
 
@@ -336,8 +288,6 @@ function ReportsInner() {
       ) : (
         <RealProfitSection
           profitRows={profitRows}
-          refreshing={refreshing}
-          onSyncSheets={handleSyncSheets}
           onOpenManualModal={() => setShowSalesModal(true)}
         />
       )}

@@ -7,7 +7,7 @@ export const launcherSteps = [
  {label:'Chiến dịch',target:'launcher-section-2',fields:['spendingLimit','campaignId','budgetType','budgetAmount','budgetLevel']},
  {label:'Nhóm quảng cáo',target:'launcher-section-3',fields:['groupTotal','startTime','timeZone','ageMin','ageMax','destinationUrl','pixelOrDatasetId','conversionEvent','trackingUrl','bidAmount','bidStrategy','placements','dailyBudget','targetPresetCodes','endTime']},
  {label:'Quảng cáo',target:'launcher-section-4',fields:['pageMetaId','creativeId','effectiveObjectStoryId','ctaType']},
- {label:'Phân bổ',target:'launcher-section-5',fields:[]},
+ {label:'Nhân bản nháp',target:'launcher-section-5',fields:[]},
  {label:'Kiểm tra và đăng',target:'launcher-checks',fields:['status']},
 ] as const;
 

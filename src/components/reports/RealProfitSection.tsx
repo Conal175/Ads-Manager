@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { FileSpreadsheet, Edit3 } from "lucide-react";
+import { Edit3 } from "lucide-react";
 import { formatCompactVnd, formatVnd } from "@/lib/format";
 import { ModalShell } from "@/components/ui/ModalShell";
 import type { RealProfitRow } from "@/types/domain";
@@ -17,13 +17,9 @@ export interface SalesOverrideFormState {
 
 export function RealProfitSection({
   profitRows,
-  refreshing,
-  onSyncSheets,
   onOpenManualModal,
 }: {
   profitRows: RealProfitRow[];
-  refreshing: boolean;
-  onSyncSheets: () => void;
   onOpenManualModal: () => void;
 }) {
   const totalProfitSpend = profitRows.reduce((s, r) => s + r.adSpend, 0);
@@ -80,14 +76,7 @@ export function RealProfitSection({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={onSyncSheets}
-              disabled={refreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              Mô phỏng đồng bộ Sheet (demo)
-            </button>
+
             <button
               onClick={onOpenManualModal}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800"
