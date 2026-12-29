@@ -4,13 +4,19 @@ import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import type {AppRole} from '@/lib/auth/policy';
 import {workspaceFor,visibleGroups} from '@/lib/workspace-nav';
-import {Plus,Package,ChartColumn,LayoutDashboard,Settings2,Film,BarChart3,Menu,X,Layers3,PanelsTopLeft,SlidersHorizontal,ListChecks,MessagesSquare} from 'lucide-react';
+import {PanelLeftClose,PanelLeftOpen,Plus,Package,ChartColumn,LayoutDashboard,Settings2,Film,BarChart3,Menu,X,Layers3,PanelsTopLeft,SlidersHorizontal,ListChecks,MessagesSquare} from 'lucide-react';
 
 const icons={'/':LayoutDashboard,'/actions':ListChecks,'/launcher':Plus,'/ad-accounts':BarChart3,
  '/ad-accounts/rules':SlidersHorizontal,'/ad-accounts/evaluation':ChartColumn,'/creatives':Film,
  '/comments':MessagesSquare,'/pages':PanelsTopLeft,'/products':Package,'/assets':Settings2};
 export function AppShell({children}:{children:React.ReactNode}){
  const pathname=usePathname();
+ const [compact,setCompact]=useState(false);
+ useEffect(()=>{try{setCompact(localStorage.getItem('nav-compact')==='1')}catch{}},[]);
+ function toggleMenu(){
+  setCompact(!compact);
+  try{localStorage.setItem('nav-compact',compact?'0':'1')}catch{}
+ }
  const [mobileOpen,setMobileOpen]=useState(false);
  const [role,setRole]=useState<AppRole|null>(null);
  const [failed,setFailed]=useState(false);
@@ -39,7 +45,7 @@ export function AppShell({children}:{children:React.ReactNode}){
    <span className="text-sm font-semibold">{current?.label}</span>
   </header>
   {mobileOpen&&<button type="button" aria-label="Đóng menu" className="fixed inset-0 z-[35] bg-slate-950/40 lg:hidden" onClick={()=>setMobileOpen(false)}/>}
-  <aside id="app-navigation" className={`app-sidebar fixed top-0 left-0 z-40 h-dvh w-60 max-w-[86vw] shrink-0 flex-col lg:sticky lg:flex ${mobileOpen?'flex':'hidden'}`}>
+  <aside id="app-navigation" className={`app-sidebar ${compact?"is-compact":""} fixed top-0 left-0 z-40 h-dvh w-60 max-w-[86vw] shrink-0 flex-col lg:sticky lg:flex ${mobileOpen?'flex':'hidden'}`}>
    <div className="flex items-center gap-3 px-5 py-5">
     <span className="brand-mark"><Layers3 size={20}/></span>
     <span className="font-bold tracking-tight text-slate-900">Ads Manager<span className="text-teal-600">.</span></span>
@@ -51,7 +57,7 @@ export function AppShell({children}:{children:React.ReactNode}){
       <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">{group}</h2>
       {items.map(item=>{
        const Icon=icons[item.href],active=current?.href===item.href;
-       return <Link key={item.href} href={item.href} onNavigate={event=>{
+       return <Link title={item.label} aria-label={item.label} key={item.href} href={item.href} onNavigate={event=>{
          if(launcher && (active||!window.dispatchEvent(new Event('launcher:leave',{cancelable:true}))))event.preventDefault();
          setMobileOpen(false);
         }} aria-current={active?'page':undefined}
@@ -62,6 +68,9 @@ export function AppShell({children}:{children:React.ReactNode}){
       })}
     </section>)}
    </nav>
+   <button type="button" onClick={toggleMenu} aria-label={compact?'Mở rộng menu':'Thu gọn menu'} title={compact?'Mở rộng menu':'Thu gọn menu'} className="toggle-menu hidden lg:flex">
+    {compact?<PanelLeftOpen size={18}/>:<><PanelLeftClose size={18}/> Thu gọn menu</>}
+   </button>
   </aside>
   {launcher?<main className="min-w-0 flex-1 bg-[#f3f7f7]">{children}</main>:<main className="app-content min-w-0 flex-1"><div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div></main>}
  </div>

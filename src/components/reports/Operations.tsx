@@ -1,4 +1,6 @@
 'use client';
+import {RefreshCw,SlidersHorizontal,ArrowUpRight,ChevronRight,CalendarDays,Download,Search} from 'lucide-react';
+import {OverviewCharts} from './OverviewCharts';
 import {useEffect,useState} from 'react';
 import {advice,sum,type Line} from '@/lib/ops-analysis';
 import {DailyTrend} from './DailyTrend';
@@ -30,7 +32,15 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  const [dim,setDim]=useState('age'),[segments,setSegments]=useState<Record<string,string>[]>([]);
  const [selected,setSelected]=useState<string[]>([]);
  function change(ref:string){const [s,u]=ref.split('_');setSince(s);setUntil(u)}
- useEffect(()=>{let ok=true;send({action:'list'}).then(d=>{if(ok){setPeriods(d.periods);setAdmin(d.admin);setSalesReady(d.salesReady);if(d.periods[0]?.ref)change(d.periods[0].ref);setReady(true)}}).catch(()=>setNotice('Không tải được danh sách kỳ.'));return()=>{ok=false}},[]);
+ useEffect(()=>{let ok=true;send({action:'list'}).then(d=>{if(ok){setPeriods(d.periods);setAdmin(d.admin);setSalesReady(d.salesReady);const q=new URLSearchParams(window.location.search);
+ const period=q.get('period')||'';
+ if(/^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(period))change(period);
+ else if(d.periods[0]?.ref)change(d.periods[0].ref);
+ const id=q.get('account')||'';
+ if(d.periods.some((p:{scope:string})=>p.scope===id))setAccount(id);
+ setProduct(q.get('product')||'');setGoal(q.get('goal')||'');setMarket(q.get('market')||'');
+ setStatus(q.get('status')||'');setSearch(q.get('search')||'');setTip(q.get('tip')||'');
+ setReady(true)}}).catch(()=>setNotice('Không tải được danh sách kỳ.'));return()=>{ok=false}},[]);
  useEffect(()=>{if(!ready)return;let ok=true;setData(undefined);setSegments([]);setSelected([]);
  send({action:'read',account,since,until}).then(d=>{if(ok)setData(d)}).catch(e=>{if(ok)setNotice(e.message)});
  return()=>{ok=false}},[ready,account,since,until,version]);
@@ -51,7 +61,7 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  }
  const lines=data?.lines??[];
  const markets=new Map(data?.records.filter(x=>x.kind==='market').map(x=>[x.scope,x.data.market]));
- const filter=(r:Line)=>(!market||markets.get(r.account)===market)&&(!product||r.product===product)&&(!goal||r.objective===goal)&&(!status||r.status===status)&&[r.name,r.id,r.campaign,r.set,r.code].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+ const filter=(r:Line)=>(!market||markets.get(r.account)===market)&&(!product||r.product===product)&&(!goal||r.objective===goal)&&(!status||r.status===status)&&[r.name,r.id,r.campaignId,r.campaign,r.set,r.code].join(' ').toLowerCase().includes(search.trim().toLowerCase());
  const rows=lines.filter(filter).sort((a,b)=>(b.spend??0)-(a.spend??0));
  const prev=data?.previous.lines.filter(filter)??[];
  const old=new Map(prev.map(r=>[key(r),r]));
@@ -65,7 +75,19 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  const decisions=data?.records.filter(r=>r.kind==='decision')??[];
  const decided=(r:Line)=>decisions.find(d=>d.scope===r.account&&d.ref.endsWith(':'+r.id))?.data.decision;
  const queue=rows.filter(r=>!tip||advice(r,old.get(key(r)))===tip).filter(r=>Boolean(decided(r)&&decided(r)!=='Mở lại')===(tab==='Lịch sử'));
- const displayed=mode==='actions'?queue:rows;
+ const [filters,setFilters]=useState(false),[sort,setSort]=useState('spend');
+ const [group,setGroup]=useState('');
+ const urgent=(r:Line)=>r.status==='chưa đạt'||advice(r,old.get(key(r)))==='Kiểm tra chi tiêu';
+ const category=(r:Line)=>urgent(r)?'Ưu tiên':advice(r,old.get(key(r)))==='Thử tăng ngân sách'?'Tăng ngân sách':r.status==='đạt'?'Đạt KPI':r.status==='cần kiểm tra'?'Thiếu KPI':'Theo dõi';
+ const rank=(r:Line)=>['Ưu tiên','Tăng ngân sách','Theo dõi','Thiếu KPI','Đạt KPI'].indexOf(category(r));
+ function link(path:string,extra:Record<string,string>={}){
+  const q=new URLSearchParams({period:since+'_'+until,account,product,goal,market,...extra});
+  return path+'?'+q.toString();
+ }
+ const picked=[product,goal,market].filter(Boolean).length;
+ const active=queue.filter(r=>!group||category(r)===group).sort((a,b)=>rank(a)-rank(b));
+ const displayed=mode==='actions'?active:[...rows];
+ if(mode==='report'&&sort!=='spend')displayed.sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):sort==='result'?(b.results??-1)-(a.results??-1):rank(a)-rank(b));
  const [limit,setLimit]=useState(100);
  const schedule=data?.records.find(r=>r.kind==='schedule'&&r.scope===account)?.data;
  function decide(list:Line[],decision:string){
@@ -82,37 +104,23 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  const rev=actual('revenue'),cost=actual('cost');
  const comparable=!lines.some(r=>!r.product&&r.spend!==0)&&account&&product&&!search&&!goal&&!status&&unit==='VND'&&sales.length===(Date.parse(until)-Date.parse(since))/86400000+1;
  const tabs=mode==='report'?['Quảng cáo','Video','Đối tượng','Doanh thu','Lịch sử kỳ']:mode==='actions'?['Chờ xử lý','Lịch sử']:[];
- return <div className="space-y-4 ops">
- {mode!=='home'&&<header><h1 className="text-2xl font-bold">{mode==='report'?'Báo cáo hiệu quả':'Đề xuất theo KPI'}</h1>
- <p>{mode==='report'?'Dữ liệu Meta theo kỳ. Mở từng quảng cáo để xem công thức và gán mục tiêu.':'Xét từng quảng cáo theo KPI sản phẩm. Đánh dấu xử lý chỉ ghi nội bộ. Nút tạm dừng yêu cầu xác nhận riêng trên Meta.'}</p></header>}
- <fieldset disabled={busy} className="pulse-panel space-y-3">
- <div className="pulse-tools">
- <select aria-label="Chọn kỳ" value="" onChange={e=>e.target.value&&change(e.target.value)}><option value="">Kỳ đã lưu</option>{unique(periods.map(p=>p.ref)).sort().reverse().map(x=><option key={x} value={x}>{x.replace('_',' → ')}</option>)}</select>
- <select aria-label="Tài khoản" value={account} onChange={e=>setAccount(e.target.value)}><option value="">Tất cả TKQC đã biết</option>{unique([...periods.map(p=>p.scope),account]).map(x=><option key={x}>{names[x]?names[x]+' · '+x:x}</option>)}</select>
-  {admin&&<button onClick={()=>run(async()=>{
-  const response=await fetch('/api/meta/ad-management',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'accounts'})});
-  const d=await response.json();if(!response.ok)throw Error(d.error);
-  setNames(Object.fromEntries(d.accounts.map((a:{id:string;name:string})=>[a.id,a.name])));
-  setPeriods(old=>[...old,...d.accounts.map((a:{id:string})=>({scope:a.id,ref:''}))]);
- },'Đã tải danh sách TKQC (tối đa 100).')}>Tìm TKQC Meta</button>}
- {admin&&<button onClick={()=>{const v=prompt('ID tài khoản quảng cáo')?.trim().replace(/^act_/,'');if(v&&/^\d+$/.test(v))setAccount(v)}}>+ TKQC</button>}
- <input aria-label="Từ ngày" type="date" value={since} onChange={e=>setSince(e.target.value)}/><input aria-label="Đến ngày" type="date" value={until} onChange={e=>setUntil(e.target.value)}/>
- <button className="pulse-primary" onClick={()=>run(()=>sync())}>Đồng bộ Meta</button>
- {data&&<button onClick={()=>run(()=>sync(true))}>Lấy cả kỳ trước</button>}</div>
- <div className="pulse-tools">{[0,1,7,30].map(n=><button key={n} onClick={()=>{setSince(date(n<=1?n:n-1));setUntil(date(n===1?1:0))}}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</button>)}
- <select aria-label="Thị trường tài khoản" value={market} onChange={e=>setMarket(e.target.value)}><option value="">Mọi thị trường</option>{unique([...markets.values(),market]).map(x=><option key={x}>{x}</option>)}</select>
- {account&&admin&&<button onClick={()=>{const market=prompt('Gắn nhãn thị trường cho toàn TKQC '+account,markets.get(account)||'')?.trim();if(market)void run(async()=>{await mutate('market',{market})})}}>Gán thị trường</button>}
- <select aria-label="Sản phẩm"  value={product} onChange={e=>setProduct(e.target.value)}><option value="">Mọi sản phẩm</option>{unique([...lines.map(r=>r.product),...(data?.products||[]),product]).map(p=><option key={p}>{p}</option>)}</select>
- <select aria-label="Mục tiêu" value={goal} onChange={e=>setGoal(e.target.value)}><option value="">Mọi mục tiêu</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
- <button onClick={()=>{setProduct('');setGoal('');setStatus('');setSearch('');setTip('');setMarket('')}}>Xóa lọc</button></div>
- {data&&<p>{data.loaded.length}/{data.accounts.length} TKQC có dữ liệu đúng kỳ · {data.loaded.length?'Cập nhật cũ nhất '+new Date(Math.min(...data.loaded.map(x=>Date.parse(x.time)))).toLocaleString('vi-VN'):'Chọn kỳ đã lưu hoặc đồng bộ.'} · Ngày nhanh theo UTC</p>}
- {admin&&account&&<details><summary>Tự động đồng bộ hôm qua {schedule?.active?'· Đang bật':'· Tắt'}</summary>
- <div className="pulse-tools mt-2"><button onClick={()=>run(async()=>{await mutate('schedule',{schedule:{active:!schedule?.active,notify:false}})})}>{schedule?.active?'Tắt lịch':'Bật lịch hàng ngày'}</button>
- {schedule?.active&&<button onClick={()=>{if(confirm('Thay đổi gửi báo cáo hàng ngày cho TKQC này tới Telegram đã cấu hình?'))void run(async()=>{await mutate('schedule',{schedule:{active:true,notify:!schedule.notify}})})}}>{schedule.notify?'Tắt':'Bật'} báo cáo Telegram</button>}</div><p>{schedule?.error?'Lần đồng bộ gần nhất lỗi. ':schedule?.last?'Kỳ gần nhất '+schedule.last+' · ':''}Cần CRON_SECRET trên Vercel. Chỉ gửi tới kênh đã cấu hình.</p></details>}
+ return <div className={'space-y-4 ops monitor '+mode}>
+ <header className="monitor-head"><div><span className="eyebrow">THEO DÕI</span><h1>{mode==='home'?'Tổng quan':mode==='actions'?'Đề xuất':'Báo cáo'}</h1>
+ <p>{mode==='home'?'Theo dõi chi tiêu và mức độ đạt mục tiêu.':mode==='actions'?'Xử lý quảng cáo vượt ngưỡng trước. Đánh dấu xử lý chỉ lưu trong web.':'So sánh hiệu quả và tìm nguyên nhân chênh lệch KPI.'}</p></div>
+ <button className="pulse-primary" disabled={busy||!ready} onClick={()=>run(()=>sync())}><RefreshCw size={16} className={busy?'animate-spin':''}/> Đồng bộ Meta</button></header>
+ <fieldset disabled={busy} className="pulse-panel timebox">
+ <div className="pulse-tools"><CalendarDays size={18}/>
+ <select aria-label="Tài khoản" value={account} onChange={e=>setAccount(e.target.value)}><option value="">Tất cả tài khoản</option>{unique([...periods.map(p=>p.scope),account]).map(x=><option key={x}>{names[x]?names[x]+' · '+x:x}</option>)}</select> <select aria-label="Chọn kỳ" value="" onChange={e=>e.target.value&&change(e.target.value)}><option value="">Kỳ đã lưu</option>{unique(periods.map(p=>p.ref)).sort().reverse().map(x=><option key={x} value={x}>{x.replace('_',' → ')}</option>)}</select> {[0,1,7,30].map(n=><button aria-pressed={since===date(n<=1?n:n-1)&&until===date(n===1?1:0)} key={n} onClick={()=>{setSince(date(n<=1?n:n-1));setUntil(date(n===1?1:0))}}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</button>)}
+ <button aria-expanded={filters} onClick={()=>setFilters(!filters)}><SlidersHorizontal size={15}/> Bộ lọc {picked||''}</button></div>
+ <div className="period-line"><button onClick={()=>setFilters(!filters)}>{since.split('-').reverse().join('/')} – {until.split('-').reverse().join('/')}</button> {data&&<p>{data.loaded.length}/{data.accounts.length} TKQC có dữ liệu đúng kỳ · {data.loaded.length?'Cập nhật từ '+new Date(Math.min(...data.loaded.map(x=>Date.parse(x.time)))).toLocaleString('vi-VN'):'Chọn kỳ đã lưu hoặc đồng bộ.'}</p>}</div>
+ {(picked>0||status||search||tip||group)&&<div className="applied-filters">{[market,product,labels[goal],status,search,tip,group].filter(Boolean).map((x,i)=><span key={i}>{x}</span>)}<button onClick={()=>{setProduct('');setGoal('');setStatus('');setSearch('');setGroup('');setTip('');setMarket('');setSelected([])}}>Xóa tất cả ×</button></div>}
+ {filters&&<div className="filter-panel space-y-3"><div className="pulse-tools"> <input aria-label="Từ ngày" type="date" value={since} onChange={e=>setSince(e.target.value)}/><input aria-label="Đến ngày" type="date" value={until} onChange={e=>setUntil(e.target.value)}/> <select aria-label="Sản phẩm"  value={product} onChange={e=>setProduct(e.target.value)}><option value="">Mọi sản phẩm</option>{unique([...lines.map(r=>r.product),...(data?.products||[]),product]).map(p=><option key={p}>{p}</option>)}</select> <select aria-label="Mục tiêu" value={goal} onChange={e=>setGoal(e.target.value)}><option value="">Mọi mục tiêu</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> <select aria-label="Thị trường tài khoản" value={market} onChange={e=>setMarket(e.target.value)}><option value="">Mọi thị trường</option>{unique([...markets.values(),market]).map(x=><option key={x}>{x}</option>)}</select> </div>
+ <div className="pulse-tools">  {admin&&<button onClick={()=>run(async()=>{  const response=await fetch('/api/meta/ad-management',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'accounts'})});  const d=await response.json();if(!response.ok)throw Error(d.error);  setNames(Object.fromEntries(d.accounts.map((a:{id:string;name:string})=>[a.id,a.name])));  setPeriods(old=>[...old,...d.accounts.map((a:{id:string})=>({scope:a.id,ref:''}))]); },'Đã tải danh sách TKQC (tối đa 100).')}>Tìm TKQC Meta</button>} {admin&&<button onClick={()=>{const v=prompt('ID tài khoản quảng cáo')?.trim().replace(/^act_/,'');if(v&&/^\d+$/.test(v))setAccount(v)}}>+ TKQC</button>} {account&&admin&&<button onClick={()=>{const market=prompt('Gắn nhãn thị trường cho toàn TKQC '+account,markets.get(account)||'')?.trim();if(market)void run(async()=>{await mutate('market',{market})})}}>Gán thị trường</button>} {data&&<button onClick={()=>run(()=>sync(true))}>Lấy cả kỳ trước</button>}</div> {admin&&account&&<details><summary>Tự động đồng bộ hôm qua {schedule?.active?'· Đang bật':'· Tắt'}</summary> <div className="pulse-tools mt-2"><button onClick={()=>run(async()=>{await mutate('schedule',{schedule:{active:!schedule?.active,notify:false}})})}>{schedule?.active?'Tắt lịch':'Bật lịch hàng ngày'}</button> {schedule?.active&&<button onClick={()=>{if(confirm('Thay đổi gửi báo cáo hàng ngày cho TKQC này tới Telegram đã cấu hình?'))void run(async()=>{await mutate('schedule',{schedule:{active:true,notify:!schedule.notify}})})}}>{schedule.notify?'Tắt':'Bật'} báo cáo Telegram</button>}</div><p>{schedule?.error?'Lần đồng bộ gần nhất lỗi. ':schedule?.last?'Kỳ gần nhất '+schedule.last+' · ':''}Cần CRON_SECRET trên Vercel. Chỉ gửi tới kênh đã cấu hình.</p></details>}
+ <p>Ngày nhanh tính theo UTC. Kỳ chưa lưu cần đồng bộ để lấy số liệu.</p></div>}
  </fieldset>
  {(notice||busy)&&<p role="status" className="rounded-lg bg-amber-50 p-3">{busy?'Đang xử lý…':notice}</p>}
- {data&&<fieldset disabled={busy} className="min-w-0 space-y-4">
- {tabs.length>0&&<div className="pulse-tools">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSelected([])}}>{t}</button>)}</div>}
+ {!data&&!notice&&<p role="status" className="pulse-panel">Đang đọc báo cáo…</p>} {data&&<fieldset disabled={busy} className="min-w-0 space-y-4">
+ {tabs.length>0&&<div className="pulse-tools monitor-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setGroup('');setSearch('');setStatus('');setTip('');setSelected([])}}>{t}</button>)}</div>}
  {tab==='Lịch sử kỳ'?<div className="pulse-panel">{periods.filter(p=>p.ref).map(p=><button className="block py-2" key={p.scope+p.ref} onClick={()=>{change(p.ref);setAccount(p.scope);setTab('Quảng cáo')}}>{p.scope} · {p.ref.replace('_',' → ')} →</button>)}</div>:
  tab==='Doanh thu'?<section className="pulse-panel space-y-4">
  <h2>Đối soát theo sản phẩm và tài khoản · VND</h2>
@@ -127,32 +135,49 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  <button disabled={!account} onClick={async()=>{setBusy(true);setNotice('');try{setSegments((await mutate('dimension',{dimension:dim})).rows)}catch{setNotice('Meta không trả phân tích này.')}finally{setBusy(false)}}}>Tải phân tích toàn TKQC</button></div><p>Chọn một tài khoản. Phân tích này không lọc theo sản phẩm.</p>
  {segments.map((s,i)=><div key={i}>{s[dim]} · {s.spend} {s.account_currency} · CTR {pct(Number(s.inline_link_clicks),Number(s.impressions))}</div>)}</section>:
  <>
- <Metrics items={[[ 'Chi tiêu',fmt(spend)+' '+unit],['Quảng cáo có dữ liệu',rows.length],[single?labels[counts[0]]:'Đạt KPI',single?fmt(result):rows.filter(r=>r.status==='đạt').length],[single?'Chi phí / kết quả':'Chưa đạt',single?fmt(result&&spend!=null?spend/result:null):rows.filter(r=>r.status==='chưa đạt').length]]}/>
- <p>So với {data.previousRef.replace('_',' → ')} · {comparison&&spend!==null?fmt(100*(spend-comparison)/comparison)+'% chi tiêu':'Chưa đủ dữ liệu so sánh'} · {rows.filter(r=>!r.objective).length} quảng cáo cần gán mục tiêu.</p>
- {mode==='home'&&<DailyTrend key={account+since+until} account={account} since={since} until={until}/>}
+ {mode!=='actions'&&<Metrics items={[[ 'Chi tiêu',fmt(spend)+' '+unit],['Quảng cáo có dữ liệu',rows.length],[single?labels[counts[0]]:'Đạt KPI',single?fmt(result):rows.filter(r=>r.status==='đạt').length],[single?'Chi phí / kết quả':'Chưa đạt',single?fmt(result&&spend!=null?spend/result:null):rows.filter(r=>r.status==='chưa đạt').length]]}/>}
+ {mode!=='actions'&&<p>So với {data.previousRef.replace('_',' → ')} · {comparison&&spend!==null?fmt(100*(spend-comparison)/comparison)+'% chi tiêu':'Chưa đủ dữ liệu so sánh'} · {rows.filter(r=>!r.objective).length} quảng cáo cần gán mục tiêu.</p>}
+ {mode==='home'&&!!rows.length&&<OverviewCharts rows={rows} unit={unit} link={link}/>}
+ {mode==='home'&&!rows.length&&<section className="pulse-panel empty-view">Chưa có quảng cáo phù hợp. Chọn kỳ đã lưu, xóa bộ lọc hoặc đồng bộ Meta.</section>}
  {mode==='home'?<div className="grid gap-4 lg:grid-cols-2">
  <section className="pulse-panel space-y-3"><h2>Chi tiêu theo sản phẩm</h2>
  {unique(rows.map(r=>r.product||'Chưa gán')).map(p=>{const group=rows.filter(r=>(r.product||'Chưa gán')===p),v=unit?sum(group,'spend'):null;return <div key={p}><b>{p}</b> · {fmt(v)} {unit} · {group.length} quảng cáo<progress className="block w-full accent-teal-700" max={spend||1} value={v||0}/></div>})}
  <p>{new Set(rows.map(r=>r.account+':'+r.campaignId)).size} chiến dịch · {rows.filter(r=>r.status==='đạt').length} quảng cáo đạt KPI</p>
- <a href="/ad-accounts/evaluation">Xem báo cáo và gán KPI →</a></section>
- <section className="pulse-panel space-y-3"><h2>Việc cần xử lý</h2>{unique(rows.map(r=>advice(r,old.get(key(r))))).map(x=><div key={x} className="flex justify-between"><span>{x}</span><b>{rows.filter(r=>advice(r,old.get(key(r)))===x).length}</b></div>)}
- <a href="/actions">Mở đề xuất →</a> {admin&&<>· <a href="/comments">Bình luận →</a></>}</section>
+ <a href={link('/ad-accounts/evaluation')}>Xem báo cáo và gán KPI →</a></section>
+ <section className="pulse-panel space-y-3"><h2>Việc cần xử lý</h2>{unique(queue.map(r=>advice(r,old.get(key(r))))).map(x=><a href={link('/actions',{tip:x})} key={x} className="queue-link"><span>{x}</span><b>{queue.filter(r=>advice(r,old.get(key(r)))===x).length}</b><ChevronRight size={16}/></a>)}
+ <a href={link('/actions')}>Mở đề xuất →</a> {admin&&<>· <a href="/comments">Bình luận →</a></>}</section>
  <section className="pulse-panel space-y-3"><h2>Đơn hàng đã đối soát</h2><p>{sales.length?fmt(actual('orders'))+' đơn · '+fmt(rev)+' ₫ · '+sales.length+' bản theo ngày':'Chưa có đối soát. Nhập tại Báo cáo → Doanh thu.'}</p><p>Theo tài khoản và sản phẩm, không chia theo mục tiêu. ROAS {comparable&&spend&&rev!==null?fmt(rev/spend):'—'}</p></section>
- <section className="pulse-panel space-y-2"><h2>Chi phí theo mục tiêu</h2>{counts.map(c=>{const group=rows.filter(r=>r.objective===c),v=sum(group,'spend'),n=sum(group,'results');return <p key={c}>{labels[c]} · {fmt(n)} kết quả · Giá/KQ {fmt(n&&v!==null&&unit?v/n:null)} {unit}</p>})}</section>
+ <section className="pulse-panel space-y-2"><h2>Chi phí theo mục tiêu</h2>{!counts.length&&<p>Gán mục tiêu trong Báo cáo để xem chi phí trên mỗi kết quả.</p>}{counts.map(c=>{const group=rows.filter(r=>r.objective===c),v=sum(group,'spend'),n=sum(group,'results');return <p key={c}>{labels[c]} · {fmt(n)} kết quả · Giá/KQ {fmt(n&&v!==null&&unit?v/n:null)} {unit}</p>})}</section>
+ {account&&<div className="lg:col-span-2"><DailyTrend key={account+since+until} account={account} since={since} until={until}/></div>}
  </div>:<>
  {admin&&rows.some(r=>!r.objective)&&<details className="pulse-panel"><summary>Gán KPI cho chiến dịch chưa phân loại · {new Set(rows.filter(r=>!r.objective).map(r=>r.account+r.campaignId)).size} chiến dịch</summary>
  <p>Chọn đúng mục tiêu trước khi đánh giá. Mỗi lần gán áp dụng cho tất cả quảng cáo của chiến dịch này, không sửa Meta.</p>
  {[...new Map(rows.filter(r=>!r.objective).map(r=>[r.account+':'+r.campaignId,r])).values()].map(r=><form className="pulse-tools border-b py-2" key={r.account+r.campaignId} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await mutate('map',{account:r.account,id:r.campaignId,mapping:{product:f.get('p'),objective:f.get('o')}})})}}>
  <span className="grow">{r.campaign} · {r.campaignId}</span><select name="p" required><option value="">Sản phẩm</option>{data.products.map(p=><option key={p}>{p}</option>)}</select><select name="o" required><option value="">Chọn mục tiêu</option>{Object.entries(labels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select><button>Gán KPI</button></form>)}</details>}
- <div className="pulse-tools"><input placeholder="Tìm tên hoặc ID"  value={search} onChange={e=>setSearch(e.target.value)}/>
+ {mode==='actions'&&<div className="triage">{['','Ưu tiên','Tăng ngân sách','Theo dõi','Thiếu KPI','Đạt KPI'].map(x=><button key={x} aria-pressed={group===x} onClick={()=>{setGroup(x);setSelected([])}}><span>{x||'Tất cả'}</span><strong>{x?queue.filter(r=>category(r)===x).length:queue.length}</strong></button>)}</div>}
+ <div className="pulse-panel pulse-tools list-tools"><Search size={16}/><input aria-label="Tìm quảng cáo" placeholder="Tên, ID, mã media" value={search} onChange={e=>setSearch(e.target.value)}/>
+ {mode==='report'&&tab==='Quảng cáo'&&<select aria-label="Sắp xếp" value={sort} onChange={e=>setSort(e.target.value)}><option value="spend">Chi tiêu cao</option><option value="result">Nhiều kết quả</option><option value="priority">Cần xử lý trước</option><option value="name">Tên A–Z</option></select>}
  <select aria-label="Kết luận" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Mọi kết luận</option>{unique(lines.map(r=>r.status)).map(x=><option key={x}>{x}</option>)}</select>
  {mode==='actions'&&<select aria-label="Nhóm đề xuất" value={tip} onChange={e=>setTip(e.target.value)}><option value="">Mọi đề xuất</option>{unique(rows.map(r=>advice(r,old.get(key(r))))).map(t=><option key={t}>{t}</option>)}</select>}
- {tab!=='Video'&&<details><summary>Cột hiển thị</summary>{['Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá'].map((l,i)=><label key={l} className="mr-2"><input type="checkbox" checked={!hidden.includes(i+2)} onChange={e=>{const next=e.target.checked?hidden.filter(n=>n!==i+2):[...hidden,i+2];setHidden(next);try{localStorage.setItem('ops-cols-'+mode,JSON.stringify(next))}catch{}}}/>{l}</label>)}</details>}
- <button disabled={!displayed.length} onClick={()=>download(true)}>Excel</button><button disabled={!displayed.length} onClick={()=>download()}>CSV · {displayed.length}</button></div>
- {mode==='actions'&&<div className="pulse-tools"><button onClick={()=>setSelected(queue.map(key))}>Chọn toàn bộ {queue.length} dòng</button><button onClick={()=>setSelected([])}>Bỏ chọn</button>{(tab==='Lịch sử'?['Mở lại']:['Đã xử lý','Bỏ qua']).map(x=><button key={x} onClick={()=>decide(queue.filter(r=>selected.includes(key(r))),x)}>{x}</button>)}</div>}
- {tab==='Video'?<Videos rows={rows}/>:<div className="pulse-panel overflow-auto"><table className={hidden.map(n=>'ops-hide-'+n).join(' ')}><thead><tr>{['Quảng cáo','Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá','Hành động'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+ {mode==='report'&&tab!=='Video'&&<details><summary>Cột hiển thị</summary>{['Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá'].map((l,i)=><label key={l} className="mr-2"><input type="checkbox" checked={!hidden.includes(i+2)} onChange={e=>{const next=e.target.checked?hidden.filter(n=>n!==i+2):[...hidden,i+2];setHidden(next);try{localStorage.setItem('ops-cols-'+mode,JSON.stringify(next))}catch{}}}/>{l}</label>)}</details>}
+ <button disabled={!displayed.length} onClick={()=>download(true)}><Download size={15}/> Excel</button><button disabled={!displayed.length} onClick={()=>download()}>CSV · {displayed.length}</button></div>
+ {mode==='actions'&&<div className="pulse-tools bulk"><button onClick={()=>setSelected(active.map(key))}>Chọn {active.length} dòng</button><button onClick={()=>setSelected([])}>Bỏ chọn</button>{(tab==='Lịch sử'?['Mở lại']:['Đã xử lý','Bỏ qua']).map(x=><button disabled={!active.some(r=>selected.includes(key(r)))} key={x} onClick={()=>decide(active.filter(r=>selected.includes(key(r))),x)}>{x}</button>)}</div>}
+ {mode==='actions'?<section className="action-deck">
+ {displayed.slice(0,limit).map(r=><article className="pulse-panel" key={key(r)}>
+ <div className="case-line"><input type="checkbox" aria-label={'Chọn '+r.name} checked={selected.includes(key(r))} onChange={e=>setSelected(e.target.checked?[...selected,key(r)]:selected.filter(x=>x!==key(r)))}/>
+ <div><b>{advice(r,old.get(key(r)))}</b><p>{r.campaign} · {r.name}</p></div>
+ <div><small>Chi tiêu</small><strong>{fmt(r.spend)} {r.currency}</strong></div>
+ <div><small>{r.objective==='TRAFFIC'?'Tiếp cận':'Giá/KQ'} / KPI</small><strong>{fmt(r.value)} / {fmt(r.target)}</strong></div>
+ <span className="pulse-badge" data-status={r.status}>{r.status}</span>
+ <button onClick={()=>decide([r],tab==='Lịch sử'?'Mở lại':'Đã xử lý')}>{tab==='Lịch sử'?'Mở lại':'Đã xử lý'}</button></div>
+ <details><summary>{r.reason} · Xem chi tiết</summary>
+ <p>TKQC {r.account} · ID {r.id} · {r.product} {labels[r.objective]} · {decided(r)}</p>
+ <div className="pulse-tools mt-2"><a href={link('/ad-accounts/evaluation',{account:r.account,search:r.id})}>Xem báo cáo <ArrowUpRight size={14}/></a>
+  {admin&&tab!=='Lịch sử'&&<button className="block text-rose-800 mt-2" onClick={()=>{if(confirm('Tạm dừng quảng cáo thật trên Meta? '+r.name+' · ID '+r.id+' · TKQC '+r.account+' · Dữ liệu báo cáo kỳ '+since+' đến '+until))void run(async()=>{await mutate('pause',{id:r.id,account:r.account,confirmation:'PAUSED'})},'Meta đã xác nhận tạm dừng.')}}>Tạm dừng trên Meta</button>}</div></details></article>)}
+ {!active.length&&<p className="pulse-panel empty-view">Không có đề xuất trong nhóm này.</p>}
+ {active.length>limit&&<button onClick={()=>setLimit(limit+100)}>Xem thêm</button>}</section>:
+ tab==='Video'?<Videos rows={rows}/>:<div className="pulse-panel report-grid overflow-auto"><table className={hidden.map(n=>'ops-hide-'+n).join(' ')}><thead><tr>{['Quảng cáo','Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá','Hành động'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
  {displayed.slice(0,limit).map(r=><tr key={key(r)}><td>
- {mode==='actions'&&<input aria-label="Chọn dòng" type="checkbox" checked={selected.includes(key(r))} onChange={e=>setSelected(e.target.checked?[...selected,key(r)]:selected.filter(x=>x!==key(r)))}/>}
  <details><summary>{r.name} · {r.campaign}</summary><p>{r.account} / {r.set} / {r.id}</p><p>CTR liên kết {fmt(r.linkCtr)}% · CPC {fmt(r.linkCpc)} · Tần suất {fmt(r.frequency)}</p>
  {admin&&<form className="pulse-tools" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(confirm('Áp dụng cho toàn chiến dịch '+r.campaign+' trong mọi kỳ?'))void run(async()=>{await mutate('map',{account:r.account,id:r.campaignId,mapping:{product:f.get('product'),objective:f.get('objective')}})})}}>
  <select name="product" required defaultValue={r.product}><option value="">Sản phẩm</option>{data.products.map(p=><option key={p}>{p}</option>)}</select>
@@ -160,8 +185,8 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  {admin&&<button className="text-teal-800" onClick={()=>{const code=prompt('Mã media cho quảng cáo '+r.name,r.code||'')?.toUpperCase();if(code)void run(async()=>{await mutate('code',{id:r.id,account:r.account,code})})}}>Gán mã media {r.code}</button>}</details>
  <p>{r.product} {labels[r.objective]}</p></td><td>{fmt(r.spend)} {r.currency}</td><td>{fmt(r.objective==='TRAFFIC'?r.reach:r.results)}</td>
  <td>{fmt(r.value)} / {fmt(r.target)}<p>{r.objective==='TRAFFIC'?'Người tiếp cận':'Chi phí / KQ'}</p></td><td><span className="pulse-badge" data-status={r.status}>{r.status}</span><p>{r.reason}</p></td>
- <td>{advice(r,old.get(key(r)))}<p>{decided(r)}</p><a href="/ad-accounts" onClick={()=>localStorage.setItem('ads-manager-last-account',r.account)}>Quản lý ↗</a>
- {admin&&mode==='actions'&&tab!=='Lịch sử'&&<button className="block text-rose-800 mt-2" onClick={()=>{if(confirm('Tạm dừng quảng cáo thật trên Meta? '+r.name+' · ID '+r.id+' · TKQC '+r.account+' · Dữ liệu báo cáo kỳ '+since+' đến '+until))void run(async()=>{await mutate('pause',{id:r.id,account:r.account,confirmation:'PAUSED'})},'Meta đã xác nhận tạm dừng.')}}>Tạm dừng trên Meta</button>}</td></tr>)}</tbody></table>
+ <td>{advice(r,old.get(key(r)))}<p>{decided(r)}</p><a href="/ad-accounts" onClick={()=>localStorage.setItem('ads-manager-last-account',r.account)}>Mở quản lý ↗</a>
+</td></tr>)}</tbody></table>
  {!displayed.length&&<p>Không có dòng phù hợp. Kiểm tra kỳ, bộ lọc hoặc đồng bộ Meta.</p>}{displayed.length>limit&&<button className="pulse-primary" onClick={()=>setLimit(limit+100)}>Xem thêm · {limit}/{displayed.length}</button>}</div>}
  </>}</>}
  </fieldset>}

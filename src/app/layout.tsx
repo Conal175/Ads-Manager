@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import "./night.css";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="vi" className="font-inter">
+    <html lang="vi" className="font-inter dark">
       <body className="font-sans bg-[#f8fafc] text-slate-900 antialiased">
         <AppShell>{children}</AppShell>
       </body>
