@@ -21,12 +21,14 @@ export function ActionCenter() {
   const [dismissNote, setDismissNote] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
 
+  const [pending,setPending]=useState(false);
   const loadActions = useCallback(async () => {
     try {
       const res = await fetch("/api/actions");
       const json = await res.json();
+      if(!res.ok)throw Error();
       setRecs(json.recommendations || []);
-    } finally {
+    } catch {setBanner("Không tải được đề xuất. Hãy tải lại trang.")} finally {
       setLoading(false);
     }
   }, []);
@@ -44,8 +46,8 @@ export function ActionCenter() {
       if (res.ok) {
         setRecs(json.recommendations || []);
         setBanner(json.message);
-      }
-    } finally {
+      } else throw Error();
+    } catch {setBanner("Quét thất bại. Hãy thử lại.")} finally {
       setScanning(false);
     }
   };
@@ -55,6 +57,9 @@ export function ActionCenter() {
     decision: "resolved" | "dismissed" | "open",
     note = ""
   ) => {
+    if(pending||scanning)return;
+    setPending(true);
+    try{
     const res = await fetch("/api/actions", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -68,108 +73,50 @@ export function ActionCenter() {
       setDismissTarget(null);
       setDismissNote("");
       setBanner(json.message);
-    }
+    } else throw Error();
+    }catch{setDismissTarget(null);setBanner("Không ghi được quyết định. Hãy thử lại.")}
+    finally{setPending(false)}
   };
 
-  const openRecs = recs.filter((r) => r.status === "open");
-  const historyRecs = recs.filter((r) => r.status !== "open");
-  const visibleList = (viewMode === "open" ? openRecs : historyRecs).filter(
-    (r) => filterCat === "ALL" || r.category === filterCat
-  );
-
+  const [query,setQuery]=useState("");
+  const [product,setProduct]=useState("");
+  const [order,setOrder]=useState("default");
+  function clear(){setQuery("");setFilterCat("ALL");setProduct("");setOrder("default")}
+  const openCount=recs.filter(r=>r.status==="open").length;
+  const scope=recs.filter(r=>(r.status==="open")===(viewMode==="open")&&
+    (!product||r.productCode===product)&&
+    [r.title,r.productCode,r.entityName,r.entityId,r.adAccountMetaId].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const visibleList=scope.filter(r=>filterCat==="ALL"||r.category===filterCat);
+  if(order==="latest")visibleList.sort((a,b)=>b.id-a.id);
+  if(order==="cost")visibleList.sort((a,b)=>b.wastedSpend-a.wastedSpend);
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Đề xuất từ dữ liệu nội bộ
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Đề xuất cũ từ dữ liệu nội bộ và ngưỡng quét cũ; chưa áp dụng quy tắc đánh giá media ở mục Quảng cáo. Quét chỉ dùng PostgreSQL, không kéo Meta.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleRunScan}
-            disabled={scanning}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${scanning ? "animate-spin" : ""}`}
-            />
-            {scanning ? "Đang quét PostgreSQL..." : "Chạy quét quy tắc ngay"}
-          </button>
-        </div>
-      </div>
-
-      <FeedbackBanner message={banner} onClose={() => setBanner(null)} />
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {(["kill", "scale", "fatigue", "leakage"] as const).map((cat) => {
-          const meta = ACTION_CATEGORY_META[cat];
-          const Icon = meta.icon;
-          const count = openRecs.filter((r) => r.category === cat).length;
-          const active = filterCat === cat;
-          return (
-            <button
-              key={cat}
-              onClick={() => setFilterCat(active ? "ALL" : cat)}
-              className={`p-4 rounded-xl border text-left transition-all bg-white ${
-                active
-                  ? "ring-2 ring-blue-500 border-blue-400"
-                  : "border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-600">
-                  {meta.label}
-                </span>
-                <Icon className={`w-4 h-4 ${meta.iconColor}`} />
-              </div>
-              <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1.5">
-                {count}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                {active ? "Đang lọc nhóm này" : "Nhấn để lọc"}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center justify-between">
-        <div className="inline-flex rounded-lg bg-slate-200/70 p-1 text-xs">
-          <button
-            onClick={() => setViewMode("open")}
-            className={`px-3.5 py-1.5 rounded-md font-semibold ${
-              viewMode === "open"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600"
-            }`}
-          >
-            Đang chờ duyệt ({openRecs.length})
-          </button>
-          <button
-            onClick={() => setViewMode("history")}
-            className={`px-3.5 py-1.5 rounded-md font-semibold ${
-              viewMode === "history"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600"
-            }`}
-          >
-            Lịch sử xử lý / Tạm ẩn 24h ({historyRecs.length})
-          </button>
-        </div>
-        {filterCat !== "ALL" && (
-          <button
-            onClick={() => setFilterCat("ALL")}
-            className="text-xs font-semibold text-blue-600 hover:underline"
-          >
-            Hiện tất cả 4 nhóm
-          </button>
-        )}
-      </div>
-
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+       <div><h1 className="text-2xl font-bold">Đề xuất</h1>
+       <p className="text-sm text-slate-600">Quét dữ liệu nội bộ theo ngưỡng cũ, chưa áp dụng quy tắc đánh giá media. Không thay đổi quảng cáo trên Meta.</p></div>
+       <button className="pulse-primary inline-flex gap-2 items-center" onClick={handleRunScan} disabled={loading||scanning||pending}>
+       <RefreshCw size={16} className={scanning?"animate-spin":""}/>{scanning?"Đang quét…":"Quét dữ liệu"}</button>
+      </header>
+      <FeedbackBanner message={banner} onClose={()=>setBanner(null)}/>
+      <section className="pulse-panel space-y-4">
+       <div className="pulse-tools">
+        <button aria-pressed={viewMode==="open"} onClick={()=>{setViewMode("open");clear()}}>Chờ xử lý · {openCount}</button>
+        <button aria-pressed={viewMode==="history"} onClick={()=>{setViewMode("history");clear()}}>Lịch sử · {recs.length-openCount}</button>
+       </div>
+       <div className="pulse-tools">
+        <input type="search" className="grow" placeholder="Tìm tên, ID hoặc tài khoản" aria-label="Tìm đề xuất" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <select aria-label="Sản phẩm" value={product} onChange={e=>setProduct(e.target.value)}><option value="">Mọi sản phẩm</option>
+        {[...new Set(recs.map(r=>r.productCode).filter(Boolean))].sort().map(p=><option key={p}>{p}</option>)}</select>
+        <select aria-label="Sắp xếp" value={order} onChange={e=>setOrder(e.target.value)}>
+         <option value="default">Thứ tự hệ thống</option><option value="latest">Mới tạo trước</option><option value="cost">Lãng phí cao trước</option></select>
+        <button onClick={clear}>Xóa bộ lọc</button>
+       </div>
+       <div className="pulse-tools">
+       <button aria-pressed={filterCat==="ALL"} onClick={()=>setFilterCat("ALL")}>Tất cả · {scope.length}</button>
+       {(["kill","scale","fatigue","leakage"] as const).map(cat=><button key={cat} aria-pressed={filterCat===cat} onClick={()=>setFilterCat(cat)}>
+       {ACTION_CATEGORY_META[cat].label} · {scope.filter(r=>r.category===cat).length}</button>)}
+       </div>
+      </section>
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
@@ -186,11 +133,11 @@ export function ActionCenter() {
             Không có thẻ đề xuất nào trong danh mục này.
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Bạn có thể bấm &ldquo;Chạy quét quy tắc ngay&rdquo; để bộ máy kiểm tra dữ liệu mới nhất.
+            {query||product||filterCat!=="ALL"?"Thử xóa bộ lọc.":viewMode==="open"?"Quét dữ liệu để kiểm tra lại.":"Các quyết định đã lưu sẽ xuất hiện ở đây."}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-4" inert={pending||scanning}>
           {visibleList.map((rec) => (
             <RecommendationCard
               key={rec.id}

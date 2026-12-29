@@ -1,0 +1,12 @@
+import {campaignTemplate} from './launcher-quick';
+import {restoreSelectedAccountIds} from './launcher-account-selection';
+import {scopedResources} from './launcher-resources';
+export function personalTemplate(raw:Record<string,unknown>){
+ const base=campaignTemplate(raw);
+ const adAccountIds=restoreSelectedAccountIds(raw).map(id=>id.replace(/^act_/,'')).filter(id=>/^\d{1,30}$/.test(id));
+ const pageMetaId=typeof raw.pageMetaId==='string'&&/^\d{1,30}$/.test(raw.pageMetaId)?raw.pageMetaId:'';
+ const messenger=base.advancedSettings.destinationType==='messaging';
+ const metaResources=scopedResources(raw.metaResources,adAccountIds,pageMetaId,messenger).map(r=>({...r,text:''}));
+ return {...base,adAccountIds,pageMetaId,metaResources,editorMode:raw.editorMode==='quick'?'quick':'advanced',
+  messagePresetCode:messenger?base.messagePresetCode:'',flowType:raw.flowType==='flow2_post_id'?'flow2_post_id':'flow1_drive'};
+}

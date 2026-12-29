@@ -1,4 +1,5 @@
 "use client";
+import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 
 import "./launcher.css";
 import {MetaSubmit} from "@/components/launcher/MetaSubmit";
@@ -666,6 +667,9 @@ function LauncherInner() {
             <button disabled={copySaving} aria-pressed={quick} onClick={()=>switchEditor(true,quickIndex(selectedStep))}>Tạo nhanh</button>
             <button aria-pressed={!quick} onClick={()=>switchEditor(false,selectedStep)}>Tùy chỉnh</button>
           </div>
+          <PersonalTemplates payload={buildPayload()} disabled={loading||copySaving||saveState==='saving'||recoveryState==='prompt'||autosave.state==='choose'} apply={(c,name)=>{
+            applyDraft(c.flowType,c);setTemplateLabel(name);markEdited();setBanner('Đã dùng '+name+'. Kiểm tra lại tài khoản, lịch và nội dung trước khi tạo.');window.scrollTo(0,0);
+          }}/>
           {quick&&<nav className="quick-steps" aria-label="Tạo nhanh">{quickSteps.map((step,i)=><button key={step.index} aria-current={step.index===selectedStep?'step':undefined} onClick={()=>switchEditor(true,step.index)}>{i+1}. {step.label}</button>)}</nav>}
         </div>
         {!quick&&<div className="mb-4 min-[1200px]:hidden"><details ref={mobileSteps} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Bước {selectedStep+1}/6 · {launcherSteps[selectedStep].label}</summary><div className="mt-3"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>}

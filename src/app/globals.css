@@ -96,3 +96,27 @@
 .app-content { background:#f5f8fa; }
 .app-content :where(h1) { letter-spacing:-.025em; }
 .app-content :where(section,details).bg-white.border { border-color:#dfe7eb; }
+
+.pulse-panel,.pulse-report>section,.pulse-report>details {
+ min-width:0;background:white;border:1px solid #dce5ea;border-radius:16px;
+ padding:clamp(14px,1.5vw,22px);box-shadow:0 3px 10px #17324904;
+}
+.pulse-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:14px}
+.pulse-tools :is(button,select,input,a),.pulse-primary {
+ padding:9px 13px;border:1px solid #d5e0e5;border-radius:10px;background:white;
+ max-width:100%;color:#334155;font-weight:500;font-size:14px;
+}
+.pulse-tools :is(button,a):hover {border-color:#0d9488}
+.pulse-tools [aria-pressed=true],.pulse-tools [aria-current=page],.pulse-primary {
+ background:#0f766e;color:white;border-color:#0f766e;font-weight:600
+}
+.pulse-primary:hover {background:#115e59}
+.pulse-tools button:disabled,.pulse-primary:disabled {opacity:.55;cursor:wait}
+.pulse-badge {display:inline-block;border-radius:9px;padding:4px 9px;font-size:13px;font-weight:600;background:#fef3c7;color:#92400e;white-space:nowrap}
+.pulse-badge[data-status="đạt"] {background:#ccfbf1;color:#115e59}
+.pulse-badge[data-status="chưa đạt"] {background:#ffe4e6;color:#9f1239}
+.pulse-report>section:has(>h2)>.overflow-x-auto {max-height:65vh;border-radius:10px}
+.pulse-report table thead {position:sticky;top:0;z-index:1}
+.pulse-report table tbody tr:hover {background:#f0fdfa}
+.pulse-report table td {border-color:#e2e8f0;overflow-wrap:anywhere;min-width:112px}
+.pulse-report table td:first-child {min-width:190px}

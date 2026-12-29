@@ -17,21 +17,21 @@ import type { ActionRecommendationDTO } from "@/types/domain";
 
 export const ACTION_CATEGORY_META = {
   kill: {
-    label: "Cắt lỗ (Kill)",
+    label: "Cắt lỗ",
     border: "border-l-4 border-l-red-500 border-red-200",
     badge: "bg-red-100 text-red-800",
     icon: AlertOctagon,
     iconColor: "text-red-600",
   },
   scale: {
-    label: "Mở rộng (Scale)",
+    label: "Mở rộng",
     border: "border-l-4 border-l-emerald-500 border-emerald-200",
     badge: "bg-emerald-100 text-emerald-800",
     icon: TrendingUp,
     iconColor: "text-emerald-600",
   },
   fatigue: {
-    label: "Thay máu Creative",
+    label: "Làm mới nội dung",
     border: "border-l-4 border-l-amber-500 border-amber-200",
     badge: "bg-amber-100 text-amber-800",
     icon: Flame,

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {ResourceSelect} from '@/components/ui/ResourceSelect';
 import Link from 'next/link';
 import {MediaPeriodHistory} from '@/components/reports/MediaPeriodHistory';
 type Account={account_id:string;latest:string};
@@ -7,5 +8,12 @@ export function StoredMediaOverview(){
  const [accounts,setAccounts]=useState<Account[]>([]),[account,setAccount]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[more,setMore]=useState(false);
  useEffect(()=>{let active=true;fetch('/api/meta/evaluation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'storedAccounts'}),cache:'no-store'}).then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.error||'Không thể tải danh sách tài khoản đã lưu.');return data;}).then(d=>{if(!active)return;setAccounts(d.accounts);setMore(d.more);if(d.accounts.length)setAccount(d.accounts[0].account_id);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const selected=accounts.find(a=>a.account_id===account);
- return <section className="space-y-4"><div className="rounded-xl border bg-white p-5"><h2 className="font-bold">Hiệu quả media đã lưu</h2><p className="mt-2 text-sm text-slate-600">Tóm tắt từ dữ liệu đã lưu, không phải lượt kéo Meta hiện tại. Mỗi tài khoản hiển thị lượt lưu media gần nhất thành công; lượt kéo thiếu hoặc ghép không chắc không được lưu.</p><Link href="/ad-accounts/evaluation" className="mt-2 inline-block text-sm text-indigo-700 underline">Mở báo cáo và đánh giá chi tiết</Link>{loading&&<p className="mt-3 text-sm">Đang tải dữ liệu đã lưu…</p>}{error&&<p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}{!loading&&!error&&!accounts.length&&<p className="mt-3 text-sm text-slate-500">Chưa có media được lưu. Hãy kéo đầy đủ và ghép chắc chắn tại Đánh giá media trước.</p>}{accounts.length>0&&<label className="mt-3 block text-sm">Tài khoản có dữ liệu đã lưu<select className="mt-1 block rounded-lg border border-slate-300 px-3 py-2" value={account} onChange={e=>setAccount(e.target.value)}>{accounts.map(a=><option value={a.account_id} key={a.account_id}>{a.account_id}</option>)}</select></label>}{selected&&<p className="mt-2 text-xs text-slate-500">Lần lưu gần nhất: {new Date(selected.latest).toLocaleString('vi-VN')}</p>}{more&&<p className="mt-2 text-xs text-amber-700">Danh sách chỉ gồm 500 tài khoản lưu gần nhất.</p>}</div>{account&&<MediaPeriodHistory account={account} refresh={0} latestOnly/>}</section>;
+ return <section className="space-y-4">
+ <div className="pulse-panel flex flex-wrap items-center justify-between gap-4">
+ {loading?<p>Đang tải tài khoản…</p>:error?<p role="alert">{error}</p>:selected?<div>
+ <ResourceSelect label="Tài khoản quảng cáo" items={accounts.map(a=>({id:a.account_id,name:'TKQC '+a.account_id}))} value={account} onSelect={setAccount}/>
+ <p className="mt-2 text-xs text-slate-500">Lưu lúc {new Date(selected.latest).toLocaleString('vi-VN')} · không phải lượt kéo Meta hiện tại.</p>
+ {more&&<p>Chỉ hiển thị 500 tài khoản gần nhất.</p>}</div>:<p>Chưa có dữ liệu. Mở báo cáo để lấy và lưu kỳ đầu tiên.</p>}
+ <Link href="/ad-accounts/evaluation" className="pulse-primary">Mở báo cáo Meta →</Link></div>
+ {account&&<MediaPeriodHistory account={account} key={account} refresh={0} latestOnly/>}</section>;
 }

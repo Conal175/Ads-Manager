@@ -170,7 +170,7 @@ function ReportsInner() {
         <button
           onClick={()=>void loadReports()}
           disabled={loading}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800 shadow-sm disabled:opacity-60"
         >
           <RefreshCw
             className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -183,21 +183,21 @@ function ReportsInner() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 gap-1">
+          <div className="pulse-tools">
             {[
-              { id: "hierarchy" as const, label: "Insights 3 Cấp", icon: BarChart3 },
-              { id: "creatives" as const, label: "Creative Xuyên TK", icon: Film },
-              { id: "breakdowns" as const, label: "Heatmap Lát cắt", icon: Flame },
+              { id: "hierarchy" as const, label: "Phân cấp quảng cáo", icon: BarChart3 },
+              { id: "creatives" as const, label: "Nội dung đa tài khoản", icon: Film },
+              { id: "breakdowns" as const, label: "Bản đồ nhiệt", icon: Flame },
               {
                 id: "profit" as const,
-                label: "Đối soát Lợi nhuận thực",
+                label: "Đối soát lợi nhuận",
                 icon: DollarSign,
               },
             ].map((t) => {
               const Icon = t.icon;
               return (
                 <button
-                  key={t.id}
+                  key={t.id} aria-pressed={tab===t.id}
                   onClick={() => setTab(t.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     tab === t.id
