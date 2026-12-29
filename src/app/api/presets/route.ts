@@ -1,3 +1,4 @@
+import {campaignTemplate} from "@/lib/launcher-quick";
 import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const code = String(body.code || "").trim().toUpperCase();
     const name = String(body.name || "").trim();
-    const presetType = body.presetType === "message" ? "message" : "target";
+    const presetType = body.presetType === "campaign" ? "campaign" : body.presetType === "message" ? "message" : "target";
 
     if (!code || !name) {
       return NextResponse.json(
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
         presetType,
         code,
         name,
-        configJson,
+        configJson:presetType==="campaign"?campaignTemplate(configJson):configJson,
       })
       .returning();
 

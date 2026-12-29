@@ -46,7 +46,7 @@ export function PresetsManagerSection({
                       : "bg-purple-50 text-purple-700"
                   }`}
                 >
-                  {p.presetType === "target" ? "Mẫu Target" : "Mẫu Tin nhắn"}
+                  {p.presetType === "target" ? "Mẫu Target" : p.presetType==="campaign"?"Mẫu chiến dịch":"Mẫu Tin nhắn"}
                 </span>
                 <span className="font-mono text-xs font-bold text-slate-900">
                   {p.code}

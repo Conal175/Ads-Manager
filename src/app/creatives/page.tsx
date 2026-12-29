@@ -237,7 +237,7 @@ export default function CreativesHubPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Kho Creative Google Drive & Kho Post ID (Cơ chế Lai)
+            Thư viện nội dung
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Chọn thư mục Drive, chọn media và xem trước trước khi đồng bộ kho và Sheet. File vẫn nằm trên Drive.
@@ -254,7 +254,7 @@ export default function CreativesHubPage() {
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Kho Drive ({creativesList.length})
+              Video và ảnh ({creativesList.length})
             </button>
             <button
               onClick={() => setTab("cache_posts")}
@@ -264,7 +264,7 @@ export default function CreativesHubPage() {
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Cache & Post ID ({allPosts.length})
+              Video Meta và bài viết ({allPosts.length})
             </button>
           </div>
           <a href="/api/creatives/export" download="danh-muc-media.csv"

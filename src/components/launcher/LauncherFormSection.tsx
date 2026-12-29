@@ -1,5 +1,6 @@
 "use client";
 
+import {QuickEditor,type QuickOptions} from "./QuickEditor";
 import React, {useEffect,useRef,useState} from "react";
 import {metaObjectives, objectiveDescriptions, draftDestinationOptions, draftDestinationLabel, type LauncherObjective} from "@/lib/launcher-objectives";
 import { AccountCombobox } from "./AccountCombobox";
@@ -18,6 +19,7 @@ import type {LauncherAccount,LauncherPage} from './LiveMetaSources';
 
 export interface LauncherBuilderFormProps {
   activeStep?: number;
+  quick?:QuickOptions;
   onFixField?:(field:string)=>void;
   names?: {campaign:string;group:string;ad:string};
   advancedSettings?: LauncherSettings;
@@ -104,6 +106,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
   const issueKey=getAdvancedDraftIssues(advancedSettings,flowType,objective).filter(issue=>keys.includes(issue.field)).map(issue=>issue.field+':'+issue.message).join('|');
   return <Row label="Tùy chọn"><AdvancedOptions issueKey={issueKey}>{advancedRows(keys)}</AdvancedOptions></Row>;
  };
+ if(props.quick)return <QuickEditor p={props} q={props.quick}/>;
  const postFlow=flowType === "flow2_post_id";
  const isReadyVideo=(c:CreativeDTO)=>c.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || videoReadyForAccounts(c.mediaCache,multiAccountIds));
  const videos=creativesList.filter(isReadyVideo);

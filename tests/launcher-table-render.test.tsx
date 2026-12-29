@@ -83,3 +83,13 @@ test('group settings show the active destination, placements and mandatory lifet
  assert(!messenger.includes('id="ad-setting-pixelOrDatasetId"'));
  assert(!messenger.includes('id="ad-setting-destinationUrl"'));
 });
+
+test('quick workflow renders one compact panel at a time',()=>{
+ const options={quick:{templates:[],apply:noop,edit:noop,targets:noop,save:async()=>true},advancedSettings:emptyLauncherSettings()};
+ const setup=render({...options,activeStep:0}),media=render({...options,activeStep:3});
+ assert.match(setup,/Cấu hình chiến dịch/);
+ assert.doesNotMatch(setup,/Mô phỏng bảng tin/);
+ assert.match(media,/Mô phỏng bảng tin/);
+ assert.doesNotMatch(media,/Cấu hình chiến dịch/);
+ assert.equal(render({...options,activeStep:5}),'');
+});

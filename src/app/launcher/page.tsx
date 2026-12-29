@@ -12,7 +12,7 @@ import { restoreLauncherDraft } from "@/lib/launcher-draft";
 import { restoreSelectedAccountIds, uniqueAccounts, videoReadyForAccounts } from "@/lib/launcher-account-selection";
 import { LAUNCHER_RECOVERY_KEY, parseLauncherRecovery, type LauncherRecovery } from "@/lib/launcher-recovery";
 import type { LauncherObjective } from '@/lib/launcher-objectives';
-import { emptyLauncherSettings } from "@/lib/launcher-settings";
+import {campaignTemplate,quickDefaults,quickSteps,quickIndex} from "@/lib/launcher-quick";
 import { AdDraftCopies } from "@/components/launcher/AdDraftCopies";
 import { LiveMetaSources, type LauncherAccount, type LauncherPage } from '@/components/launcher/LiveMetaSources';
 import { MetaPostPicker } from "@/components/launcher/MetaPostPicker";
@@ -42,7 +42,9 @@ function LauncherInner() {
     "builder"
   );
   const [copySaving,setCopySaving]=useState(false);
+  const [quick,setQuick]=useState(true);
   const [selectedStep,setSelectedStep]=useState(0);
+  const [templateLabel,setTemplateLabel]=useState("Mông Cổ · Messenger");
   const [summaryOpen,setSummaryOpen]=useState(true);
   const [visitedSteps,setVisitedSteps]=useState<number[]>([0]);
   const pendingTarget = useRef<string | null>(null);
@@ -108,7 +110,7 @@ function LauncherInner() {
   const [headline, setHeadline] = useState("");
   const [ctaType, setCtaType] = useState("SEND_MESSAGE");
   const [dailyBudget, setDailyBudget] = useState(0);
-  const [advancedSettings, setAdvancedSettings] = useState(emptyLauncherSettings);
+  const [advancedSettings, setAdvancedSettings] = useState(()=>quickDefaults());
 
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheckItem[]>(
     []
@@ -195,10 +197,24 @@ function LauncherInner() {
       const prefix = qPostId.split("_")[0];
       if (prefix) setPageMetaId(prefix);
     }
+    if (qCreativeId || qPostId) setSelectedStep(3);
     if (qProduct) setProductCode(qProduct);
     if (qCreativeId) setCreativeId(qCreativeId);
     if (qAdAccount) setMultiAccountIds([qAdAccount]);
   }, [searchParams]);
+
+  const mediaFromReport = useRef("");
+  useEffect(()=>{
+    const code=searchParams.get('mediaCode');
+    if(!code||loading||mediaFromReport.current===code||draftDirty)return;
+    mediaFromReport.current=code;
+    const matches=creativesList.filter(c=>c.creativeCode===code && c.mediaType.toLowerCase()==='video');
+    if(matches.length===1){
+      setCreativeId(String(matches[0].id));setProductCode(matches[0].product?.code||'');
+      setFlowType(videoReadyForAccounts(matches[0].mediaCache,multiAccountIds)?'flow3_video_id':'flow1_drive');
+      setSelectedStep(3);
+    }else setBanner('Không xác định được một video duy nhất cho mã '+code+'. Hãy chọn trong Thư viện.');
+  },[searchParams,loading,creativesList,draftDirty,multiAccountIds]);
 
   const campaignLookupAccount = (multiAccountIds.length===1?multiAccountIds[0]:'').replace(/^act_/, '');
 
@@ -208,6 +224,11 @@ function LauncherInner() {
     [creativesList, creativeId]
   );
 
+  useEffect(()=>{
+    if(!quick || !selectedCreative || flowType==='flow2_post_id' || loading)return;
+    const next=videoReadyForAccounts(selectedCreative.mediaCache,multiAccountIds)?'flow3_video_id':'flow1_drive';
+    if(flowType!==next)setFlowType(next);
+  },[quick,selectedCreative,flowType,loading,multiAccountIds]);
   const eligibleCreative = selectedCreative && selectedCreative.mediaType.toLowerCase() === 'video' && (flowType !== 'flow3_video_id' || videoReadyForAccounts(selectedCreative.mediaCache, multiAccountIds)) ? selectedCreative : null;
   const effectiveCreativeId = flowType === 'flow2_post_id' ? '' : eligibleCreative ? String(eligibleCreative.id) : '';
 
@@ -216,6 +237,11 @@ function LauncherInner() {
   const pageAtGroup = advancedSettings.destinationType==='messaging' || (!advancedSettings.destinationType && objective==='MESSAGES');
   const advancedIssues = getAdvancedDraftIssues(advancedSettings, flowType, objective);
   const stepChecks: PreflightCheckItem[] = [...preflightChecks];
+  if(flowType!=='flow2_post_id' && selectedCreative?.product && productCode && selectedCreative.product.code!==productCode)
+    stepChecks.push({id:'productMismatch',field:'creativeId',level:'error',title:'Video khác sản phẩm',detail:'Chọn lại sản phẩm hoặc video trước khi sử dụng.'});
+  if(flowType==='flow2_post_id' && pageMetaId && effectiveObjectStoryId.includes('_') && effectiveObjectStoryId.split('_')[0]!==pageMetaId)
+    stepChecks.push({id:'pageMismatch',field:'effectiveObjectStoryId',level:'error',title:'Bài viết khác Trang',detail:'Kiểm tra lại Page và Post ID.'});
+  const reviewChecks=[...stepChecks];
   for (const issue of advancedIssues) {
     if (!stepChecks.some(c=>c.field===issue.field && c.level==='error'))
       stepChecks.push({field:issue.field,id:'setting-'+issue.field,level:'error',title:'Cần sửa',detail:issue.message});
@@ -254,7 +280,7 @@ function LauncherInner() {
       productId: prod?.id,
       productCode,
       objective,
-      editorStep: selectedStep,
+      editorStep: selectedStep, editorMode:quick?"quick":"advanced",
       accountSelectionVersion: 1,
       adAccountMetaId,
       adAccountIds: multiAccountIds,
@@ -285,7 +311,7 @@ function LauncherInner() {
   }, [
     productsList,
     productCode,
-    selectedStep,
+    selectedStep, quick,
     flowType,
     objective,
     multiAccountIds,
@@ -333,7 +359,10 @@ function LauncherInner() {
     const p = restoreLauncherDraft(flow, payload);
     const value = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>).editorStep : undefined;
     const step=typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 6 ? value : 0;
-    setSelectedStep(step);setVisitedSteps([0,step]);
+    const fast=!!payload && typeof payload==='object' && (payload as Record<string,unknown>).editorMode==='quick';
+    setQuick(fast);
+    setTemplateLabel('Bản đã lưu');
+    setSelectedStep(fast?quickIndex(step):step);setVisitedSteps([0,step]);
     setFlowType(p.flowType);setProductCode(p.productCode);setObjective(p.objective);
     setMultiAccountIds(restoreSelectedAccountIds(payload));setPageMetaId(p.pageMetaId);
     setCreativeId(p.creativeId);setEffectiveObjectStoryId(p.effectiveObjectStoryId);
@@ -346,6 +375,12 @@ function LauncherInner() {
   const fixField = (field:string) => {
     const fields:Record<string,string> = {adAccountMetaId:'draft-account', productCode:'draft-product', campaignId:'draft-campaign-id', budgetAmount:'ad-setting-budgetAmount', dailyBudget:'draft-budget', targetPresetCodes:'draft-targets',destinationType:'draft-destination',optimization:'draft-optimization',messagingChannel:'draft-messaging-channel',otherDestination:'draft-other-destination', budgetLevel:'ad-setting-budgetLevel',endTime:'ad-setting-endTime',pageMetaId:'draft-page',creativeId:'draft-video',effectiveObjectStoryId:'draft-post',ctaType:'draft-cta'};
     const target=fields[field] || `ad-setting-${field}`;
+    if(quick){
+      const step=['adAccountMetaId','productCode'].includes(field)?0:
+       ['campaignId','spendingLimit','budgetLevel','budgetAmount','budgetType'].includes(field)?1:
+       ['creativeId','effectiveObjectStoryId','ctaType','instagramId'].includes(field)||(field==='pageMetaId'&&!pageAtGroup)?3:2;
+      setQuick(false);navigateStep(step,target);return;
+    }
     const section=document.getElementById(target)?.closest('section[id^="launcher-section-"]');
     const index=launcherSteps.findIndex(step=>step.target===section?.id);
     if(index>=0) navigateStep(index,target); else if(document.getElementById(target)) goToLauncherTarget(target);
@@ -454,12 +489,57 @@ function LauncherInner() {
     } catch(error){setBanner(error instanceof Error?error.message:"Không thể xóa mẫu.");}
   };
 
+  function switchEditor(fast:boolean,step:number){
+    if(copySaving)return;
+    if(!quick && selectedStep===4 && step!==4 && document.querySelector('#launcher-section-5 fieldset') && !window.confirm('Rời phần nhân bản có thể bỏ các bản sao tạm chưa lưu. Tiếp tục?'))return;
+    if(fast && !quick && advancedSettings.campaignMode==='existing'){
+      setBanner("Chiến dịch có sẵn cần dùng Tùy chỉnh. Chọn Tạo mới trước khi chuyển sang Tạo nhanh.");return;
+    }
+    setQuick(fast);
+    setSelectedStep(step);
+    setVisitedSteps(old=>old.includes(step)?old:[...old,step]);
+    window.scrollTo(0,0);
+  }
+  const templates=presetsList.filter(p=>p.presetType==='campaign');
+  function applyTemplate(key:string,fromProduct=false){
+    if(!key)return;
+    const saved=templates.find(p=>p.code===key);
+    if(!saved && key!=='web' && key!=='message')return;
+    if(!fromProduct && !window.confirm('Áp dụng mẫu sẽ thay cấu hình, đối tượng và ngân sách. Giữ tài khoản, Trang và nội dung?'))return;
+    const website=key==='web';
+    const t=campaignTemplate(saved?.configJson??{
+      objective:website?'OUTCOME_SALES':'OUTCOME_ENGAGEMENT',advancedSettings:quickDefaults(website),
+      ctaType:website?'SHOP_NOW':'SEND_MESSAGE',dailyBudget
+    });
+    setAdvancedSettings(t.advancedSettings);setObjective(t.objective);setCtaType(t.ctaType);
+    setSelectedTargetCodes(t.targetPresetCodes);setMessagePresetCode(t.messagePresetCode);
+    setDailyBudget(t.dailyBudget);setTemplateLabel(saved?.name??(website?'Mông Cổ · Website':'Mông Cổ · Messenger'));markEdited();
+  }
+  function selectProduct(product:string){
+    if(product===productCode)return;
+    let preferred='';
+    try{preferred=localStorage.getItem('launcher:default:'+product)||'';}catch{}
+    if(quick && product && preferred && templates.some(t=>t.code===preferred&&t.configJson?.productCode===product)
+      && window.confirm("Dùng mẫu mặc định của sản phẩm này? Cấu hình và ngân sách hiện tại sẽ thay đổi."))applyTemplate(preferred,true);
+    if(product && selectedCreative?.product && selectedCreative.product.code!==product)setCreativeId("");
+    setProductCode(product);markEdited();
+  }
+  async function saveTemplate(name:string){
+    if(!productCode||!name || !window.confirm("Lưu mẫu dùng chung cho sản phẩm "+productCode+"? Người có quyền xem mẫu sẽ thấy cấu hình này."))return false;
+    try {
+      const res=await fetch('/api/presets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        name,code:'CAMP_'+crypto.randomUUID(),presetType:'campaign',configJson:campaignTemplate(buildPayload())
+      })});
+      if(!res.ok)throw new Error();
+      await loadAll();setBanner('Đã lưu mẫu '+name);return true;
+    }catch{setBanner("Không lưu được mẫu. Hãy kiểm tra quyền và thử lại.");return false;}
+  }
   return (
     <div className="launcher-workspace space-y-3 px-2 pb-3 sm:px-4 xl:px-6 [overflow-wrap:anywhere] [&_[id]]:scroll-mt-28 sm:[&_[id]]:scroll-mt-20 [&_:focus]:scroll-mb-32">
       <header className="sticky top-0 z-30 -mx-2 flex min-h-14 flex-col justify-between gap-1 border-b bg-white px-2 py-2 sm:-mx-4 sm:flex-row sm:items-center sm:px-4 xl:-mx-6 xl:px-6">
         <div className="flex items-center gap-3">
           <Link href="/ad-accounts" onClick={e=>{if ((draftDirty || saveState==="saving") && !window.confirm("Bản soạn chưa lưu xong. Vẫn rời trang?")) e.preventDefault();}} className="text-sm font-medium text-blue-700 hover:underline">← Quảng cáo</Link>
-          <h1 className="border-l pl-3 text-base font-bold text-slate-900">Chuẩn bị quảng cáo</h1>
+          <h1 className="border-l pl-3 text-base font-bold text-slate-900">Tạo quảng cáo</h1>
         </div>
         <div className="inline-flex justify-center rounded-lg bg-slate-200/70 p-1 [&>button]:max-sm:flex-1 [&>button]:max-sm:px-1">
           <button
@@ -516,9 +596,9 @@ function LauncherInner() {
         <button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { try { sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY); setRecovery(null); setRecoveryState('ready'); } catch { setRecoveryState('unavailable'); } }}>Bỏ bản khôi phục</button></div>
       </div>}
       {autosave.state === 'choose' && autosave.remote && <div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm space-y-2">
-        <p>Có bản tự lưu trên máy chủ ({new Date(autosave.remote.updated_at).toLocaleString('vi-VN')}). Khôi phục sẽ thay biểu mẫu hiện tại. Nếu giữ biểu mẫu hiện tại, bản này sẽ được cập nhật sau khi xác nhận.</p>
-        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu trên máy chủ?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Khôi phục bản máy chủ</button>
-        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu trên máy chủ?'))return;autosave.keep();markEdited();}}>Giữ biểu mẫu hiện tại</button></div>
+        <p>Có bản đang soạn ({new Date(autosave.remote.updated_at).toLocaleString('vi-VN')}). Chọn bản để bật tự lưu.</p>
+        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu trên máy chủ?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Tiếp tục bản đang soạn</button>
+        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu trên máy chủ?'))return;autosave.keep();markEdited();}}>Dùng biểu mẫu hiện tại</button></div>
         {recoveryState==='prompt'&&<p>Hãy xử lý bản khôi phục trong tab trước.</p>}
       </div>}
       {(autosave.state==='conflict'||autosave.state==='unknown'||autosave.state==='unavailable') && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p>{autosave.state==='conflict'?'Bản tự lưu đã thay đổi ở tab khác. Tạm dừng lưu để tránh ghi đè.':autosave.state==='unknown'?'Chưa rõ máy chủ đã lưu hay chưa. Không tự gửi lại.':'Không thể tải hoặc lưu bản tự động trên máy chủ.'}</p><button type="button" className="mt-2 rounded border bg-white px-3 py-2" onClick={()=>void autosave.load()}>Đối chiếu bản máy chủ</button><p className="mt-1 text-xs">Bạn vẫn có thể dùng Lưu nháp thủ công; bản khôi phục trong tab chỉ là dự phòng.</p></div>}
@@ -526,12 +606,20 @@ function LauncherInner() {
       {mainTab === "builder" && (
         <div>
 
-        <div className="mb-4 lg:hidden"><details ref={mobileSteps} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Bước {selectedStep+1}/6 · {launcherSteps[selectedStep].label}</summary><div className="mt-3"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>
-        <div className={`grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] ${summaryOpen ? "xl:grid-cols-[220px_minmax(0,1fr)_300px]" : "xl:grid-cols-[220px_minmax(0,1fr)_auto]"}`}>
-        <aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="quick-switch" aria-label="Chế độ tạo">
+            <button disabled={copySaving} aria-pressed={quick} onClick={()=>switchEditor(true,quickIndex(selectedStep))}>Tạo nhanh</button>
+            <button aria-pressed={!quick&&selectedStep!==4} onClick={()=>switchEditor(false,selectedStep===4?1:selectedStep)}>Tùy chỉnh</button>
+            <button aria-pressed={!quick&&selectedStep===4} onClick={()=>switchEditor(false,4)}>Nhân bản nháp</button>
+          </div>
+          {quick&&<nav className="quick-steps" aria-label="Tạo nhanh">{quickSteps.map((step,i)=><button key={step.index} aria-current={step.index===selectedStep?'step':undefined} onClick={()=>switchEditor(true,step.index)}>{i+1}. {step.label}</button>)}</nav>}
+        </div>
+        {!quick&&<div className="mb-4 lg:hidden"><details ref={mobileSteps} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Bước {selectedStep+1}/6 · {launcherSteps[selectedStep].label}</summary><div className="mt-3"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>}
+        <div className={quick?"quick-layout":`grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] ${summaryOpen ? "xl:grid-cols-[220px_minmax(0,1fr)_300px]" : "xl:grid-cols-[220px_minmax(0,1fr)_auto]"}`}>
+        {!quick&&<aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={stepChecks} pageAtGroup={pageAtGroup} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>}
         <div className="min-w-0 space-y-4">
         <div>
-        <LauncherFormSection activeStep={selectedStep} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
+        <LauncherFormSection activeStep={selectedStep} quick={quick?{templates,apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(false,step),targets:codes=>{setSelectedTargetCodes(codes);markEdited();}}:undefined} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
           onChangeAdvancedSettings={value=>{markEdited();setAdvancedSettings(value);}}
@@ -555,7 +643,7 @@ function LauncherInner() {
             }}
             productsList={productsList}
             productCode={productCode}
-            onChangeProductCode={value=>{markEdited();setProductCode(value);}}
+            onChangeProductCode={selectProduct}
             objective={objective}
             onChangeObjective={value=>{markEdited();setObjective(value);}}
             dailyBudget={dailyBudget}
@@ -614,16 +702,17 @@ function LauncherInner() {
 
         />
         </div>
-        {selectedStep === 2 && flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
+        {!quick && selectedStep === 2 && flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
         <div id="review-start" tabIndex={-1} hidden={selectedStep !== 5} className={selectedStep !== 5 ? "hidden" : "space-y-4"}>
-        <details id="ad-review" className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Xem trước bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết được nhập trong các bảng phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
-          ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',multiAccountIds.join(', ')],['Trang',pageMetaId],[advancedSettings.budgetLevel==='campaign' ? 'Ngân sách chiến dịch dự kiến' : lifetimeGroup?'Ngân sách trọn đời / nhóm (VNĐ)':'Ngân sách ngày / nhóm (VNĐ)',advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn loại'}` : lifetimeGroup?advancedSettings.groupTotal:String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...((objective==='MESSAGES' || advancedSettings.destinationType==='messaging') && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch',generatedCampaignName],['Tên nhóm',generatedAdsetName],['Tên quảng cáo',generatedAdName]
+        {quick && <p className="rounded-xl border bg-white p-4 text-sm">Lưu bản nháp để xem lại trong Nháp &amp; lịch sử. Quảng cáo chưa được gửi lên Meta.</p>}
+        <details open={quick && selectedStep===5} id="ad-review" className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Xem trước bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết được nhập trong các bảng phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
+          ['Nguồn',flowType==='flow2_post_id'?'Bài viết':flowType==='flow3_video_id'?'Video Meta':'Video Drive'],['Sản phẩm',productCode],['Mục tiêu',objective],['Thị trường',advancedSettings.locations],['Điểm đến',advancedSettings.destinationType],['Lịch chạy', [advancedSettings.startTime,advancedSettings.endTime,advancedSettings.timeZone].filter(Boolean).join(' · ')],['Tài khoản',multiAccountIds.join(', ')],['Trang',pageMetaId],[advancedSettings.budgetLevel==='campaign' ? 'Ngân sách chiến dịch dự kiến' : lifetimeGroup?'Ngân sách trọn đời / nhóm (VNĐ)':'Ngân sách ngày / nhóm (VNĐ)',advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn loại'}` : lifetimeGroup?advancedSettings.groupTotal:String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...((objective==='MESSAGES' || advancedSettings.destinationType==='messaging') && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch',generatedCampaignName],['Tên nhóm',generatedAdsetName],['Tên quảng cáo',generatedAdName]
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
             <div id="launcher-checks" tabIndex={-1} className="scroll-mt-5"><PreflightAndNamingPanel
               generatedCampaignName={generatedCampaignName}
               generatedAdsetName={generatedAdsetName}
               generatedAdName={generatedAdName}
-              preflightChecks={preflightChecks}
+              preflightChecks={reviewChecks}
               canLaunch={canLaunch}
               translatedError={translatedError}
               launching={launching}
@@ -636,26 +725,32 @@ function LauncherInner() {
         </div>
         </div>
         <aside className="summary-aside rounded-xl border bg-white p-4 text-sm lg:col-start-2 xl:col-start-3 xl:sticky xl:top-18 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto">
+          {quick && summaryOpen && <div className="mb-3 border-b pb-3 text-sm"><span className="text-xs text-slate-500">Cấu hình ban đầu</span><p className="font-semibold">{templateLabel}</p><p>{advancedSettings.locations||"Chưa chọn địa điểm"} · {advancedSettings.destinationType||"Chưa chọn đích"}</p><p>{advancedSettings.budgetLevel==="campaign"?"CBO":advancedSettings.budgetLevel==="adset"?"ABO":"Chưa chọn cấp"} · {lifetimeGroup||(advancedSettings.budgetLevel==="campaign"&&advancedSettings.budgetType==="lifetime")?"Trọn đời":"Mỗi ngày"}</p></div>}
           <div className="flex items-center justify-between gap-2">{summaryOpen && <h2 className="font-bold">Tóm tắt chiến dịch</h2>}<button type="button" aria-expanded={summaryOpen} aria-controls="launcher-summary" onClick={()=>setSummaryOpen(v=>!v)} className="rounded border px-2 py-1 text-xs">{summaryOpen?'Thu gọn':'Mở tóm tắt'}</button></div>
-          {summaryOpen && <div id="launcher-summary"><dl className="mt-3 space-y-2">
+          {summaryOpen && <div id="launcher-summary">
+            {quick&&<div className="mt-3 space-y-2 border-l pl-3 text-xs">
+             <button className="block text-left font-semibold text-blue-700" onClick={()=>switchEditor(false,1)}>Chiến dịch · {generatedCampaignName}</button>
+             <button className="ml-2 block text-left text-blue-700" onClick={()=>switchEditor(false,2)}>↳ Nhóm · {generatedAdsetName}</button>
+             <button className="ml-4 block text-left text-blue-700" onClick={()=>switchEditor(true,3)}>↳ {flowType==='flow2_post_id'?effectiveObjectStoryId||'Chọn bài viết':selectedCreative?.fileName||'Chọn video'}</button>
+            </div>}<dl className="mt-3 space-y-2">
             <div className="flex justify-between gap-2"><dt>Tài khoản</dt><dd>{multiAccountIds.length}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Chiến dịch</dt><dd>1 cấu hình gốc</dd></div>
+            {!quick&&<><div className="flex justify-between gap-2"><dt>Chiến dịch</dt><dd>1 cấu hình gốc</dd></div>
             <div className="flex justify-between gap-2"><dt>Nhóm quảng cáo</dt><dd>1 cấu hình gốc</dd></div>
-            <div className="flex justify-between gap-2"><dt>Quảng cáo</dt><dd>1 cấu hình gốc</dd></div>
+            <div className="flex justify-between gap-2"><dt>Quảng cáo</dt><dd>1 cấu hình gốc</dd></div></>}
             <div><dt>Ngân sách dự kiến</dt><dd className="mt-1 text-xs text-slate-600">{estimate}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Trường cần sửa</dt><dd>{preflightChecks.length ? new Set([...preflightChecks.filter(c=>c.level==='error').map(c=>c.field),...advancedIssues.map(issue=>issue.field)]).size : 'Chưa kiểm tra'}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Trường cần sửa</dt><dd>{preflightChecks.length ? new Set([...reviewChecks.filter(c=>c.level==='error').map(c=>c.field),...advancedIssues.map(issue=>issue.field)]).size : 'Chưa kiểm tra'}</dd></div>
             <div className="flex justify-between gap-2"><dt>Cảnh báo</dt><dd>{preflightChecks.length ? preflightChecks.filter(c=>c.level==='warning').length : 'Chưa kiểm tra'}</dd></div>
           </dl><p className="mt-3 text-xs text-slate-500">Chỉ tính cấu hình gốc; chưa tính bản sao hoặc xác minh Meta.</p></div>}
         </aside>
         </div>
         <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap justify-center gap-2 border-t bg-white p-3 shadow-lg sm:justify-end max-sm:p-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs" aria-label="Thao tác bản nháp">
-          <button type="button" disabled={selectedStep===0} onClick={()=>navigateStep(Math.max(0,selectedStep-1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Quay lại</button>
+          <button type="button" disabled={selectedStep===0} onClick={()=>quick?switchEditor(true,selectedStep===5?3:0):navigateStep(Math.max(0,selectedStep-1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Quay lại</button>
           <span role="status" className="self-center text-xs text-slate-600 sm:mr-auto max-sm:w-full max-sm:text-center">{saveState==='saving'?'Đang lưu nháp thủ công…':autosave.state==='choose'?'Chờ chọn bản khôi phục':autosave.state==='saving'?'Đang tự lưu lên máy chủ…':autosave.state==='saved'&&!draftDirty?'Đã tự lưu lên máy chủ':autosave.state==='conflict'?'Xung đột bản tự lưu':autosave.state==='unknown'?'Chưa rõ kết quả tự lưu':autosave.state==='unavailable'?'Tự lưu không khả dụng':saveState==='error'?'Lưu thủ công lỗi hoặc chưa rõ':saveState==='saved'&&!draftDirty?'Đã lưu thủ công':draftDirty?'Chưa lưu lên máy chủ':'Chưa có thay đổi'}</span>
-          <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
-          {selectedStep<5 && <button type="button" onClick={()=>navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{selectedStep===4?"Kiểm tra":"Tiếp tục"}</button>}
+          <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className={selectedStep===5?"rounded-lg bg-blue-600 px-4 text-white":"rounded-lg border px-3 py-2 text-sm disabled:opacity-50"}>Lưu nháp</button>
+          {selectedStep<5 && <button type="button" onClick={()=>quick?switchEditor(true,selectedStep===0?3:5):navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{selectedStep===4||(quick&&selectedStep===3)?"Kiểm tra":"Tiếp tục"}</button>}
 
-          {selectedStep<5 && <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="rounded-lg border px-3 py-2 text-sm">Xem trước</button>}
-          {selectedStep===5 && <button type="button" disabled title="Chưa kết nối tạo quảng cáo thật" className="rounded-lg bg-slate-200 px-3 py-2 text-sm text-slate-600">Đăng · chưa hỗ trợ</button>}
+          {!quick&&selectedStep<5 && <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="rounded-lg border px-3 py-2 text-sm">Xem trước</button>}
+          {!quick && selectedStep===5 && <button type="button" disabled title="Chưa kết nối tạo quảng cáo thật" className="rounded-lg bg-slate-200 px-3 py-2 text-sm text-slate-600">Đăng · chưa hỗ trợ</button>}
         </div>
         </div>
       )}

@@ -2,14 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
-test('four main workspaces retain financial KPI as a separate secondary link',()=>{
+test('workspace navigation exposes launcher, reports and products while retaining KPI shortcut',()=>{
  const shell=read('src/components/AppShell.tsx');
  const items=shell.slice(shell.indexOf('const NAV_ITEMS'),shell.indexOf('export function AppShell'));
  for(const href of ['/', '/creatives','/ad-accounts','/pages']) assert(items.includes(`href: "${href}"`));
- assert.doesNotMatch(items,/\/products/);
+ for (const path of ['/launcher','/products','/ad-accounts/evaluation'])assert(items.includes('href: "'+path+'"'));
  const rules=read('src/components/reports/GlobalRules.tsx');
  assert.match(rules,/href="\/products"/);assert.match(rules,/không tự áp dụng/);
- assert.match(shell,/pathname\.startsWith\('\/products'\)/);
+ assert.match(shell,/canViewPage\(role, item.href\)/);
 });
 test('selected Drive workflow remains the visible Sheet workflow',()=>{
  const page=read('src/app/creatives/page.tsx');
