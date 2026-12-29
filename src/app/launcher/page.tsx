@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
+import Link from "next/link";
 import { estimateDraftBudget } from "@/lib/launcher-estimate";
 import { Lock } from "lucide-react";
 import { getTodayIso } from "@/lib/format";
@@ -386,19 +386,13 @@ function LauncherInner() {
   };
 
   return (
-    <div className="space-y-6">
-      <WorkspaceTabs active="launcher"/>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Chuẩn bị quảng cáo · 3 nguồn
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Chuẩn bị tên, kiểm tra dữ liệu đã lưu và lưu nháp. Chưa tạo quảng cáo trên Meta.
-          </p>
+    <div className="space-y-3 px-2 pb-3 sm:px-4 xl:px-6 [overflow-wrap:anywhere] [&_[id]]:scroll-mt-28 sm:[&_[id]]:scroll-mt-20 [&_:focus]:scroll-mb-32">
+      <header className="sticky top-0 z-30 -mx-2 flex min-h-14 flex-col justify-between gap-1 border-b bg-white px-2 py-2 sm:-mx-4 sm:flex-row sm:items-center sm:px-4 xl:-mx-6 xl:px-6">
+        <div className="flex items-center gap-3">
+          <Link href="/ad-accounts" className="text-sm font-medium text-teal-800 hover:underline">← Quảng cáo</Link>
+          <h1 className="border-l pl-3 text-base font-bold text-slate-900">Chuẩn bị quảng cáo</h1>
         </div>
-
-        <div className="inline-flex rounded-lg bg-slate-200/70 p-1">
+        <div className="inline-flex justify-center rounded-lg bg-slate-200/70 p-1 [&>button]:max-sm:flex-1 [&>button]:max-sm:px-1">
           <button
             disabled={copySaving}
             onClick={() => setMainTab("builder")}
@@ -408,7 +402,7 @@ function LauncherInner() {
                 : "text-slate-600"
             }`}
           >
-            Trình tạo Ads (3 Luồng)
+            Trình tạo
           </button>
           <button
             disabled={copySaving}
@@ -419,7 +413,7 @@ function LauncherInner() {
                 : "text-slate-600"
             }`}
           >
-            Thư viện Presets ({presetsList.length})
+            Mẫu ({presetsList.length})
           </button>
           <button
             disabled={copySaving}
@@ -430,12 +424,12 @@ function LauncherInner() {
                 : "text-slate-600"
             }`}
           >
-            Nháp & Lịch sử ({draftsList.length})
+            Nháp & lịch sử ({draftsList.length})
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3 text-xs text-emerald-900">
+      <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3 text-xs text-emerald-900">
         <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
         <span>
           <strong>Chưa kết nối tạo quảng cáo thật:</strong> Màn hình chỉ hỗ trợ chuẩn bị và lưu nháp; chưa tạo chiến dịch trên Meta. Kiểm tra bên dưới chỉ dựa trên dữ liệu ứng dụng, không xác nhận quyền hoặc cấu hình với Meta.
@@ -463,9 +457,9 @@ function LauncherInner() {
       {mainTab === "builder" && (
         <div onChangeCapture={() => setRecoveryDirty(true)} onInputCapture={() => setRecoveryDirty(true)} onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) setRecoveryDirty(true); }}>
         <p className="mb-3 text-xs text-slate-500">Bản khôi phục tạm chỉ lưu trong tab trình duyệt, có thể mất khi đóng tab hoặc xóa dữ liệu. Dùng Lưu nháp để lưu lên máy chủ; không dùng tab chung cho nội dung nhạy cảm.</p>
-        <div className="mb-4 xl:hidden"><details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Cấu trúc và sáu phần soạn</summary><div className="mt-3"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></div></details></div>
-        <div className="grid items-start gap-4 xl:grid-cols-[22fr_50fr_28fr]">
-        <aside className="hidden rounded-xl border bg-white p-4 xl:sticky xl:top-4 xl:block"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></aside>
+        <div className="mb-4 lg:hidden"><details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Cấu trúc và sáu phần soạn</summary><div className="mt-3"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></div></details></div>
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px]">
+        <aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></aside>
         <div className="min-w-0 space-y-4">
         <LauncherFormSection
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={setEffectiveObjectStoryId}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
@@ -576,7 +570,7 @@ function LauncherInner() {
               onLaunchPaused={handleLaunchPaused}
             /></div>
         </div>
-        <aside className="rounded-xl border bg-white p-4 text-sm xl:sticky xl:top-4">
+        <aside className="rounded-xl border bg-white p-4 text-sm lg:col-start-2 xl:col-start-3 xl:sticky xl:top-18 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto">
           <h2 className="font-bold">Tóm tắt bản soạn</h2>
           <dl className="mt-3 space-y-2"><div><dt className="text-xs text-slate-500">Tài khoản</dt><dd className="break-all">{(multiAccountIds.join(', '))||'Chưa chọn'}</dd></div>
           <div><dt className="text-xs text-slate-500">Ngân sách dự kiến</dt><dd>{advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn kỳ'}` : `${dailyBudget.toLocaleString('vi-VN')} VNĐ/ngày/nhóm`}</dd></div>
@@ -589,10 +583,10 @@ function LauncherInner() {
           <button type="button" onClick={()=>goToLauncherTarget("ad-review")} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
         </aside>
         </div>
-        <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap gap-2 rounded-xl border bg-white/95 p-3 shadow-lg" aria-label="Thao tác bản nháp">
+        <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap justify-center gap-2 border-t bg-white p-3 shadow-lg sm:justify-end max-sm:p-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs" aria-label="Thao tác bản nháp">
           <button type="button" disabled={selectedStep===0} onClick={()=>navigateStep(Math.max(0,selectedStep-1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Quay lại</button>
           <button type="button" onClick={handleSaveDraft} disabled={copySaving} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
-          <button type="button" disabled={selectedStep===5} onClick={()=>navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Tiếp tục</button>
+          <button type="button" disabled={selectedStep===5} onClick={()=>navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Tiếp tục</button>
           <button type="button" onClick={()=>navigateStep(5)} className="rounded-lg border px-3 py-2 text-sm">Xem kiểm tra nội bộ</button>
           <button type="button" disabled title="Chưa kết nối tạo quảng cáo thật" className="rounded-lg bg-slate-200 px-3 py-2 text-sm text-slate-600">Đăng · chưa hỗ trợ</button>
         </div>

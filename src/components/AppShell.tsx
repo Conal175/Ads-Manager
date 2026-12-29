@@ -31,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
 
   if (pathname === "/login" || pathname === "/register" || pathname === "/no-access" || pathname.startsWith("/auth/")) return <>{children}</>;
+  if (pathname === "/launcher") return <main className="min-h-dvh bg-[#f3f7f7]">{children}</main>;
   const current = NAV_ITEMS.find(item => item.href === "/" ? pathname === "/" : pathname.startsWith(item.href));
   const section = pathname.startsWith('/actions') ? 'Tổng quan' : pathname.startsWith('/launcher') || pathname.startsWith('/reports') || pathname.startsWith('/products') ? 'Quảng cáo & báo cáo' : current?.label ?? (pathname.startsWith('/assets') || pathname.startsWith('/system') || pathname.startsWith('/users') ? 'Cài đặt & kết nối' : 'Không gian làm việc');
 
