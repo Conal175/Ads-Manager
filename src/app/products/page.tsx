@@ -179,7 +179,7 @@ export default function ProductsKpiPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Quản trị Sản phẩm & Bộ thước đo KPI Tài chính
+            Sản phẩm & KPI
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             KPI kinh doanh gồm CPO hòa vốn, CPO mục tiêu và giá tin nhắn trần; lịch sử được lưu theo ngày hiệu lực. Các KPI này không tự đặt ngưỡng đánh giá quảng cáo theo sản phẩm. <Link className="text-indigo-700 underline" href="/ad-accounts/rules">Thiết lập ngưỡng quảng cáo</Link>.

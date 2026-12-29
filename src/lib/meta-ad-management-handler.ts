@@ -87,12 +87,11 @@ export function createAdManagementHandler(deps:Dependencies) {
    return reply(parseCampaigns(data));
   }
   if(body.action==='load') {
-   const [account,campaigns,insights]=await Promise.all([
+   const [account,campaigns]=await Promise.all([
     graphAds(token,version,`act_${body.accountId}`,{fields:'id,name,account_status,currency'}),
     graphAds(token,version,`act_${body.accountId}/campaigns`,{fields:'id,name,status,effective_status',limit:'100'}),
-    graphAds(token,version,`act_${body.accountId}/insights`,{fields:'spend,impressions,clicks',date_preset:'last_30d',limit:'1'})
    ]);
-   return reply({account:{id:account.id,name:account.name,status:account.account_status,currency:account.currency},...parseCampaigns(campaigns),insights:Array.isArray(insights.data)?insights.data.slice(0,1):[], canManage:identity.role==='admin'||(await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId])).rows[0]?.can_manage===true});
+   return reply({account:{id:account.id,name:account.name,status:account.account_status,currency:account.currency},...parseCampaigns(campaigns),canManage:identity.role==='admin'||(await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId])).rows[0]?.can_manage===true});
   }
   if(body.action==='setStatus') {
    if(!validId(body.campaignId) || !['ACTIVE','PAUSED'].includes(body.status) || !['ACTIVE','PAUSED'].includes(body.expectedStatus) || body.status===body.expectedStatus) return reply({error:'Trạng thái hoặc chiến dịch không hợp lệ.'},400);

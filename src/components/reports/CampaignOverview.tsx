@@ -1,7 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
-import {WorkspaceTabs} from '@/components/reports/WorkspaceTabs';
 import {MetaInsights} from '@/components/reports/MetaInsights';
 
 type Account={id:string;name:string};
@@ -28,7 +27,7 @@ export function CampaignOverview({embedded=false}:{embedded?:boolean}){
  function changeAccount(id:string){setAccount(id);try{if(id)localStorage.setItem('ads-manager-last-account',id);}catch{}}
  const options=accounts.filter(a=>`${a.name} ${a.id}`.toLowerCase().includes(search.trim().toLowerCase())||a.id===account);
  const call=(body:object):Promise<Result>=>request(body);
- return <main className="space-y-5">{!embedded&&<WorkspaceTabs active="overview"/>}
+ return <main className="space-y-5">
   <header><p className="text-xs font-bold uppercase tracking-widest text-teal-700">Meta · Báo cáo chỉ đọc</p><h1 className="mt-2 text-2xl font-bold">Báo cáo quảng cáo</h1><p className="mt-2 text-sm text-slate-600">Một bảng cho từng cấp: chọn tài khoản, chiến dịch, nhóm hoặc quảng cáo. Số liệu lấy trực tiếp từ Meta, không cộng với file hay lịch sử đã lưu.</p></header>
   <section className="rounded-2xl border bg-white p-5 space-y-3"><div className="flex flex-wrap items-end gap-3"><label className="text-sm">Tìm tài khoản<input className={`${control} block mt-1`} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tên hoặc ID"/></label><label className="text-sm">Tài khoản<select className={`${control} block mt-1`} value={account} onChange={e=>changeAccount(e.target.value)}><option value="">Chọn tài khoản</option>{options.map(a=><option key={a.id} value={a.id}>{a.name} · {a.id}</option>)}{account&&!options.some(a=>a.id===account)&&<option value={account}>{account}</option>}</select></label></div>{admin&&<div className="flex gap-2"><input className={control} inputMode="numeric" value={manual} onChange={e=>setManual(e.target.value)} placeholder="Hoặc nhập ID tài khoản"/><button className={control} disabled={!/^\d{1,30}$/.test(manual)} onClick={()=>changeAccount(manual)}>Chọn ID</button></div>}<p className="text-xs text-slate-500">Một tài khoản mỗi lần. Chọn khoảng ngày và cấp xem trong bảng bên dưới.</p></section>
   {accountError&&<p role="alert" className="text-sm text-amber-800">Không tải được danh sách tài khoản: {accountError} Nhập ID không khắc phục được token không hợp lệ.</p>}

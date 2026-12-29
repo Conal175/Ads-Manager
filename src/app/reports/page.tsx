@@ -2,7 +2,6 @@
 
 import {WorkspaceTabs} from "@/components/reports/WorkspaceTabs";
 import React, { Suspense, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BarChart3, RefreshCw, Film, Flame, DollarSign } from "lucide-react";
 import { getDaysAgoIso, getTodayIso } from "@/lib/format";
@@ -210,13 +209,12 @@ function ReportsInner() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Trung tâm Báo cáo Đa tầng & Đối soát Lợi nhuận thực
+            Báo cáo nội bộ
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Nguồn: PostgreSQL nội bộ, không phải Meta trực tiếp. Các nút làm mới và đồng bộ trong báo cáo này chỉ mô phỏng ở chế độ demo; không kéo Meta hoặc đồng bộ Sheet thật.
           </p>
         </div>
-        <Link href="/reports/import" className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Phân tích file Meta CSV</Link>
         <button
           onClick={handleRefreshNow}
           disabled={refreshing}

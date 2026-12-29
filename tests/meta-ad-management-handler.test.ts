@@ -81,3 +81,8 @@ test('inspection rechecks account and child ownership, with read-only Graph call
  const ok=fixture({grant:true});const result=await ok.post({...body,kind:'campaign',objectId:'456'});assert.equal(result.status,200);assert.equal(result.body.fields.id,'456');assert(!JSON.stringify(result.body).includes('test-secret'));assert(ok.calls.every(c=>!c.method));
  assert.equal((await ok.post({...body,kind:'campaign'})).status,400);
 });
+test('campaign management does not request reporting data',async()=>{
+ const f=fixture({grant:true});
+ assert.equal((await f.post({action:'load',accountId:'123'})).status,200);
+ assert.deepEqual(f.calls.map(c=>c.path),['act_123','act_123/campaigns']);
+});

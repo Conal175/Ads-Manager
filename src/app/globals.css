@@ -88,3 +88,11 @@
 .app-content :where(button.bg-blue-600,button.bg-indigo-600) { background-color:#0f766e; box-shadow:0 4px 12px -5px rgba(15,118,110,.5); }
 .app-content :where(button.bg-blue-600:hover:not(:disabled),button.bg-indigo-600:hover:not(:disabled)) { background-color:#115e59; }
 .app-content :where(tbody tr:hover) { background-color:#f2faf8; }
+
+/* Navigation is shared across all workspaces except the full-screen editor. */
+.app-sidebar .nav-entry { min-height:42px; padding:6px 10px; gap:9px; border-radius:9px; }
+.app-sidebar .nav-icon { width:28px; height:28px; border-radius:7px; }
+.app-sidebar .nav-entry:focus-visible { outline:2px solid #0f766e; outline-offset:1px; }
+.app-content { background:#f5f8fa; }
+.app-content :where(h1) { letter-spacing:-.025em; }
+.app-content :where(section,details).bg-white.border { border-color:#dfe7eb; }

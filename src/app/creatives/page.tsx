@@ -240,7 +240,7 @@ export default function CreativesHubPage() {
             Thư viện nội dung
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Chọn thư mục Drive, chọn media và xem trước trước khi đồng bộ kho và Sheet. File vẫn nằm trên Drive.
+            Chọn video và ảnh từ Drive để đồng bộ vào kho và Sheet.
           </p>
         </div>
 
@@ -264,7 +264,7 @@ export default function CreativesHubPage() {
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Video Meta và bài viết ({allPosts.length})
+              ID bài viết và video đã lưu ({allPosts.length})
             </button>
           </div>
           <a href="/api/creatives/export" download="danh-muc-media.csv"
