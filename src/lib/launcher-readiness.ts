@@ -26,5 +26,6 @@ export function checkLauncherDraft(s:LauncherSettings):DraftIssue[]{
  for(const key of ['pixelOrDatasetId','instagramId'] as const)if(s[key].trim()&&!id(s[key].trim()))add(key,'ID phải gồm các chữ số; hãy kiểm tra lại.');
  if(s.bidAmount.trim()&&(!/^\d+(?:\.\d{1,2})?$/.test(s.bidAmount.trim())||Number(s.bidAmount.trim())<=0))add('bidAmount','Giới hạn giá thầu phải là số lớn hơn 0.');
  if(s.bidAmount.trim()&&!s.bidStrategy.trim())add('bidStrategy','Chưa ghi chiến lược giá thầu tương ứng.');
+ if(s.spendingLimit && (!Number.isFinite(Number(s.spendingLimit)) || Number(s.spendingLimit)<=0))add('spendingLimit','Giới hạn chi tiêu phải lớn hơn 0.');
  return issues;
 }

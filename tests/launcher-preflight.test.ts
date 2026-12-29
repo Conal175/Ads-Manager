@@ -35,3 +35,11 @@ test('budget scope, cap and end time are checked independently',()=>{
  assert(ids({...plan,budgetType:'lifetime',endTime:'2027-02-01T18:00'}).includes('campaign_budget_unverified'));
  assert(ids({...plan,budgetAmount:'1e5'}).includes('campaign_budget_missing'));
 });
+
+test('ABO lifetime requires an amount and end time independently of the inactive daily amount',()=>{
+ const p={...base,budgetLevel:'adset',groupPeriod:'lifetime',dailyBudget:0};
+ assert(ids(p).includes('group_total'));
+ assert(ids(p).includes('group_end'));
+ const ok=ids({...p,groupTotal:'500000',endTime:'2031-01-01T12:00'});
+ assert(!ok.some(id=>['budget_min','group_end','group_total'].includes(id)));
+});

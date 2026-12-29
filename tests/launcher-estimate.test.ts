@@ -12,3 +12,7 @@ test('deduplicate accounts, ignore inactive amounts and distinguish periods',()=
 test('unknown or mixed currency never gives a combined total',()=>{
  for(const currency of [null,'USD'])assert.match(estimateDraftBudget(ids,[accounts[0],{metaId:'2',currency}],plan,50000),/Chỉ tính tổng/);
 });
+
+test('lifetime group estimate excludes inactive daily and campaign budgets',()=>{
+ assert.match(estimateDraftBudget(ids,accounts,{...plan,groupPeriod:'lifetime',groupTotal:'700000'},50000),/1.400.000 VNĐ trọn đời/);
+});

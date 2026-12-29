@@ -86,6 +86,8 @@ export interface PreflightInput {
   flowType: "flow1_drive" | "flow2_post_id" | "flow3_video_id";
   objective: LauncherObjective;
   endTime?: string;
+  groupPeriod?: string;
+  groupTotal?: string;
   budgetLevel?: string;
   budgetType?: string;
   budgetAmount?: string;
@@ -151,6 +153,12 @@ export function runPreflightChecks(input: PreflightInput): {
     } else {
       checks.push({id:'campaign_budget_unverified',field:'budgetAmount',level:'warning',title:'Ngân sách chiến dịch chưa được Meta xác minh',detail:'Số tiền là thông tin dự kiến; chưa kiểm tra mức tối thiểu hoặc tiền tệ tài khoản.'});
     }
+  } else if (input.budgetLevel==='adset' && input.groupPeriod==='lifetime') {
+    const amount=Number(input.groupTotal);
+    if (!/^\d+$/.test(input.groupTotal?.trim()||'') || !Number.isSafeInteger(amount) || amount<=0)
+      checks.push({id:'group_total',field:'groupTotal',level:'error',title:'Thiếu ngân sách trọn đời',detail:'Nhập số tiền nguyên dương cho mỗi nhóm.'});
+    if (!input.endTime || !Number.isFinite(Date.parse(input.endTime)))
+      checks.push({id:'group_end',field:'endTime',level:'error',title:'Thiếu thời gian kết thúc',detail:'Chọn ngày kết thúc cho ngân sách trọn đời.'});
   } else if (!Number.isFinite(input.dailyBudget) || input.dailyBudget <= 0) {
     checks.push({id:'budget_min',field:'dailyBudget',level:'error',title:'Chưa nhập ngân sách ngày của nhóm',detail:'Nhập số tiền dương. Mức tối thiểu thực tế phụ thuộc cấu hình và tài khoản Meta.'});
   } else if (input.dailyBudget > input.dailyBudgetSafetyCap) {

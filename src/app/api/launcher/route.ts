@@ -88,6 +88,8 @@ export async function POST(req: NextRequest) {
     const preflight = runPreflightChecks({
       flowType,
       objective: restoreObjective(body.objective),
+      groupPeriod: typeof body.groupPeriod==='string' ? body.groupPeriod : '',
+      groupTotal: typeof body.groupTotal==='string' ? body.groupTotal : '',
       budgetLevel: typeof body.budgetLevel === "string" ? body.budgetLevel : "",
       budgetType: typeof body.budgetType === "string" ? body.budgetType : "",
       endTime: typeof body.endTime === "string" ? body.endTime : "",

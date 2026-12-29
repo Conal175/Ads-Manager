@@ -25,9 +25,6 @@ interface PreflightAndNamingPanelProps {
 }
 
 export function PreflightAndNamingPanel({
-  generatedCampaignName,
-  generatedAdsetName,
-  generatedAdName,
   preflightChecks,
   canLaunch,
   translatedError,
@@ -38,27 +35,6 @@ export function PreflightAndNamingPanel({
 }: PreflightAndNamingPanelProps) {
   return (
     <div className="lg:col-span-5 space-y-5">
-      <details className="bg-slate-900 text-white rounded-xl p-4 space-y-2.5">
-        <summary className="cursor-pointer text-sm font-semibold text-blue-200">Tên gợi ý cho bản nháp</summary>
-        <div className="space-y-2 text-xs font-mono">
-          <div>
-            <div className="text-[10px] text-slate-400">CAMPAIGN NAME</div>
-            <div className="text-emerald-300 break-all">
-              {generatedCampaignName}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] text-slate-400">AD SET NAME</div>
-            <div className="text-blue-200 break-all">{generatedAdsetName}</div>
-          </div>
-          <div>
-            <div className="text-[10px] text-slate-400">AD NAME</div>
-            <div className="text-amber-200 break-all">{generatedAdName}</div>
-            <div className="mt-1 text-slate-300 font-sans">Tên quảng cáo thêm tên file media khi xác định được. Tên này chưa khớp cấu trúc đối chiếu Sheet hiện tại, nên có thể cần kiểm tra thủ công khi đánh giá.</div>
-          </div>
-        </div>
-      </details>
-
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">

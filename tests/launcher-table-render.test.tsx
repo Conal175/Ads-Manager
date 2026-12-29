@@ -4,7 +4,7 @@ import {LauncherFormSection,type LauncherBuilderFormProps} from '../src/componen
 const noop=()=>{};
 const base:LauncherBuilderFormProps={flowType:'flow1_drive',onChangeFlowType:noop,productsList:[],productCode:'',onChangeProductCode:noop,objective:'MESSAGES',onChangeObjective:noop,dailyBudget:0,onChangeDailyBudget:noop,adAccounts:[],adAccountMetaId:'123',onChangeAdAccountMetaId:noop,multiAccountIds:[],onToggleMultiAccount:noop,fanpages:[],pageMetaId:'',onChangePageMetaId:noop,ctaType:'SEND_MESSAGE',onChangeCtaType:noop,postsList:[],effectiveObjectStoryId:'',onChangeEffectiveObjectStoryId:noop,creativesList:[],creativeId:'',onChangeCreativeId:noop,copyVersion:'A',onChangeCopyVersion:noop,headline:'',onChangeHeadline:noop,primaryText:'',onChangePrimaryText:noop,targetPresets:[],selectedTargetCodes:[],onToggleTargetPreset:noop,messagePresets:[],messagePresetCode:'',onChangeMessagePresetCode:noop,sourcesPanel:<div>NGUỒN META</div>,campaignMode:'',campaignId:'',onChangeCampaignMode:noop,onChangeCampaignId:noop,campaignLookupPanel:<div>TRA CHIẾN DỊCH</div>};
 function render(p:Partial<LauncherBuilderFormProps>={}){return renderToStaticMarkup(<LauncherFormSection {...base} {...p}/>);}
-test('tables are labelled and collapse into stacked rows on mobile',()=>{const html=render();for(const text of ['Chiến dịch','Nhóm quảng cáo','Quảng cáo','NGUỒN META'])assert(html.includes(text),text);assert.equal((html.match(/<table/g)||[]).length,5);assert(html.includes('scope="row"'));assert(html.includes('sm:table-row'));assert(html.includes('bg-violet-50'));assert(html.includes('bg-blue-50'));assert(html.includes('bg-amber-50'));assert(html.includes('bg-emerald-50'));});
+test('tables are labelled and collapse into stacked rows on mobile',()=>{const html=render();for(const text of ['Chiến dịch','Nhóm quảng cáo','Quảng cáo','NGUỒN META'])assert(html.includes(text),text);assert.equal((html.match(/<table/g)||[]).length,5);assert(html.includes('scope="row"'));assert(html.includes('sm:table-row'));assert.equal((html.match(/bg-blue-600/g)||[]).length,5);assert(!html.includes('bg-violet-50'));});
 test('each source shows only its own content controls',()=>{const drive=render();assert(drive.includes('id="draft-video"'));assert(drive.includes('id="draft-text"'));assert(!drive.includes('id="draft-post"'));const post=render({flowType:'flow2_post_id'});assert(post.includes('id="draft-post"'));assert(!post.includes('id="draft-video"'));assert(!post.includes('id="draft-text"'));assert(!post.includes('id="draft-message"'));const video=render({flowType:'flow3_video_id',objective:'TRAFFIC'});assert(video.includes('id="draft-video"'));assert(video.includes('id="draft-text"'));assert(!video.includes('id="draft-message"'));assert(!video.includes('id="draft-post"'));});
 test('existing campaign selection only appears when selected',()=>{assert(!render({campaignMode:'new'}).includes('TRA CHIẾN DỊCH'));assert(render({campaignMode:'existing'}).includes('TRA CHIẾN DỊCH'));});
 
@@ -12,10 +12,11 @@ test('optional settings and draft copies appear in their corresponding tables',(
 test('budget controls follow selected level while keeping group planning input',()=>{const settings=emptyLauncherSettings();const group=render({advancedSettings:{...settings,budgetLevel:'adset',budgetType:'daily',budgetAmount:'500'},onChangeAdvancedSettings:noop});assert(group.includes('role="combobox"'));assert(group.includes('id="draft-account"'));assert(group.includes('id="draft-budget"'));assert(!group.includes('id="ad-setting-budgetType"'));assert(!group.includes('id="ad-setting-budgetAmount"'));const campaign=render({advancedSettings:{...settings,budgetLevel:'campaign'},onChangeAdvancedSettings:noop});assert(campaign.includes('id="ad-setting-budgetType"'));assert(campaign.includes('id="ad-setting-budgetAmount"'));assert(!campaign.includes('id="draft-budget"'));});
 
 test('Meta objectives and conditional messaging settings are shown without changing old drafts',()=>{const settings=emptyLauncherSettings();const html=render({objective:'OUTCOME_ENGAGEMENT',advancedSettings:{...settings,destinationType:'messaging'},onChangeAdvancedSettings:noop});for(const label of ['Mức độ nhận biết','Lưu lượng truy cập','Lượt tương tác','Khách hàng tiềm năng','Quảng cáo ứng dụng','Doanh số','Đấu giá'])assert(html.includes(label));assert(html.includes('id="draft-message"'));assert(render({objective:'CONVERSIONS'}).includes('Mục tiêu nháp cũ'));});
-test('campaign and ad set precede source picker within the ad table',()=>{
+test('choose source once in the setup step before campaign and group',()=>{
  const html=render();
  const campaign=html.indexOf('aria-label="Chiến dịch"'),group=html.indexOf('aria-label="Nhóm quảng cáo"'),ad=html.indexOf('aria-label="Quảng cáo"'),source=html.indexOf('id="ad-source"');
- assert(campaign>=0 && campaign<group && group<ad && ad<source);
+ assert(source>html.indexOf('id="launcher-section-1"') && source<campaign && campaign<group && group<ad);
+ assert.equal(html.split('id="ad-source"').length,2);
  assert(html.includes('thông tin chung vẫn được giữ'));
 });
 test('conditional destinations retain earlier selections and show only relevant fields',()=>{
@@ -66,4 +67,19 @@ test('advanced options and account identifiers are disclosed without losing edit
  assert.match(html,/>Sao chép<\/button>/);
  assert.match(html,/<summary[^>]*>Cài đặt nâng cao<\/summary>/);
  assert.match(html,/id="ad-setting-ageMin"/);
+});
+
+test('group settings show the active destination, placements and mandatory lifetime end date',()=>{
+ const settings={...emptyLauncherSettings(),budgetLevel:'campaign',budgetType:'lifetime',destinationType:'website',placementMode:'automatic'};
+ const form=(advancedSettings:typeof settings)=>render({advancedSettings,objective:'OUTCOME_SALES',onChangeAdvancedSettings:noop});
+ const website=form(settings);
+ assert.match(website,/id="ad-setting-endTime"[^>]*required/);
+ for(const key of ['adsetName','adName','campaignName','conversionEvent','pixelOrDatasetId','locations','placementMode','devices','attribution','spendingLimit']){
+  assert.equal(website.split('id="ad-setting-'+key+'"').length,2,key);
+ }
+ assert(!website.includes('id="ad-setting-placements"'));
+ const messenger=form({...settings,destinationType:'messaging',placementMode:'manual'});
+ assert(messenger.includes('id="ad-setting-placements"'));
+ assert(!messenger.includes('id="ad-setting-pixelOrDatasetId"'));
+ assert(!messenger.includes('id="ad-setting-destinationUrl"'));
 });

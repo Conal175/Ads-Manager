@@ -30,3 +30,9 @@ test('advanced validation follows visible flow and preserves unverified status',
  assert.ok(getAdvancedDraftIssues(settings,'flow1_drive','OUTCOME_TRAFFIC').some(i=>i.field==='destinationUrl'));
  assert.ok(!getAdvancedDraftIssues({...settings,destinationType:'messaging'},'flow1_drive','OUTCOME_ENGAGEMENT').some(i=>i.field==='destinationUrl'));
 });
+
+test('only the current step is in progress, even when it has a warning',()=>{
+ const html=renderToStaticMarkup(<LauncherNavigation checks={[{id:'x',field:'status',level:'warning',title:'Check',detail:'Check'}]} visited={[0,1,2,3,4,5]} selected={5} onSelect={()=>{}}/>);
+ assert.equal(html.split('Đang thực hiện').length,2);
+ assert.match(html,/6\. Kiểm tra và đăng<\/span><span[^>]*>● Đang thực hiện · Cảnh báo/);
+});

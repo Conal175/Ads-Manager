@@ -12,9 +12,10 @@ export function estimateDraftBudget(ids:string[], accounts:{metaId:string;curren
   const campaign=settings.budgetLevel==='campaign';
   if (!campaign && settings.budgetLevel!=='adset') return 'Chọn cấp ngân sách ở bước 2.';
   if (campaign && !['daily','lifetime'].includes(settings.budgetType)) return 'Chọn kỳ ngân sách.';
-  const amount=campaign ? (/^\d+$/.test(settings.budgetAmount.trim())?Number(settings.budgetAmount):0) : daily;
+  const lifetimeGroup=!campaign && settings.groupPeriod==='lifetime';
+  const amount=lifetimeGroup ? (/^\d+$/.test(settings.groupTotal.trim())?Number(settings.groupTotal):0) : campaign ? (/^\d+$/.test(settings.budgetAmount.trim())?Number(settings.budgetAmount):0) : daily;
   const total=amount*selected.length;
   if (!Number.isSafeInteger(amount) || amount<=0 || !Number.isSafeInteger(total)) return 'Kiểm tra số tiền đã nhập.';
-  const period=campaign && settings.budgetType==='lifetime'?'trọn đời':'mỗi ngày';
+  const period=lifetimeGroup || (campaign && settings.budgetType==='lifetime')?'trọn đời':'mỗi ngày';
   return `${total.toLocaleString('vi-VN')} VNĐ ${period} nếu mỗi tài khoản có 1 ${campaign?'chiến dịch':'nhóm'}.`;
 }

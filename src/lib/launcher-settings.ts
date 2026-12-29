@@ -37,6 +37,13 @@ export const launcherFields = [
  {key:'messagingChannel',label:'Ứng dụng nhận tin nhắn dự kiến',kind:'text'},
  {key:'otherDestination',label:'Nơi chuyển đổi khác dự kiến',kind:'text'},
  {key:'creativeNotes',label:'Ghi chú nội dung / hình thu nhỏ / văn bản thay thế',kind:'textarea'},
+ {key:'adsetName',label:'Tên nhóm quảng cáo',kind:'text'},
+ {key:'adName',label:'Tên quảng cáo',kind:'text'},
+ {key:'devices',label:'Thiết bị',kind:'text'},
+ {key:'attribution',label:'Cửa sổ phân bổ',kind:'text'},
+ {key:'spendingLimit',label:'Giới hạn chi tiêu dự kiến (VNĐ)',kind:'number'},
+ {key:'groupPeriod',label:'Kỳ ngân sách nhóm',kind:'select',options:[['','Hàng ngày'],['lifetime','Trọn đời']]},
+ {key:'groupTotal',label:'Ngân sách trọn đời / nhóm (VNĐ)',kind:'text'},
 ] as const;
 export type LauncherSettingKey=typeof launcherFields[number]['key'];
 export type LauncherSettings=Record<LauncherSettingKey,string> & {campaignAccountId:string};

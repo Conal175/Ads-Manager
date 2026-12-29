@@ -1,0 +1,43 @@
+.launcher-workspace {
+  --accent: #2563eb;
+  min-height: 100dvh;
+  background: #f5f7fa;
+  color: #172033;
+  font: 400 14px/1.5 "Inter Variable", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.launcher-workspace h1 {font-size:20px;font-weight:600}
+.launcher-workspace section[id^="launcher-section"] h2 {font-size:18px;font-weight:600}
+.launcher-workspace :is(header,aside,section,details,th,td,[aria-label="Thao tác bản nháp"]):not([role="alert"]):not([class*="amber"]):not([class*="red-"]) {border-color:#e2e8f0}
+.launcher-workspace :is(input:not([type=radio],[type=checkbox]),select,textarea) {
+  min-width:0;
+  max-width:100%;
+  min-height:40px;
+  border-radius:8px;
+  padding-block:8px;
+  font-size:14px;
+  background-color:white;
+  color:#172033;
+}
+.launcher-workspace :is(button,summary,a,input,select,textarea):focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+.launcher-workspace button:disabled {cursor:not-allowed;opacity:.6}
+.launcher-workspace button:not(:disabled), .launcher-workspace summary {cursor:pointer}
+.launcher-workspace [aria-label="Thao tác bản nháp"] button {min-height:40px;font-weight:500;border-radius:8px}
+.launcher-workspace [aria-label="Thao tác bản nháp"] button:first-child {margin-right:auto}
+.launcher-workspace .bg-blue-600 {background-color:var(--accent)}
+.launcher-workspace button.bg-blue-600:hover {background-color:#1d4ed8}
+.launcher-workspace th[scope=row] {font-weight:500}
+.launcher-workspace section[id^="launcher-section"] table {table-layout:fixed}
+.launcher-workspace .summary-aside dd {font-weight:600}
+.launcher-workspace [aria-label="Thao tác bản nháp"] {padding-bottom:max(12px,env(safe-area-inset-bottom))}
+@media(max-width:639px){
+  .launcher-workspace h1 {font-size:16px}
+  .launcher-workspace table :is(tbody,tr,th,td) {display:block;width:100%}
+  .launcher-workspace [aria-label="Thao tác bản nháp"] {gap:4px}
+  .launcher-workspace [aria-label="Thao tác bản nháp"] [role=status] {order:-1}
+  .launcher-workspace [aria-label="Thao tác bản nháp"] button:first-child {margin-right:0}
+  .launcher-workspace [aria-label="Thao tác bản nháp"] button {flex:1}
+}
