@@ -200,7 +200,7 @@ export function runPreflightChecks(input: PreflightInput): {
         field: "creativeId",
         level: "warning",
         title: `Video dung lượng lớn (${input.creativeFileSizeMb} MB ≥ 80 MB)`,
-        detail: "Cảnh báo vàng: Nên nén video xuống dưới 80MB để tránh Google Drive chèn trang cảnh báo quét virus ở mốc 100MB khi Meta kéo file_url.",
+        detail: "Chuyển trực tiếp từ Drive hỗ trợ tệp MP4 dưới 100 MB.",
       });
     } else {
       checks.push({

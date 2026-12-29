@@ -1,3 +1,4 @@
+import {prepareDriveVideo} from '@/services/launcher-drive';
 import {NextResponse} from 'next/server';
 import {authClient,sameOrigin} from '@/lib/auth/server';
 import {resolveIdentity} from '@/lib/auth/identity';
@@ -10,7 +11,7 @@ import {claimAdReview,createAdReview,runClaimedAdReview} from '@/lib/meta-post-a
 import {makePlan,PlanError,requirePlan} from '@/lib/paused-plan';
 import {restoreLauncherSettings} from '@/lib/launcher-settings';
 import {parseResources,scopedResources} from '@/lib/launcher-resources';
-export const maxDuration=120;
+export const maxDuration=240;
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:Request){
  let sending=false;
@@ -40,7 +41,7 @@ export async function POST(req:Request){
    const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step));
    return reply({result,history:await history()});
   }
-  requirePlan(b.action==='review'&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
+  requirePlan((b.action==='review'||b.action==='upload')&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
   requirePlan(!(await pool.query("select id from public.meta_post_ad_requests where account_id=$1 and status in ('sending','needs_attention')",[account])).rowCount,'Có lần gửi chưa hoàn tất. Kiểm tra lịch sử và đối chiếu Meta trước.');
   requirePlan(typeof b.productCode==='string'&&b.productCode.trim(),'Chọn sản phẩm trước khi tạo.');
   const s=restoreLauncherSettings(b.advancedSettings),page=String(b.pageMetaId||'');
@@ -71,10 +72,23 @@ export async function POST(req:Request){
   requirePlan(!(codes.length||a)||target?.geo_locations,'Không đọc được nhắm chọn của mẫu. Chọn lại đối tượng.');
   let greeting='',thumbnail='';
   if(b.flowType!=='flow2_post_id'){
-   requirePlan(b.flowType==='flow3_video_id'&&s.videoAccount===account&&validId(s.metaVideoId),'Chọn video trực tiếp từ TKQC tại bước Nội dung. Video Drive cần tải lên Meta trước.');
+   const drive=b.flowType==='flow1_drive'||(b.flowType==='flow3_video_id'&&!s.metaVideoId&&b.creativeId);
+   if(drive){
+    const prepared=await prepareDriveVideo({
+     creativeId:b.creativeId,product:b.productCode,account,actor,token,version,
+     raw:settings?.googleServiceAccountJson?.trim()||process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()||'',
+     root:settings?.googleDriveRootFolderId?.trim()||process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID?.trim()||'',
+     upload:b.action==='upload',selection:b.selection
+    });
+    if(prepared.drive)return reply({drive:prepared.drive,accountName:acc.name});
+    s.videoAccount=account;s.metaVideoId=prepared.id;thumbnail=prepared.cover;
+    b.advancedSettings=s;
+   }else{
+   requirePlan(b.flowType==='flow3_video_id'&&s.videoAccount===account&&validId(s.metaVideoId),'Chọn video từ Drive hoặc TKQC ở bước Nội dung.');
    const video=await find('advideos','id,picture,thumbnails{uri,is_preferred}',s.metaVideoId);
    thumbnail=video.thumbnails?.data?.find((t:{is_preferred:boolean})=>t.is_preferred)?.uri||video.thumbnails?.data?.[0]?.uri||video.picture;
    requirePlan(typeof thumbnail==='string'&&thumbnail.startsWith('https://'),'Video chưa có ảnh bìa.');
+   }
    if(s.destinationType==='messaging'){
     requirePlan(!(m&&b.messagePresetCode),'Chỉ chọn một mẫu tin nhắn.');
     if(m?.kind==='flows')throw new PlanError('Luồng chào chỉ có ID. Chọn lời chào từ quảng cáo cũ hoặc mẫu tự lưu có nội dung.');

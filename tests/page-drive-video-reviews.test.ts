@@ -22,6 +22,7 @@ test('review may be claimed only once and retains the exact reviewed version',as
  const db=new PGlite();try{
   await db.exec(`create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; insert into auth.users values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');`);
   await db.exec(await readFile('supabase/migrations/20261122140000_fanpage_publish_requests.sql','utf8'));await db.exec(await readFile('supabase/migrations/20261122150000_fanpage_drive_video_review.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261122180000_fanpage_feed_options.sql','utf8'));
   const actor='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   await createDriveVideoReview(db,actor,id,'123','Test',null,selection);
   assert.equal(await claimPostReview(db,'dddddddd-dddd-4ddd-8ddd-dddddddddddd',id),null);

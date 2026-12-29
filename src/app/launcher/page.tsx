@@ -803,7 +803,7 @@ function LauncherInner() {
           {selectedStep<5 && <button type="button" onClick={()=>quick?switchEditor(true,selectedStep===0?3:5):navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{selectedStep===4||(quick&&selectedStep===3)?"Kiểm tra":"Tiếp tục"}</button>}
 
           {!quick&&selectedStep<5 && <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="rounded-lg border px-3 py-2 text-sm">Xem trước</button>}
-          {selectedStep===5 && <MetaSubmit key={campaignLookupAccount} account={campaignLookupAccount} payload={buildPayload()}/>}
+          {selectedStep===5 && <MetaSubmit scheduled={!!(advancedSettings.startTime||advancedSettings.endTime)} clearSchedule={()=>{markEdited();setAdvancedSettings(s=>({...s,startTime:'',endTime:''}))}} key={campaignLookupAccount} account={campaignLookupAccount} payload={buildPayload()}/>}
         </div>
         </div>
       )}
