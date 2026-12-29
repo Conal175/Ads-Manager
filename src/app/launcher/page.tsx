@@ -21,6 +21,7 @@ import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LauncherFormSection } from "@/components/launcher/LauncherFormSection";
 import { PreflightAndNamingPanel } from "@/components/launcher/PreflightAndNamingPanel";
 import { LauncherNavigation, launcherSteps, goToLauncherTarget } from "@/components/launcher/LauncherNavigation";
+import {useLauncherAutosave} from "@/components/launcher/useLauncherAutosave";
 import { PresetsManagerSection } from "@/components/launcher/PresetsManagerSection";
 import { DraftsHistorySection } from "@/components/launcher/DraftsHistorySection";
 import type { PreflightCheckItem, TranslatedMetaError } from "@/lib/meta-errors";
@@ -41,7 +42,28 @@ function LauncherInner() {
   );
   const [copySaving,setCopySaving]=useState(false);
   const [selectedStep,setSelectedStep]=useState(0);
-  const navigateStep = (step:number) => { setSelectedStep(step); goToLauncherTarget(launcherSteps[step].target); };
+  const [visitedSteps,setVisitedSteps]=useState<number[]>([0]);
+  const pendingTarget = useRef<string | null>(null);
+  const navigateStep = (step:number, target?:string) => {
+    if (step !== selectedStep) markEdited();
+    setVisitedSteps(prev=>prev.includes(step)?prev:[...prev,step]);
+    pendingTarget.current = target || launcherSteps[step].target;
+    if (selectedStep === step) { goToLauncherTarget(pendingTarget.current); pendingTarget.current = null; }
+    else setSelectedStep(step);
+  };
+  useEffect(() => { if (pendingTarget.current) { goToLauncherTarget(pendingTarget.current); pendingTarget.current = null; } }, [selectedStep]);
+  const [draftDirty, setDraftDirty] = useState(false);
+  const [saveState, setSaveState] = useState<"idle"|"saving"|"saved"|"error">("idle");
+  const editRevision = useRef(0);
+  const [editSignal, setEditSignal] = useState(0);
+  const savingDraft = useRef(false);
+  const markEdited = () => { editRevision.current++; setEditSignal(editRevision.current); setDraftDirty(true); setSaveState('idle'); setRecoveryDirty(true); };
+  useEffect(() => {
+    if (!draftDirty && saveState !== 'saving') return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [draftDirty, saveState]);
   const [recoveryState, setRecoveryState] = useState<"loading" | "prompt" | "ready" | "unavailable">("loading");
   const [recovery, setRecovery] = useState<LauncherRecovery | null>(null);
   const [recoveryDirty, setRecoveryDirty] = useState(false);
@@ -187,6 +209,7 @@ function LauncherInner() {
   const effectiveCreativeId = flowType === 'flow2_post_id' ? '' : eligibleCreative ? String(eligibleCreative.id) : '';
 
   const dateCompact = getTodayIso().replaceAll("-", "");
+  const completeSteps = !loading && preflightChecks.length && multiAccountIds.length && productCode ? [0] : [];
   const estimate = estimateDraftBudget(multiAccountIds, liveAccounts ?? adAccounts, advancedSettings, dailyBudget);
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
@@ -212,6 +235,7 @@ function LauncherInner() {
       productId: prod?.id,
       productCode,
       objective,
+      editorStep: selectedStep,
       accountSelectionVersion: 1,
       adAccountMetaId,
       adAccountIds: multiAccountIds,
@@ -240,6 +264,7 @@ function LauncherInner() {
   }, [
     productsList,
     productCode,
+    selectedStep,
     flowType,
     objective,
     multiAccountIds,
@@ -261,7 +286,11 @@ function LauncherInner() {
     generatedAdName,
   ]);
 
-  // Recovery is deliberately tab-local and never calls the draft or Meta API.
+  const autosave = useLauncherAutosave(buildPayload(), editSignal, recoveryState === 'loading' || recoveryState === 'prompt', revision => {
+    if (revision === editRevision.current) { setDraftDirty(false); setSaveState('saved'); setRecoveryDirty(false); try { sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY); } catch { /* The server copy was saved even if local storage is unavailable. */ } }
+  });
+
+  // A second, temporary tab-local recovery copy is kept separately.
   recoveryPayload.current = buildPayload();
   recoveryDirtyRef.current = recoveryDirty;
   useEffect(() => {
@@ -281,6 +310,9 @@ function LauncherInner() {
 
   const applyDraft = (flow: unknown, payload: unknown) => {
     const p = restoreLauncherDraft(flow, payload);
+    const value = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>).editorStep : undefined;
+    const step=typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 6 ? value : 0;
+    setSelectedStep(step);setVisitedSteps([0,step]);
     setFlowType(p.flowType);setProductCode(p.productCode);setObjective(p.objective);
     setMultiAccountIds(restoreSelectedAccountIds(payload));setPageMetaId(p.pageMetaId);
     setCreativeId(p.creativeId);setEffectiveObjectStoryId(p.effectiveObjectStoryId);
@@ -288,6 +320,15 @@ function LauncherInner() {
     setCopyVersion(p.copyVersion);setPrimaryText(p.primaryText);setHeadline(p.headline);
     setCtaType(p.ctaType);setDailyBudget(p.dailyBudget);setAdvancedSettings(p.advancedSettings);
     setTranslatedError(null);setLaunchSteps([]);setMainTab("builder");
+  };
+
+  const fixField = (field:string) => {
+    const fields:Record<string,string> = {adAccountMetaId:'draft-account', productCode:'draft-product', campaignId:'draft-campaign-id', budgetAmount:'ad-setting-budgetAmount', dailyBudget:'draft-budget', targetPresetCodes:'launcher-section-3', budgetLevel:'ad-setting-budgetLevel',endTime:'ad-setting-endTime',pageMetaId:'draft-page',creativeId:'draft-video',effectiveObjectStoryId:'draft-post',ctaType:'draft-cta'};
+    const target=fields[field] || `ad-setting-${field}`;
+    const section=document.getElementById(target)?.closest('section[id^="launcher-section-"]');
+    const index=launcherSteps.findIndex(step=>step.target===section?.id);
+    if(index>=0) navigateStep(index,target); else if(document.getElementById(target)) goToLauncherTarget(target);
+    else setBanner('Không tìm thấy trường trong cấu hình hiện tại. Hãy kiểm tra lựa chọn liên quan.');
   };
 
   // Only fields consumed by server preflight should trigger a new request.
@@ -322,14 +363,21 @@ function LauncherInner() {
   }, [loading,preflightPayload]);
 
   const handleSaveDraft = async () => {
-    setBanner(null);
+    if (savingDraft.current) return;
+    savingDraft.current = true;
+    const revision = editRevision.current;
+    const payload = buildPayload();
+    setSaveState('saving'); setBanner(null);
     try {
-      const res = await fetch("/api/launcher", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_draft",...buildPayload()})});
+      const res = await fetch("/api/launcher", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_draft",...payload})});
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Không thể lưu bản nháp.");
+      if (editRevision.current === revision) { setDraftDirty(false); setSaveState('saved'); }
+      else setSaveState('idle');
       setBanner(json.message || "Đã lưu bản nháp.");
       await loadAll();
-    } catch (error) { setBanner(error instanceof Error ? error.message : "Không thể lưu bản nháp."); }
+    } catch (error) { setSaveState('error'); setBanner((error instanceof Error ? error.message : "Không thể lưu bản nháp.") + ' Nếu mất kết nối, hãy kiểm tra lịch sử trước khi lưu lại.'); }
+    finally { savingDraft.current = false; }
   };
 
   const handleLaunchPaused = async () => {
@@ -450,18 +498,26 @@ function LauncherInner() {
 
       {recoveryState === "prompt" && recovery && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
         <p>Có bản khôi phục tạm trong tab này ({new Date(recovery.savedAt).toLocaleString('vi-VN')}). Đây không phải bản nháp đã lưu trên máy chủ. Khôi phục sẽ thay thế biểu mẫu hiện tại.</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { if (!window.confirm('Thay biểu mẫu hiện tại bằng bản khôi phục tạm?')) return; applyDraft(recovery.flowType, recovery.payload); setRecovery(null); setRecoveryDirty(true); setRecoveryState('ready'); }}>Khôi phục</button>
+        <div className="flex flex-wrap gap-2"><button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { if (!window.confirm('Thay biểu mẫu hiện tại bằng bản khôi phục tạm?')) return; applyDraft(recovery.flowType, recovery.payload); setRecovery(null); markEdited(); setRecoveryState('ready'); }}>Khôi phục</button>
         <button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { try { sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY); setRecovery(null); setRecoveryState('ready'); } catch { setRecoveryState('unavailable'); } }}>Bỏ bản khôi phục</button></div>
       </div>}
+      {autosave.state === 'choose' && autosave.remote && <div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm space-y-2">
+        <p>Có bản tự lưu trên máy chủ ({new Date(autosave.remote.updated_at).toLocaleString('vi-VN')}). Khôi phục sẽ thay biểu mẫu hiện tại. Nếu giữ biểu mẫu hiện tại, bản này sẽ được cập nhật sau khi xác nhận.</p>
+        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu trên máy chủ?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setDraftDirty(false);setSaveState('saved');}}}>Khôi phục bản máy chủ</button>
+        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu trên máy chủ?'))return;autosave.keep();markEdited();}}>Giữ biểu mẫu hiện tại</button></div>
+        {recoveryState==='prompt'&&<p>Hãy xử lý bản khôi phục trong tab trước.</p>}
+      </div>}
+      {(autosave.state==='conflict'||autosave.state==='unknown'||autosave.state==='unavailable') && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p>{autosave.state==='conflict'?'Bản tự lưu đã thay đổi ở tab khác. Tạm dừng lưu để tránh ghi đè.':autosave.state==='unknown'?'Chưa rõ máy chủ đã lưu hay chưa. Không tự gửi lại.':'Không thể tải hoặc lưu bản tự động trên máy chủ.'}</p><button type="button" className="mt-2 rounded border bg-white px-3 py-2" onClick={()=>void autosave.load()}>Đối chiếu bản máy chủ</button><p className="mt-1 text-xs">Bạn vẫn có thể dùng Lưu nháp thủ công; bản khôi phục trong tab chỉ là dự phòng.</p></div>}
       {recoveryState === "unavailable" && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Không thể lưu bản khôi phục trong tab. Hãy dùng nút Lưu nháp; kiểm tra quyền lưu trữ của trình duyệt.</p>}
       {mainTab === "builder" && (
-        <div onChangeCapture={() => setRecoveryDirty(true)} onInputCapture={() => setRecoveryDirty(true)} onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) setRecoveryDirty(true); }}>
+        <div>
         <p className="mb-3 text-xs text-slate-500">Bản khôi phục tạm chỉ lưu trong tab trình duyệt, có thể mất khi đóng tab hoặc xóa dữ liệu. Dùng Lưu nháp để lưu lên máy chủ; không dùng tab chung cho nội dung nhạy cảm.</p>
-        <div className="mb-4 lg:hidden"><details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Cấu trúc và sáu phần soạn</summary><div className="mt-3"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></div></details></div>
+        <div className="mb-4 lg:hidden"><details className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">Cấu trúc và sáu phần soạn</summary><div className="mt-3"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></div></details></div>
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px]">
-        <aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep}/></aside>
+        <aside className="hidden rounded-xl border bg-white p-4 lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"><LauncherNavigation checks={preflightChecks} selected={selectedStep} onSelect={navigateStep} visited={visitedSteps} complete={completeSteps}/></aside>
         <div className="min-w-0 space-y-4">
-        <LauncherFormSection
+        <div onChangeCapture={markEdited} onInputCapture={markEdited} onClickCapture={(event) => { if ((event.target as HTMLElement).closest("button")) markEdited(); }}>
+        <LauncherFormSection activeStep={selectedStep}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={setEffectiveObjectStoryId}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
           onChangeAdvancedSettings={setAdvancedSettings}
@@ -542,8 +598,10 @@ function LauncherInner() {
             onChangeMessagePresetCode={setMessagePresetCode}
 
         />
-        {flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
-        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective}/>
+        </div>
+        {selectedStep === 2 && flowType !== "flow2_post_id" && selectedTargetCodes.length > 1 && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Bản soạn đang giữ nhiều mẫu target từ luồng Post ID. Luồng hiện tại chỉ dùng một mẫu; hãy chọn lại một mẫu trước khi tiếp tục.</p>}
+        <div hidden={selectedStep !== 5} className={selectedStep !== 5 ? "hidden" : "space-y-4"}>
+        <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>
         <details id="ad-review" className="scroll-mt-4 rounded-xl border border-teal-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Rà soát thông tin cơ bản của bản nháp</summary><p className="mt-2 text-sm text-amber-800">Chỉ là tóm tắt dữ liệu đang nhập, chưa xác minh trên Meta và không phải xác nhận đăng. Thiết lập chi tiết được nhập trong các bảng phía trên.</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
           ['Luồng',flowType],['Sản phẩm',productCode],['Mục tiêu',objective],['Tài khoản',multiAccountIds.join(', ')],['Trang',pageMetaId],[advancedSettings.budgetLevel==='campaign' ? 'Ngân sách chiến dịch dự kiến' : 'Ngân sách ngày / nhóm (VNĐ)',advancedSettings.budgetLevel==='campaign' ? `${advancedSettings.budgetAmount || 'Chưa nhập'} · ${advancedSettings.budgetType || 'chưa chọn loại'}` : String(dailyBudget)],['CTA tham khảo',ctaType],...(flowType==='flow2_post_id' ? [['Post ID',effectiveObjectStoryId]] : [['Video trong kho',eligibleCreative?`${eligibleCreative.creativeCode} · ${eligibleCreative.fileName}`:'Chưa chọn video hợp lệ'],['Tiêu đề',headline],['Nội dung chính',primaryText]]),['Mẫu target',selectedTargetCodes.join(', ')],...((objective==='MESSAGES' || advancedSettings.destinationType==='messaging') && flowType!=='flow2_post_id' ? [['Mẫu tin nhắn',messagePresetCode]] : []),['Tên chiến dịch tự động',generatedCampaignName],['Tên nhóm tự động',generatedAdsetName],['Tên quảng cáo tự động',generatedAdName]
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
@@ -556,19 +614,11 @@ function LauncherInner() {
               translatedError={translatedError}
               launching={launching}
               launchSteps={launchSteps}
-              onFixField={(field) => {
-                const fields:Record<string,string> = {adAccountMetaId:'draft-account', productCode:'draft-product', budgetAmount:'ad-setting-budgetAmount', dailyBudget:'draft-budget', targetPresetCodes:'launcher-section-3',budgetLevel:'ad-setting-budgetLevel',endTime:'ad-setting-endTime', pageMetaId:'draft-page', creativeId:'draft-video', effectiveObjectStoryId:'draft-post', ctaType:'draft-cta'};
-                const target=fields[field];
-                if (target) {
-                  const section = document.getElementById(target)?.closest('section[id^="launcher-section-"]');
-                  const index = launcherSteps.findIndex(step=>step.target===section?.id);
-                  if (index >= 0) setSelectedStep(index);
-                  goToLauncherTarget(target);
-                }
-              }}
+              onFixField={fixField}
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
             /></div>
+        </div>
         </div>
         <aside className="rounded-xl border bg-white p-4 text-sm lg:col-start-2 xl:col-start-3 xl:sticky xl:top-18 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto">
           <h2 className="font-bold">Tóm tắt bản soạn</h2>
@@ -580,12 +630,13 @@ function LauncherInner() {
             <p className="mt-1">{estimate}</p>
             <p className="mt-1">Chưa tính bản sao. Chưa xác minh trên Meta.</p>
           </div>
-          <button type="button" onClick={()=>goToLauncherTarget("ad-review")} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
+          <button type="button" onClick={()=>navigateStep(5,"ad-review")} className="mt-3 rounded-lg border px-3 py-2 text-xs font-semibold">Xem bản nháp</button>
         </aside>
         </div>
         <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap justify-center gap-2 border-t bg-white p-3 shadow-lg sm:justify-end max-sm:p-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs" aria-label="Thao tác bản nháp">
           <button type="button" disabled={selectedStep===0} onClick={()=>navigateStep(Math.max(0,selectedStep-1))} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Quay lại</button>
-          <button type="button" onClick={handleSaveDraft} disabled={copySaving} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
+          <span role="status" className="self-center text-xs text-slate-600">{saveState==='saving'?'Đang lưu nháp thủ công…':autosave.state==='saving'?'Đang tự lưu lên máy chủ…':autosave.state==='saved'&&!draftDirty?'Đã tự lưu lên máy chủ':autosave.state==='conflict'?'Xung đột bản tự lưu':autosave.state==='unknown'?'Chưa rõ kết quả tự lưu':autosave.state==='unavailable'?'Tự lưu không khả dụng':saveState==='error'?'Lưu thủ công lỗi hoặc chưa rõ':saveState==='saved'&&!draftDirty?'Đã lưu thủ công':draftDirty?'Chưa lưu lên máy chủ':'Chưa có thay đổi'}</span>
+          <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
           <button type="button" disabled={selectedStep===5} onClick={()=>navigateStep(Math.min(5,selectedStep+1))} className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Tiếp tục</button>
           <button type="button" onClick={()=>navigateStep(5)} className="rounded-lg border px-3 py-2 text-sm">Xem kiểm tra nội bộ</button>
           <button type="button" disabled title="Chưa kết nối tạo quảng cáo thật" className="rounded-lg bg-slate-200 px-3 py-2 text-sm text-slate-600">Đăng · chưa hỗ trợ</button>
@@ -609,7 +660,7 @@ function LauncherInner() {
           onLoadDraft={(d) => {
             if(!window.confirm("Nạp bản nháp này? Các thay đổi chưa lưu trên biểu mẫu hiện tại sẽ bị thay thế."))return;
             applyDraft(d.flowType, d.payloadJson);
-            setRecoveryDirty(true);
+            markEdited();
             setBanner(`Đã nạp lại cấu hình từ bản ghi #${d.id}.`);
           }}
         />

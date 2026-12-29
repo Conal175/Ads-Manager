@@ -49,3 +49,13 @@ test('five independent editor targets and a single messaging Page in group',()=>
  assert(html.indexOf('id="draft-page"')>html.indexOf('id="launcher-section-3"'));
  assert(html.indexOf('id="draft-page"')<html.indexOf('id="launcher-section-4"'));
 });
+test('a selected editor step hides other sections without unmounting their data entry controls',()=>{
+ for(let step=0;step<5;step++){
+  const html=render({activeStep:step});
+  for(let i=1;i<=5;i++){
+   const section=html.match(new RegExp(`<section id="launcher-section-${i}"[^>]*>`))?.[0];
+   assert(section,`section ${i} remains mounted`);
+   assert.equal(section.includes('hidden=""'),i!==step+1,`step ${step+1}, section ${i}`);
+  }
+ }
+});

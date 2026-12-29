@@ -17,6 +17,7 @@ import type {
 import type {LauncherAccount,LauncherPage} from './LiveMetaSources';
 
 export interface LauncherBuilderFormProps {
+  activeStep?: number;
   advancedSettings?: LauncherSettings;
   onChangeAdvancedSettings?: (settings: LauncherSettings) => void;
   copiesPanel?: React.ReactNode;
@@ -73,9 +74,9 @@ const palettes = {
  orange:{bar:'bg-amber-50 text-amber-950 border-amber-200',badge:'bg-amber-600',border:'border-amber-200'},
  green:{bar:'bg-emerald-50 text-emerald-950 border-emerald-200',badge:'bg-emerald-700',border:'border-emerald-200'},
 } as const;
-function TableSection({number,title,subtitle,tone,children}:{number:string;title:string;subtitle:string;tone:keyof typeof palettes;children:React.ReactNode}){
+function TableSection({number,title,subtitle,tone,children,hidden=false}:{number:string;title:string;subtitle:string;tone:keyof typeof palettes;children:React.ReactNode;hidden?:boolean}){
  const c=palettes[tone];
- return <section id={`launcher-section-${number}`} aria-label={title} tabIndex={-1} className={`scroll-mt-5 overflow-hidden rounded-2xl border bg-white shadow-sm ${c.border}`}>
+ return <section id={`launcher-section-${number}`} aria-label={title} tabIndex={-1} hidden={hidden} className={`${hidden ? "hidden" : ""} scroll-mt-5 overflow-hidden rounded-2xl border bg-white shadow-sm ${c.border}`}>
   <div className={`flex items-center gap-3 border-b px-4 py-3 sm:px-5 ${c.bar}`}><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white ${c.badge}`}>{number}</span><div><h2 className="text-base font-bold">{title}</h2><p className="text-xs opacity-75">{subtitle}</p></div></div>
   <table className="w-full border-collapse text-left"><caption className="sr-only">{title}</caption><tbody className="divide-y divide-slate-100">{children}</tbody></table>
  </section>;
@@ -103,7 +104,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
  const destinationIsPrevious=!!destination && !destinationOptions.some(option=>option.value===destination);
 
  return <div className="space-y-5">
-  <TableSection number="1" title="Khởi tạo" subtitle="Tài khoản quảng cáo và sản phẩm" tone="blue">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 0} number="1" title="Khởi tạo" subtitle="Tài khoản quảng cáo và sản phẩm" tone="blue">
    <Row label="Tải danh sách">{sourcesPanel}</Row>
    <Row label="Tài khoản quảng cáo" htmlFor="draft-account" hint="Tìm và thêm một hoặc nhiều tài khoản cho mọi nguồn nội dung. Các lựa chọn được giữ khi đổi nguồn.">
     <AccountCombobox accounts={adAccounts} value="" onChange={onChangeAdAccountMetaId}/>
@@ -113,7 +114,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {selectedAccounts.length>0&&<Row label="Thông tin tài khoản" hint="Thông tin đã lưu có thể đã cũ; chưa xác nhận quyền hoặc trạng thái hiện tại trên Meta."><ul className="space-y-1 text-sm text-slate-700">{selectedAccounts.map(account=><li key={account.metaId}>{account.name} · {account.metaId} · {account.currency || 'Chưa rõ tiền tệ'} · {account.timeZone || 'Chưa rõ múi giờ'} · {account.accountStatus===1?'Hoạt động trong dữ liệu lưu':account.accountStatus==null?'Chưa rõ trạng thái':`Trạng thái đã lưu: ${account.accountStatus}`}</li>)}</ul>{currencyWarning&&<p role="status" className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Ngân sách ngày của nhóm hiện chỉ là số VNĐ trong nháp. Với tài khoản khác VNĐ hoặc chưa rõ tiền tệ, không dùng số này làm ngân sách Meta; web chưa hỗ trợ ngân sách riêng theo từng tiền tệ.</p>}</Row>}
    <Row label="Sản phẩm" htmlFor="draft-product"><select id="draft-product" value={productCode} onChange={e=>onChangeProductCode(e.target.value)} className={inputClass}><option value="">Chọn sản phẩm</option>{productsList.map(p=><option key={p.id} value={p.code}>{p.code} — {p.name}</option>)}</select></Row>
   </TableSection>
-  <TableSection number="2" title="Chiến dịch" subtitle="Mục tiêu và cấp ngân sách" tone="blue">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 1} number="2" title="Chiến dịch" subtitle="Mục tiêu và cấp ngân sách" tone="blue">
    <Row label="Cách mua" hint="Mới là lựa chọn dự kiến trong nháp; cần xác minh trên Meta."><select aria-label="Cách mua" value={advancedSettings?.buyingType || ''} onChange={e=>advancedSettings && onChangeAdvancedSettings?.({...advancedSettings,buyingType:e.target.value})} className={inputClass}><option value="">Chưa chọn</option><option value="AUCTION">Đấu giá</option></select></Row>
    <Row label="Bạn muốn đạt kết quả gì?">
     <fieldset><legend className="sr-only">Mục tiêu chiến dịch</legend><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{metaObjectives.map(([id,label])=><label key={id} className={`cursor-pointer rounded-xl border-2 p-3 text-sm ${objective===id?'border-blue-600 bg-blue-50 text-blue-950':'border-slate-200 bg-white text-slate-700 hover:border-blue-300'}`}><span className="flex items-center gap-2 font-semibold"><input type="radio" name="campaign-objective" value={id} checked={objective===id} onChange={()=>onChangeObjective(id)}/>{label}</span><span className="mt-1 block text-xs font-normal text-slate-600">{objectiveDescriptions[id]}</span></label>)}</div></fieldset>
@@ -125,7 +126,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {advancedRows("campaign","budgetLevel")}
    {optionalRow("campaign","other")}
   </TableSection>
-  <TableSection number="3" title="Nhóm quảng cáo" subtitle="Ngân sách và đối tượng" tone="orange">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 2} number="3" title="Nhóm quảng cáo" subtitle="Ngân sách và đối tượng" tone="orange">
    {advancedSettings && onChangeAdvancedSettings && <>
     <Row label="Khách hàng thực hiện ở đâu?" htmlFor="draft-destination" hint="Các lựa chọn là ví dụ để soạn nháp, không phải danh sách đầy đủ hay xác nhận Meta hỗ trợ.">
      <select id="draft-destination" aria-label="Nơi chuyển đổi" value={destination} onChange={e=>onChangeAdvancedSettings({...advancedSettings,destinationType:e.target.value})} className={inputClass}><option value="">Chưa chọn</option>{destinationOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}{destinationIsPrevious&&<option value={destination}>{draftDestinationLabel(destination)} — lựa chọn đã lưu, cần kiểm tra</option>}</select>
@@ -140,7 +141,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    <Row label="Mẫu đối tượng" hint={postFlow?'Có thể chọn nhiều mẫu cho bản nháp.':'Chọn một mẫu; bạn có thể ghi thêm thiết lập bên dưới.'}><div className="flex flex-wrap gap-2">{targetPresets.map(tp=>{const active=selectedTargetCodes.includes(tp.code);return <button type="button" key={tp.id} aria-pressed={active} onClick={()=>onToggleTargetPreset(tp.code)} className={`rounded-lg border px-3 py-2 text-left text-sm ${active?'border-amber-500 bg-amber-50 text-amber-950':'border-slate-200 text-slate-700 hover:bg-slate-50'}`}><span className="font-semibold">{tp.code}</span><span className="ml-2 text-xs">{tp.name}</span></button>;})}{!targetPresets.length&&<span className="text-sm text-slate-500">Chưa có mẫu đối tượng đã lưu.</span>}</div></Row>
    {optionalRow("group")}
   </TableSection>
-  <TableSection number="4" title="Quảng cáo" subtitle={postFlow?'Sử dụng bài viết có sẵn':flowType==='flow3_video_id'?'Video đã có và nội dung mới':'Video Drive và nội dung mới'} tone="green">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 3} number="4" title="Quảng cáo" subtitle={postFlow?'Sử dụng bài viết có sẵn':flowType==='flow3_video_id'?'Video đã có và nội dung mới':'Video Drive và nội dung mới'} tone="green">
    <Row label="Nguồn nội dung" hint="Khi đổi nguồn, thông tin chung vẫn được giữ. Có thể chọn nhiều tài khoản ở bước Khởi tạo cho cả ba nguồn."><div id="ad-source" aria-label="Chọn nguồn nội dung">
    <div className="grid gap-2 sm:grid-cols-3">{[
     {id:'flow1_drive' as const,title:'Video từ Drive',description:'Video mới và nội dung mới',icon:Film},
@@ -149,7 +150,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    ].map(item=>{const Icon=item.icon,active=flowType===item.id;return <button key={item.id} type="button" aria-pressed={active} onClick={()=>onChangeFlowType(item.id)} className={`rounded-xl border-2 px-4 py-3 text-left transition-colors ${active?'border-violet-600 bg-violet-50 text-violet-950':'border-slate-200 bg-white text-slate-700 hover:border-violet-300'}`}><span className="flex items-center gap-2 text-sm font-bold"><Icon className="h-4 w-4"/>{item.title}</span><span className="mt-1 block text-xs opacity-80">{item.description}{active?' · Đang chọn':''}</span></button>;})}</div>
    </div></Row>
    {!pageAtGroup && pageRow}
-   {postFlow?<Row label="Bài viết có sẵn" htmlFor="draft-post" hint="Nội dung sử dụng từ bài viết; thay đổi ở đây không sửa bài trên Trang."><div className="space-y-2"><select aria-label="Chọn bài viết đã lưu" value={postsList.some(p=>p.effectiveObjectStoryId===effectiveObjectStoryId)?effectiveObjectStoryId:''} onChange={e=>{const val=e.target.value;onChangeEffectiveObjectStoryId(val);const found=postsList.find(p=>p.effectiveObjectStoryId===val);if(found){onChangePageMetaId(found.pageMetaId);onChangeCtaType(found.ctaType);}}} className={inputClass}><option value="">Chọn bài viết đã lưu</option>{postsList.map(p=><option key={p.id} value={p.effectiveObjectStoryId}>{p.effectiveObjectStoryId} — {p.headline}</option>)}</select><input id="draft-post" value={effectiveObjectStoryId} onChange={e=>onChangeEffectiveObjectStoryId(e.target.value)} placeholder="Hoặc nhập Post ID: page_id_post_id" className={inputClass}/>{metaPostsPanel}</div></Row>:<>
+   {postFlow?<Row label="Bài viết có sẵn" htmlFor="draft-post" hint="Nội dung sử dụng từ bài viết; thay đổi ở đây không sửa bài trên Trang."><div className="space-y-2"><select aria-label="Chọn bài viết đã lưu" value={postsList.some(p=>p.effectiveObjectStoryId===effectiveObjectStoryId)?effectiveObjectStoryId:''} onChange={e=>{const val=e.target.value;const found=postsList.find(p=>p.effectiveObjectStoryId===val);if(found){onChangePageMetaId(found.pageMetaId);onChangeCtaType(found.ctaType);}onChangeEffectiveObjectStoryId(val);}} className={inputClass}><option value="">Chọn bài viết đã lưu</option>{postsList.map(p=><option key={p.id} value={p.effectiveObjectStoryId}>{p.effectiveObjectStoryId} — {p.headline}</option>)}</select><input id="draft-post" value={effectiveObjectStoryId} onChange={e=>onChangeEffectiveObjectStoryId(e.target.value)} placeholder="Hoặc nhập Post ID: page_id_post_id" className={inputClass}/>{metaPostsPanel}</div></Row>:<>
     <Row label={flowType==='flow3_video_id'?'Video Meta có sẵn':'Video từ Drive'} htmlFor="draft-video" hint={flowType==='flow3_video_id'?'Chỉ hiện video có ID Meta sẵn sàng cho tất cả tài khoản đang chọn trong dữ liệu đã lưu; chưa xác minh lại trên Meta.':'Chọn video đã có trong kho nội dung.'}><select id="draft-video" value={creativeId} onChange={e=>onChangeCreativeId(e.target.value)} className={inputClass}><option value="">Chọn video</option>{creativeId&&!videos.some(c=>String(c.id)===creativeId)&&<option value={creativeId}>Lựa chọn cũ không phù hợp — hãy chọn lại</option>}{videos.map(c=><option key={c.id} value={c.id}>{c.creativeCode} — {c.fileName}{c.fileSizeMb?` · ${c.fileSizeMb} MB`:''}</option>)}</select>{!videos.length&&<p className="mt-2 text-sm text-slate-500">{flowType==='flow3_video_id'?'Chưa có video sẵn sàng cho tài khoản này.':'Chưa có video trong kho.'}</p>}</Row>
     <Row label="Nội dung chính" htmlFor="draft-text"><textarea id="draft-text" rows={3} value={primaryText} onChange={e=>onChangePrimaryText(e.target.value)} placeholder="Nhập nội dung quảng cáo" className={inputClass}/></Row>
     <Row label="Tiêu đề" htmlFor="draft-headline"><input id="draft-headline" value={headline} onChange={e=>onChangeHeadline(e.target.value)} placeholder="Nhập tiêu đề" className={inputClass}/></Row>
@@ -159,7 +160,7 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
    {(objective === "MESSAGES" || advancedSettings?.destinationType === "messaging") && flowType !== "flow2_post_id" && <Row label="Mẫu tin nhắn" htmlFor="draft-message"><select id="draft-message" value={messagePresetCode} onChange={e=>onChangeMessagePresetCode(e.target.value)} className={inputClass}><option value="">Không chọn mẫu tin nhắn</option>{messagePresets.map(mp=><option key={mp.id} value={mp.code}>{mp.code} — {mp.name}</option>)}</select></Row>}
    {optionalRow("ad")}
   </TableSection>
-  <TableSection number="5" title="Phân bổ" subtitle="Rà soát từng tài khoản trước khi nhân bản" tone="green">
+  <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 4} number="5" title="Phân bổ" subtitle="Rà soát từng tài khoản trước khi nhân bản" tone="green">
    <Row label="Tài khoản đã chọn">
     {selectedAccounts.length ? <ul className="divide-y divide-slate-200">
      {selectedAccounts.map(a=><li key={a.metaId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">

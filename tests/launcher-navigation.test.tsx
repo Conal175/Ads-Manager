@@ -2,14 +2,22 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {LauncherNavigation, launcherSteps} from '../src/components/launcher/LauncherNavigation';
+import {LauncherNavigation, launcherSteps, getStepStatus} from '../src/components/launcher/LauncherNavigation';
 import {PreflightAndNamingPanel} from '../src/components/launcher/PreflightAndNamingPanel';
 
 test('all six sections remain navigable and validation is not claimed complete',()=>{
  const html=renderToStaticMarkup(<LauncherNavigation checks={[{id:'x',field:'pageMetaId',level:'error',title:'Thiếu Trang',detail:'Chọn Trang'}]} selected={3} onSelect={()=>{}}/>);
- assert.equal(launcherSteps.length,6); assert.match(html,/4\. Quảng cáo/); assert.match(html,/1 lỗi nội bộ/); assert.match(html,/Chưa xác minh/); assert.doesNotMatch(html,/Hoàn thành/); assert.match(html,/aria-current="step"/);
+ assert.equal(launcherSteps.length,6); assert.match(html,/4\. Quảng cáo/); assert.match(html,/Có lỗi \(1\)/); assert.match(html,/Chưa thiết lập/); assert.doesNotMatch(html,/✓ Hoàn thành thông tin cơ bản/); assert.match(html,/aria-current="step"/);
 });
 test('fix action appears on actionable errors, not Meta connection warning',()=>{
  const html=renderToStaticMarkup(<PreflightAndNamingPanel generatedCampaignName="" generatedAdsetName="" generatedAdName="" preflightChecks={[{id:'a',field:'pageMetaId',level:'error',title:'Thiếu',detail:'Chọn'},{id:'b',field:'status',level:'warning',title:'Chưa kết nối',detail:'Chưa xác minh'}]} canLaunch={false} translatedError={null} launching={false} launchSteps={[]} onFixField={()=>{}} onSaveDraft={()=>{}} onLaunchPaused={()=>{}}/>);
  assert.equal((html.match(/Sửa ngay/g)||[]).length,1);assert.match(html,/disabled=""/);
+});
+
+test('step status is conservative and prioritizes errors',()=>{
+ assert.equal(getStepStatus({visited:false,complete:false,errors:0,warnings:0}),'empty');
+ assert.equal(getStepStatus({visited:true,complete:false,errors:0,warnings:0}),'progress');
+ assert.equal(getStepStatus({visited:true,complete:true,errors:0,warnings:0}),'complete');
+ assert.equal(getStepStatus({visited:true,complete:true,errors:0,warnings:1}),'warning');
+ assert.equal(getStepStatus({visited:true,complete:true,errors:1,warnings:1}),'error');
 });
