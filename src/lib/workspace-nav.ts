@@ -9,6 +9,7 @@ export const destinations = [
  {href:'/ad-accounts/rules',label:'Quy tắc mục tiêu',group:'Quảng cáo'},
  {href:'/creatives',label:'Thư viện nội dung',group:'Tài nguyên'},
  {href:'/pages',label:'Fanpage',group:'Tài nguyên'},
+ {href:'/comments',label:'Bình luận & Seeding',group:'Tài nguyên'},
  {href:'/products',label:'Sản phẩm & KPI',group:'Tài nguyên'},
  {href:'/assets',label:'Cài đặt & kết nối',group:'Hệ thống'},
 ] as const;

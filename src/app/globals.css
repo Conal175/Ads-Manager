@@ -120,3 +120,20 @@
 .pulse-report table tbody tr:hover {background:#f0fdfa}
 .pulse-report table td {border-color:#e2e8f0;overflow-wrap:anywhere;min-width:112px}
 .pulse-report table td:first-child {min-width:190px}
+.ops{font-size:14px;color:#23344a;min-width:0}
+.ops h2{font-weight:700;font-size:17px}
+.ops p{font-size:13px;color:#53677b;line-height:1.6}
+.ops a{font-weight:600;color:#00796c}
+.ops summary,.ops button{cursor:pointer}
+.ops button:disabled{opacity:.55}
+.ops table{width:100%;text-align:left}
+.ops th,.ops td{padding:12px;vertical-align:top;min-width:110px;border-bottom:1px solid #e5edf1}
+.ops th{background:#f3f7f9;color:#44566a;white-space:nowrap}
+.ops td:first-child{min-width:200px;overflow-wrap:anywhere}
+.ops tr:hover td{background:#f5fcfb}
+.ops fieldset{min-width:0}
+.ops .pulse-tools .pulse-primary{background:#0f766e;color:white}
+.ops .ops-hide-2 tr > :nth-child(2){display:none}
+.ops .ops-hide-3 tr > :nth-child(3){display:none}
+.ops .ops-hide-4 tr > :nth-child(4){display:none}
+.ops .ops-hide-5 tr > :nth-child(5){display:none}

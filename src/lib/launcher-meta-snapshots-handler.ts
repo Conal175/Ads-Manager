@@ -33,7 +33,7 @@ export function createLauncherSnapshotsHandler(deps:Deps){
   if(resource){
    if((kind==='greetings'&&!validId(body.pageId)))return reply({error:'Chọn đúng tài khoản và Trang.'},400);
    const version=env.META_GRAPH_API_VERSION?.trim()||'v24.0';
-   const pageToken=kind==='flows'?env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
+   const pageToken=kind==='flows'&&(!env.META_PAGE_ID||env.META_PAGE_ID===scope)?env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
    const token=pageToken||env.META_READ_ACCESS_TOKEN?.trim()||env.META_SYSTEM_USER_TOKEN?.trim();
    if(!token)return reply({error:'Chưa cấu hình kết nối đọc Meta.'},503);
    if(kind==='greetings'&&body.adId){

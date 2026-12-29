@@ -43,3 +43,11 @@ test('read template JSON from previous video ad and bind source to account and P
  assert.equal(scopedResources([{...item,adId:'111'}],['123'],'56',true)[0].adId,'111');
  assert.equal(parseResources([{flow_id:'1',flow_name:'Hi'}],'flows','','56')[0].name,'Hi');
 });
+test('partner flow ID travels on Messenger creative only, all delivery stages stay paused',()=>{
+ const p=plan({...b,objective:'OUTCOME_ENGAGEMENT',ctaType:'SEND_MESSAGE',advancedSettings:{...quickDefaults(),metaVideoId:'44',videoAccount:'123',budgetLevel:'campaign',budgetAmount:'150000'}});
+ p.flowId='53';
+ const creative=pausedStep(p,'creative',ids).params;
+ assert.equal(JSON.parse(creative.asset_feed_spec).additional_data.partner_app_welcome_message_flow_id,'53');
+ for(const stage of ['campaign','adset','ad'] as const)assert.equal(pausedStep(p,stage,ids).params.status,'PAUSED');
+ assert.throws(()=>pausedStep({...p,mode:'sales'},'creative',ids));
+});

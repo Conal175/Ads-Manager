@@ -1,3 +1,4 @@
+import {createPageReader} from '@/lib/meta-pages';
 import {prepareDriveVideo} from '@/services/launcher-drive';
 import {NextResponse} from 'next/server';
 import {authClient,sameOrigin} from '@/lib/auth/server';
@@ -91,8 +92,19 @@ export async function POST(req:Request){
    }
    if(s.destinationType==='messaging'){
     requirePlan(!(m&&b.messagePresetCode),'Chỉ chọn một mẫu tin nhắn.');
-    if(m?.kind==='flows')throw new PlanError('Luồng chào chỉ có ID. Chọn lời chào từ quảng cáo cũ hoặc mẫu tự lưu có nội dung.');
-    if(m){
+    if(m?.kind==='flows'){
+     const dedicated=process.env.META_PAGE_ID===page?process.env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
+     const reader=await createPageReader(dedicated||process.env.META_READ_ACCESS_TOKEN||token,version,fetch,dedicated?page:undefined);
+     let after:string|undefined,verified=false;
+     for(let i=0;i<10;i++){
+      const res=await reader.welcomeFlows(page,after);
+      if(Array.isArray(res.data)&&parseResources(res.data,'flows','',page).some(x=>x.id===m.id)){verified=true;break}
+      const next=res.paging?.cursors?.after;
+      if(!res.paging?.next||typeof next!=='string'||next===after)break;
+      after=next;
+     }
+     requirePlan(verified,'Không xác minh được luồng trên Fanpage. Hãy tải lại mẫu.');
+    }else if(m){
      const ad=m.adId?await read(m.adId,'account_id,creative{id,name,effective_object_story_id,object_story_spec}'):null;
      if(ad)requirePlan(ad.account_id===account&&(ad.creative as {id?:string})?.id===m.id,'Quảng cáo đã đổi nội dung hoặc khác TKQC.');
      const row=ad?ad.creative:await find('adcreatives','id,name,effective_object_story_id,object_story_spec',m.id);
@@ -107,6 +119,7 @@ export async function POST(req:Request){
    }
   }
   const plan=makePlan(b,account,cap,target,thumbnail,greeting);
+  if(m?.kind==='flows'&&plan.story&&plan.mode==='messages')plan.flowId=m.id;
   if(plan.pixel)await find('adspixels','id,name',plan.pixel);
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);

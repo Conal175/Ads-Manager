@@ -10,7 +10,7 @@ function clean(x:unknown){
 export function parseResources(rows:unknown[],kind:ResourceKind,account:string,page:string){
  const result:Resource[]=[];
  for(const raw of rows){
-  const r=object(raw);const row={...r,id:r.id??r.flow_id,name:r.name??r.flow_name??r.title} as Record<string,unknown>;
+  const r=object(raw);const row={...r,id:kind==='flows'?r.flow_id??r.id:r.id??r.flow_id,name:r.name??r.flow_name??r.title} as Record<string,unknown>;
   if(!numeric(row.id))continue;
   let text='';
   if(kind==='greetings'){

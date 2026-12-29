@@ -4,11 +4,11 @@ import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import type {AppRole} from '@/lib/auth/policy';
 import {workspaceFor,visibleGroups} from '@/lib/workspace-nav';
-import {Plus,Package,ChartColumn,LayoutDashboard,Settings2,Film,BarChart3,Menu,X,Layers3,PanelsTopLeft,SlidersHorizontal,ListChecks} from 'lucide-react';
+import {Plus,Package,ChartColumn,LayoutDashboard,Settings2,Film,BarChart3,Menu,X,Layers3,PanelsTopLeft,SlidersHorizontal,ListChecks,MessagesSquare} from 'lucide-react';
 
 const icons={'/':LayoutDashboard,'/actions':ListChecks,'/launcher':Plus,'/ad-accounts':BarChart3,
  '/ad-accounts/rules':SlidersHorizontal,'/ad-accounts/evaluation':ChartColumn,'/creatives':Film,
- '/pages':PanelsTopLeft,'/products':Package,'/assets':Settings2};
+ '/comments':MessagesSquare,'/pages':PanelsTopLeft,'/products':Package,'/assets':Settings2};
 export function AppShell({children}:{children:React.ReactNode}){
  const pathname=usePathname();
  const [mobileOpen,setMobileOpen]=useState(false);

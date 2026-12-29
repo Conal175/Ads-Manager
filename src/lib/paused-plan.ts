@@ -12,7 +12,7 @@ export function salesErrors(s:ReturnType<typeof restoreLauncherSettings>){
 }
 export class PlanError extends Error {}
 export function requirePlan(ok:unknown,message:string):asserts ok{if(!ok)throw new PlanError(message)}
-export type Plan=PostAdPlan & {mode:'sales'|'messages';cbo:boolean;target:Record<string,unknown>;story:Record<string,unknown>|null;tags:string;pixel:string;event:string;link:string};
+export type Plan=PostAdPlan & {flowId?:string;mode:'sales'|'messages';cbo:boolean;target:Record<string,unknown>;story:Record<string,unknown>|null;tags:string;pixel:string;event:string;link:string};
 export function makePlan(b:Record<string,unknown>,accountId:string,cap:number,target:Record<string,unknown>|null,thumbnail:string,greeting:string){
  const s=restoreLauncherSettings(b.advancedSettings),sales=b.objective==='OUTCOME_SALES'&&s.destinationType==='website';
  const post=b.flowType==='flow2_post_id',pageId=String(b.pageMetaId||''),video=s.metaVideoId;
@@ -58,6 +58,10 @@ export function pausedStep(p:Plan,stage:AdCreateStep['stage'],ids:Parameters<typ
  }
  if(stage==='creative'){
   if(p.story){delete params.object_story_id;params.object_story_spec=JSON.stringify(p.story)}
+  if(p.flowId){
+   requirePlan(p.mode==='messages'&&!!p.story&&validId(p.flowId),'Luồng chào không hợp lệ.');
+   params.asset_feed_spec=JSON.stringify({additional_data:{partner_app_welcome_message_flow_id:p.flowId}});
+  }
   if(p.tags)params.url_tags=p.tags;
  }
  return step;

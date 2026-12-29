@@ -1,3 +1,4 @@
+import {saveRecord} from '@/lib/ops-server';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {savePreviewVersion,MAX_SAVE_CONFLICTS} from '@/lib/evaluation-save-preview';
 import {findSaveConflicts,mediaSaveKeys,saveEvaluationInTransaction,SaveConflictError} from '@/lib/evaluation-save-storage';
@@ -171,7 +172,9 @@ export async function POST(req:Request){
     const snapshot=JSON.stringify(snap),signature=createHmac('sha256',token).update(snapshot).digest('hex');
     const report=await buildReport({status,started_at:startedAt,finished_at:finishedAt,error_message:error,rows,sheet},identity.role==='admin');
     const message=more?'Chưa tải hết dữ liệu; không thể lưu hoặc đưa ra kết luận. Giới hạn 400 dòng/lần.':report.review.length?'Có dòng cần kiểm tra; chỉ có thể xem trước lưu bản chi tiết.':'Dữ liệu chỉ ở tạm thời; xem trước và xác nhận nếu muốn lưu lịch sử.';
-    return reply({report,snapshot,signature,message});
+    let cached=false;
+    if(!more)try{await saveRecord('snapshot',body.accountId,body.since+'_'+body.until,{rows,since:body.since,until:body.until});cached=true}catch{}
+    return reply({report,snapshot,signature,message:cached?'Đã cập nhật Tổng quan và Đề xuất. Lưu lịch sử riêng nếu cần.':more?message:'Không lưu được dữ liệu chung.'});
    } catch (error) {
     if(error instanceof MetaAdsError && error.code===190)return reply({error:error.message,code:190},502);
     return reply({error:'Không thể kéo dữ liệu Meta hoặc đọc Sheet. Kiểm tra kết nối và quyền; chưa đánh giá.'},502);
@@ -183,7 +186,7 @@ export async function POST(req:Request){
 async function buildReport(run:{id?:string;status:string;started_at:string;finished_at:string|null;error_message:string|null;rows:Record<string,unknown>[];sheet:SheetMedia[];since?:string;until?:string},admin:boolean){
  const ruleMap=await readProductRules();
  const {groups,review}=groupInsights(run.rows,run.sheet);
- const evaluated=groups.map(g=>({...g,ads:g.ads.map(a=>({ad_id:a.ad_id,ad_name:a.ad_name,spend:a.spend,reach:a.reach,actions:a.actions})),secondary:secondaryMetrics(g.ads),evaluation:evaluateMedia({objective:g.objective,spend:g.spend,results:g.results,reach:g.reach,complete:run.status==='complete'&&review.length===0,matched:true,rule:ruleMap[campaignProduct(g.campaignName)??'']?.[g.objective]??null})}));
+ const evaluated=groups.map(g=>({...g,ads:g.ads.map(a=>({ad_id:a.ad_id,ad_name:a.ad_name,account_currency:a.account_currency,spend:a.spend,reach:a.reach,actions:a.actions})),secondary:secondaryMetrics(g.ads),evaluation:evaluateMedia({objective:g.objective,spend:g.spend,results:g.results,reach:g.reach,complete:run.status==='complete',matched:true,rule:ruleMap[campaignProduct(g.campaignName)??'']?.[g.objective]??null})}));
  return {run:{id:run.id,status:run.status,startedAt:run.started_at,finishedAt:run.finished_at,error:run.error_message,count:run.rows.length,since:run.since,until:run.until},groups:evaluated,review,rules:ruleMap,admin};
 }
 

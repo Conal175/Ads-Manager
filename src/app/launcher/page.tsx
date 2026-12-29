@@ -4,6 +4,7 @@ import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 import "./launcher.css";
 import {MetaSubmit} from "@/components/launcher/MetaSubmit";
 import {salesErrors} from "@/lib/paused-plan";
+import {GreetingEditor} from '@/components/launcher/GreetingEditor';
 import {ScopedPicker} from "@/components/launcher/ScopedPicker";
 import {scopedResources,type Resource} from "@/lib/launcher-resources";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -282,7 +283,8 @@ function LauncherInner() {
     {accounts.map(id=><ScopedPicker key={id} kind="greetings" account={id} page={pageMetaId}
       label={'Lời chào từ quảng cáo cũ · '+accountLabel(id)}
       selected={activeResources.find(x=>x.kind==='greetings'&&x.account===id)} onSelect={item=>selectResource(id,false,item)}/>)}
-    <p className="text-xs text-slate-500">Để tạo trên Meta, chọn lời chào từ quảng cáo cũ hoặc mẫu tự lưu. Luồng chỉ có ID dùng để tham khảo trong nháp.</p>
+    <GreetingEditor page={pageMetaId} source={String(messages.find(x=>x.code===messagePresetCode)?.configJson?.greeting||activeResources.find(x=>x.kind==='greetings')?.text||'')} onSave={p=>{markEdited();setPresetsList(old=>[p,...old]);setResources(old=>old.filter(x=>x.kind==='audiences'));setMessagePresetCode(p.code)}}/>
+    <p className="text-xs text-slate-500">Chỉ chọn một nguồn. Luồng đối tác được xác minh lại trên Trang khi chuẩn bị quảng cáo. Một số mẫu trong Ads Manager có thể không được Meta trả về.</p>
   </div>:null;
   const advancedIssues = getAdvancedDraftIssues(advancedSettings, flowType, objective);
   const stepChecks: PreflightCheckItem[] = preflightChecks.filter(c=>!allScoped||c.id!=='target_missing');

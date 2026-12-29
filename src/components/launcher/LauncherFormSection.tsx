@@ -194,8 +194,8 @@ export function LauncherFormSection(props: LauncherBuilderFormProps) {
     <Row label="Nhãn nội dung" htmlFor="draft-version" hint="Dùng để phân biệt các phiên bản trong bản nháp."><input id="draft-version" value={copyVersion} onChange={e=>onChangeCopyVersion(e.target.value)} className={inputClass}/></Row>
    </>}
    <Row label={postFlow?'CTA tham khảo':'Nút kêu gọi hành động'} htmlFor="draft-cta" hint={postFlow?'Chỉ dùng để kiểm tra nháp; không thay đổi CTA của bài viết hiện có.':undefined}><select id="draft-cta" value={ctaType} onChange={e=>onChangeCtaType(e.target.value)} className={inputClass}><option value="">Chọn CTA</option><option value="SEND_MESSAGE">Gửi tin nhắn</option><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option></select></Row>
-   {(objective === "MESSAGES" || advancedSettings?.destinationType === "messaging") && flowType !== "flow2_post_id" && <Row label="Mẫu tin nhắn" htmlFor="draft-message"><select id="draft-message" value={messagePresetCode} onChange={e=>onChangeMessagePresetCode(e.target.value)} className={inputClass}><option value="">Không chọn mẫu tin nhắn</option>{messagePresets.map(mp=><option key={mp.id} value={mp.code}>{mp.code} — {mp.name}</option>)}</select></Row>}
-   {props.messagePanel&&<Row label="Tin nhắn theo Trang">{props.messagePanel}</Row>}
+   {(objective === "MESSAGES" || advancedSettings?.destinationType === "messaging") && flowType !== "flow2_post_id" && <Row label="Mẫu đã lưu trên web" htmlFor="draft-message"><select id="draft-message" value={messagePresetCode} onChange={e=>onChangeMessagePresetCode(e.target.value)} className={inputClass}><option value="">Không chọn mẫu tin nhắn</option>{messagePresets.map(mp=><option key={mp.id} value={mp.code}>{mp.code} — {mp.name}</option>)}</select></Row>}
+   {props.messagePanel&&<Row label="Mẫu từ Meta theo Fanpage">{props.messagePanel}</Row>}
    {optionalRow("ad")}
   </TableSection>
   <TableSection hidden={props.activeStep !== undefined && props.activeStep !== 4} number="5" title="Nhân bản nháp" subtitle="Rà soát từng tài khoản trước khi nhân bản">

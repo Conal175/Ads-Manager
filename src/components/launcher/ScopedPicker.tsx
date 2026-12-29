@@ -12,6 +12,11 @@ export function ScopedPicker({kind,account='',page='',label,selected,onSelect}:{
  const [query,setQuery]=useState('');
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
+ useEffect(()=>{
+  if(kind!=='flows'&&kind!=='greetings')return;
+  const timer=setTimeout(()=>void load(),200);
+  return()=>clearTimeout(timer);
+ },[kind,page,account]);
  const [adId,setAdId]=useState('');
  async function load(cursor?:string,source?:string){
   if(pending.current)return;
