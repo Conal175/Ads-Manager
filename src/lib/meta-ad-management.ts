@@ -6,7 +6,7 @@ export class MetaAdsError extends Error {
 }
 export function validId(id: unknown): id is string { return typeof id === 'string' && /^\d{1,30}$/.test(id); }
 export async function graphAds(token: string, version: string, path: string, params: Record<string,string>, method: 'GET'|'POST' = 'GET', fetcher: Fetcher = fetch): Promise<Record<string, unknown>> {
- const allowed=method==='GET'&&/^act_\d{1,30}\/(saved_audiences|adcreatives|advideos|adspixels)$/.test(path)||path==='me/adaccounts'&&method==='GET'||/^(act_\d+|\d+)(\/(campaigns|insights))?$/.test(path)||method==='GET'&&/^\d+\/(adsets|ads)$/.test(path);
+ const allowed=method==='GET'&&/^act_\d{1,30}\/(saved_audiences|adcreatives|advideos|adspixels|ads)$/.test(path)||path==='me/adaccounts'&&method==='GET'||/^(act_\d+|\d+)(\/(campaigns|insights))?$/.test(path)||method==='GET'&&/^\d+\/(adsets|ads)$/.test(path);
  if (!token.trim() || !/^v\d{2}\.0$/.test(version) || !allowed) throw new Error('Invalid configuration');
  const url = new URL(`https://graph.facebook.com/${version}/${path}`);
  const body = new URLSearchParams(params);

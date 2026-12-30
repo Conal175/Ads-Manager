@@ -34,3 +34,35 @@ test('workbook does not turn names into formulas or numeric IDs',()=>{
  const xml=strFromU8(unzipSync(makeExcel([['=1+2','123456789123456789',120]]))['xl/worksheets/sheet1.xml']);
  assert.match(xml,/inlineStr/);assert.match(xml,/<v>120<\/v>/);assert.doesNotMatch(xml,/<f>/);
 });
+import {score} from '../src/lib/ops-analysis';
+import {generatedName,identify} from '../src/lib/report-identity';
+import {resolveMedia} from '../src/lib/ops-enrich';
+import {campaignProduct,campaignObjective,purchaseValue} from '../src/lib/meta-evaluation';
+test('sales launcher and both report readers agree on product and conversion',()=>{
+ for(const [event,goal] of [['Purchase','PURCHASES'],['CompleteRegistration','CONVERSION']]){
+  const name=generatedName('GI','OUTCOME_SALES','website',event,'20261229','TGT_BROAD');
+  assert.equal(campaignProduct(name),'GI');assert.equal(campaignObjective(name),goal);
+ }
+ assert.equal(campaignProduct('GI_MESS_20261229_TGT_BROAD'),'GI');
+ assert.equal(identify('GI_OUTCOME_SALES_20261229_TGT_BROAD').objective,undefined);
+ assert.equal(analyze({...ad,custom_event_type:'PURCHASE'},rule).objective,'PURCHASES');
+ assert.equal(analyze({...ad,custom_event_type:'PURCHASE'},rule,map).objective,'MESS');
+});
+test('purchase aliases never stack and missing differs from explicit zero',()=>{
+ const a=[{action_type:'purchase',value:'5'},{action_type:'omni_purchase',value:'8'}];
+ assert.equal(purchaseValue(a),8);assert.equal(purchaseValue([]),null);
+ assert.equal(purchaseValue([{...a[1],value:'0'}]),0);
+ assert.equal(purchaseValue([a[1],a[1]]),null);
+});
+test('seven bands and explicit zero-result rules',()=>{
+ const kpi={...rule.GI.MESS,target:100,minSpend:10};
+ assert.deepEqual([0,80,100,120,150,151,null].map(s=>score(s,1,kpi).grade),['Đang thử nghiệm','Rất tốt','Tốt','Theo dõi','Kém','Rất kém','Thiếu dữ liệu']);
+ assert.deepEqual([99,100,200,300].map(s=>score(s,0,kpi).grade),['Đang thử nghiệm','Theo dõi','Kém','Rất kém']);
+ assert.equal(score(300,null,kpi).grade,'Thiếu dữ liệu');
+});
+test('resolve media through verified ID links, reject ambiguous creative',()=>{
+ const input=[{videoId:'1',creativeId:'20'},{creativeId:'20'},{postId:'5_6'}];
+ const v=new Map([['1','M001'],['2','M002']]);
+ assert.deepEqual(resolveMedia(input,v,new Map([['5_6','M008']]),new Map()).map(r=>r.mediaCode),['M001','M001','M008']);
+ assert.equal(resolveMedia([...input,{videoId:'2',creativeId:'20'}],v,new Map(),new Map())[1].mediaCode,undefined);
+});

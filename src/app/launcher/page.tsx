@@ -1,4 +1,5 @@
 "use client";
+import {generatedName} from '@/lib/report-identity';
 import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 
 import "./launcher.css";
@@ -314,7 +315,7 @@ function LauncherInner() {
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
 
-  const generatedCampaignName = advancedSettings.campaignMode==="existing" ? "ID " + advancedSettings.campaignId : advancedSettings.campaignName.trim() || `${productCode}_${objective}_${dateCompact}_${primaryTargetCode}`;
+  const generatedCampaignName = advancedSettings.campaignMode==="existing" ? "ID " + advancedSettings.campaignId : advancedSettings.campaignName.trim() || generatedName(productCode,objective,advancedSettings.destinationType,advancedSettings.conversionEvent,dateCompact,primaryTargetCode);
   const generatedAdsetName = advancedSettings.adsetName.trim() || (advancedSettings.budgetLevel === "campaign"
     ? `${productCode}_${primaryTargetCode}_CBO_PAUSED`
     : lifetimeGroup ? `${productCode}_${primaryTargetCode}_${advancedSettings.groupTotal}_TOTAL_PAUSED`

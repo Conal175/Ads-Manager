@@ -1,3 +1,4 @@
+import {enrich} from '@/lib/ops-enrich';
 import {saveRecord} from '@/lib/ops-server';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {savePreviewVersion,MAX_SAVE_CONFLICTS} from '@/lib/evaluation-save-preview';
@@ -173,7 +174,7 @@ export async function POST(req:Request){
     const report=await buildReport({status,started_at:startedAt,finished_at:finishedAt,error_message:error,rows,sheet},identity.role==='admin');
     const message=more?'Chưa tải hết dữ liệu; không thể lưu hoặc đưa ra kết luận. Giới hạn 400 dòng/lần.':report.review.length?'Có dòng cần kiểm tra; chỉ có thể xem trước lưu bản chi tiết.':'Dữ liệu chỉ ở tạm thời; xem trước và xác nhận nếu muốn lưu lịch sử.';
     let cached=false;
-    if(!more)try{await saveRecord('snapshot',body.accountId,body.since+'_'+body.until,{rows,since:body.since,until:body.until});cached=true}catch{}
+    if(!more)try{await enrich(rows,body.accountId);await saveRecord('snapshot',body.accountId,body.since+'_'+body.until,{rows,since:body.since,until:body.until});cached=true}catch{}
     return reply({report,snapshot,signature,message:cached?'Đã cập nhật Tổng quan và Đề xuất. Lưu lịch sử riêng nếu cần.':more?message:'Không lưu được dữ liệu chung.'});
    } catch (error) {
     if(error instanceof MetaAdsError && error.code===190)return reply({error:error.message,code:190},502);

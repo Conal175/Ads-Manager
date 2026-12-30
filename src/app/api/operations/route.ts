@@ -1,3 +1,4 @@
+import {extraGoals} from '@/lib/report-identity';
 import {validSale} from '@/lib/ops-sales';
 import {authClient,sameOrigin} from '@/lib/auth/server';
 import {resolveIdentity} from '@/lib/auth/identity';
@@ -34,6 +35,12 @@ export async function POST(req:Request){
    const previous=await readOps(accounts,previousRef);
    const records=await pool.query("select kind,scope,ref,data from public.ops_records where scope=any($1) and ((kind='decision' and ref like $2) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market'))",[accounts,ref+':%',since,until+'~']);
    return Response.json({...current,previous,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
+  }
+  if(action==='metric'&&admin&&validMap(mapping)&&extraGoals.some(x=>x===mapping.objective)){
+   const {target,minSpend,minResults}=mapping;
+   if(![target,minSpend,minResults].every(v=>Number.isFinite(v)&&v>=0&&v<=1e12)||!target)return fail('Kiểm tra KPI.');
+   await saveRecord('metric',mapping.product,mapping.objective,{target,minSpend,minResults,warningMarginPct:null});
+   return Response.json({ok:true});
   }
   if(!account)return fail('Chọn một tài khoản.');
   if(action==='sync'){await fetchPeriod(account,since,until);return Response.json({ok:true})}

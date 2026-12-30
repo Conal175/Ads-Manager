@@ -2,7 +2,8 @@
 import {RefreshCw,SlidersHorizontal,ArrowUpRight,ChevronRight,CalendarDays,Download,Search} from 'lucide-react';
 import {OverviewCharts} from './OverviewCharts';
 import {useEffect,useState} from 'react';
-import {advice,sum,type Line} from '@/lib/ops-analysis';
+import {advice,sum,videoAdvice,type Line} from '@/lib/ops-analysis';
+import {labels as goalLabels} from '@/lib/report-identity';
 import {DailyTrend} from './DailyTrend';
 import {Metrics} from './Metrics';
 import {reportCsv} from '@/lib/report-export';
@@ -17,7 +18,7 @@ async function send(body:object){
  const res=await fetch('/api/operations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const d=await res.json();if(!res.ok)throw Error(d.error);return d;
 }
-const labels:Record<string,string>={MESS:'Tin nhắn',PURCHASES:'Mua hàng',CONVERSION:'Đăng ký',TRAFFIC:'Tiếp cận'};
+const labels:Record<string,string>=goalLabels;
 const key=(r:Line)=>r.account+':'+r.id;
 export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  const [hidden,setHidden]=useState<number[]>([]),[tip,setTip]=useState('');
@@ -61,7 +62,7 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  }
  const lines=data?.lines??[];
  const markets=new Map(data?.records.filter(x=>x.kind==='market').map(x=>[x.scope,x.data.market]));
- const filter=(r:Line)=>(!market||markets.get(r.account)===market)&&(!product||r.product===product)&&(!goal||r.objective===goal)&&(!status||r.status===status)&&[r.name,r.id,r.campaignId,r.campaign,r.set,r.code].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+ const filter=(r:Line)=>(!market||markets.get(r.account)===market)&&(!product||r.product===product)&&(!goal||r.objective===goal)&&(!status||r.status===status||r.grade===status)&&[r.name,r.id,r.campaignId,r.campaign,r.set,r.code].join(' ').toLowerCase().includes(search.trim().toLowerCase());
  const rows=lines.filter(filter).sort((a,b)=>(b.spend??0)-(a.spend??0));
  const prev=data?.previous.lines.filter(filter)??[];
  const old=new Map(prev.map(r=>[key(r),r]));
@@ -72,13 +73,14 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  const counts=unique(rows.map(r=>r.objective));
  const single=counts.length===1&&rows.every(r=>r.objective)&&counts[0]!=='TRAFFIC';
  const result=single?sum(rows,'results'):null;
+ const prevResult=single&&prev.every(r=>r.objective===counts[0])?sum(prev,'results'):null;
  const decisions=data?.records.filter(r=>r.kind==='decision')??[];
  const decided=(r:Line)=>decisions.find(d=>d.scope===r.account&&d.ref.endsWith(':'+r.id))?.data.decision;
  const queue=rows.filter(r=>!tip||advice(r,old.get(key(r)))===tip).filter(r=>Boolean(decided(r)&&decided(r)!=='Mở lại')===(tab==='Lịch sử'));
  const [filters,setFilters]=useState(false),[sort,setSort]=useState('spend');
  const [group,setGroup]=useState('');
  const urgent=(r:Line)=>r.status==='chưa đạt'||advice(r,old.get(key(r)))==='Kiểm tra chi tiêu';
- const category=(r:Line)=>urgent(r)?'Ưu tiên':advice(r,old.get(key(r)))==='Thử tăng ngân sách'?'Tăng ngân sách':r.status==='đạt'?'Đạt KPI':r.status==='cần kiểm tra'?'Thiếu KPI':'Theo dõi';
+ const category=(r:Line)=>urgent(r)?'Ưu tiên':advice(r,old.get(key(r)))==='Thử tăng ngân sách'?'Tăng ngân sách':r.status==='đạt'?'Đạt KPI':!r.target||r.status==='cần kiểm tra'?'Thiếu KPI':'Theo dõi';
  const rank=(r:Line)=>['Ưu tiên','Tăng ngân sách','Theo dõi','Thiếu KPI','Đạt KPI'].indexOf(category(r));
  function link(path:string,extra:Record<string,string>={}){
   const q=new URLSearchParams({period:since+'_'+until,account,product,goal,market,...extra});
@@ -95,7 +97,7 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
   void run(async()=>{for(const r of list)await mutate('decision',{id:r.id,account:r.account,decision})})
  }
  async function download(excel=false){
-  const cells=[['Từ','Đến','TKQC','Chiến dịch','Nhóm','Quảng cáo','ID','Sản phẩm','Mục tiêu','Chi tiêu','Tiền','Kết quả','KPI','Thực tế','Đánh giá','Gợi ý'],...displayed.map(r=>[since,until,r.account,r.campaign,r.set,r.name,r.id,r.product,r.objective,r.spend,r.currency,r.results,r.target,r.value,r.status,advice(r,old.get(key(r)))])];
+  const cells=[['Từ','Đến','TKQC','Chiến dịch','Nhóm','Quảng cáo','ID','Sản phẩm','Mục tiêu','Chi tiêu','Tiền','Kết quả','KPI','Thực tế','Đánh giá','Nguồn mục tiêu','Lý do','Mua hàng','Đăng ký','Hội thoại','Xem trang đích','Video ID','Creative ID','Post ID','Gợi ý'],...displayed.map(r=>[since,until,r.account,r.campaign,r.set,r.name,r.id,r.product,r.objective,r.spend,r.currency,r.results,r.target,r.value,r.grade,r.source,r.reason,r.purchases,r.registrations,r.messages,r.landing,r.videoId,r.creativeId,r.postId,advice(r,old.get(key(r)))])];
   const blob=excel?new Blob([new Uint8Array((await import('@/lib/ops-excel')).makeExcel(cells))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}):new Blob([reportCsv(cells)],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ads-'+since+'-'+until+(excel?'.xlsx':'.csv');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
  }
@@ -110,7 +112,7 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  <button className="pulse-primary" disabled={busy||!ready} onClick={()=>run(()=>sync())}><RefreshCw size={16} className={busy?'animate-spin':''}/> Đồng bộ Meta</button></header>
  <fieldset disabled={busy} className="pulse-panel timebox">
  <div className="pulse-tools"><CalendarDays size={18}/>
- <select aria-label="Tài khoản" value={account} onChange={e=>setAccount(e.target.value)}><option value="">Tất cả tài khoản</option>{unique([...periods.map(p=>p.scope),account]).map(x=><option key={x}>{names[x]?names[x]+' · '+x:x}</option>)}</select> <select aria-label="Chọn kỳ" value="" onChange={e=>e.target.value&&change(e.target.value)}><option value="">Kỳ đã lưu</option>{unique(periods.map(p=>p.ref)).sort().reverse().map(x=><option key={x} value={x}>{x.replace('_',' → ')}</option>)}</select> {[0,1,7,30].map(n=><button aria-pressed={since===date(n<=1?n:n-1)&&until===date(n===1?1:0)} key={n} onClick={()=>{setSince(date(n<=1?n:n-1));setUntil(date(n===1?1:0))}}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</button>)}
+ <select aria-label="Tài khoản" value={account} onChange={e=>setAccount(e.target.value)}><option value="">Tất cả tài khoản</option>{unique([...periods.map(p=>p.scope),account]).map(x=><option key={x}>{names[x]?names[x]+' · '+x:x}</option>)}</select> <select aria-label="Chọn kỳ" value="" onChange={e=>e.target.value&&change(e.target.value)}><option value="">Kỳ đã lưu</option>{unique(periods.map(p=>p.ref)).sort().reverse().map(x=><option key={x} value={x}>{x.replace('_',' → ')}</option>)}</select> {[0,1,3,7,14,30].map(n=><button aria-pressed={since===date(n<=1?n:n-1)&&until===date(n===1?1:0)} key={n} onClick={()=>{setSince(date(n<=1?n:n-1));setUntil(date(n===1?1:0))}}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</button>)}
  <button aria-expanded={filters} onClick={()=>setFilters(!filters)}><SlidersHorizontal size={15}/> Bộ lọc {picked||''}</button></div>
  <div className="period-line"><button onClick={()=>setFilters(!filters)}>{since.split('-').reverse().join('/')} – {until.split('-').reverse().join('/')}</button> {data&&<p>{data.loaded.length}/{data.accounts.length} TKQC có dữ liệu đúng kỳ · {data.loaded.length?'Cập nhật từ '+new Date(Math.min(...data.loaded.map(x=>Date.parse(x.time)))).toLocaleString('vi-VN'):'Chọn kỳ đã lưu hoặc đồng bộ.'}</p>}</div>
  {(picked>0||status||search||tip||group)&&<div className="applied-filters">{[market,product,labels[goal],status,search,tip,group].filter(Boolean).map((x,i)=><span key={i}>{x}</span>)}<button onClick={()=>{setProduct('');setGoal('');setStatus('');setSearch('');setGroup('');setTip('');setMarket('');setSelected([])}}>Xóa tất cả ×</button></div>}
@@ -126,6 +128,7 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  <h2>Đối soát theo sản phẩm và tài khoản · VND</h2>
  {admin&&<details><summary>Kết nối CRM · {salesReady?'Đã cấu hình khóa':'Chưa cấu hình khóa'}</summary><p>Gửi tổng từng ngày đến POST /api/operations/sales bằng Authorization Bearer với ADS_SALES_SECRET từ máy chủ (ít nhất 32 ký tự). Không gửi thông tin cá nhân. Bản nhập tay được ưu tiên.</p><code className="break-all">{JSON.stringify({account:account||'123',date:until,product:product||'GI',orders:2,revenue:800000,cost:300000})}</code></details>}
  <Metrics items={[[ 'Đơn chốt',fmt(actual('orders'))],['Doanh thu',fmt(rev)],['ROAS',comparable&&spend&&rev!==null?fmt(rev/spend):'—'],['Lãi sau quảng cáo',comparable&&rev!==null&&cost!==null&&spend!==null?fmt(rev-cost-spend):'—']]}/>
+ <p>Chi phí / đơn chốt {fmt(comparable&&spend!==null&&actual('orders')?spend/actual('orders')!:null)} ₫ · Lợi nhuận = doanh thu thuần − chi phí ngoài quảng cáo − chi tiêu.</p>
  <p>{sales.length} bản ngày. Chọn 1 TKQC, 1 sản phẩm, gán đủ chiến dịch có chi tiêu, bỏ các bộ lọc khác và nhập đủ ngày để đối soát. Doanh thu chỉ tính số đã nhập.</p>
  {admin&&account&&<form className="pulse-tools" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const sale={date:f.get('date'),product:String(f.get('sku')).toUpperCase(),orders:Number(f.get('orders')),revenue:Number(f.get('revenue')),cost:Number(f.get('cost'))};if(confirm('Lưu hoặc thay số liệu ngày '+sale.date+' cho '+sale.product+'?'))void run(async()=>{await mutate('sale',{sale})})}}>
  <input required type="date" name="date" min={since} max={until} defaultValue={until}/><input name="sku" required defaultValue={product} placeholder="Mã sản phẩm"/>
@@ -136,7 +139,11 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  {segments.map((s,i)=><div key={i}>{s[dim]} · {s.spend} {s.account_currency} · CTR {pct(Number(s.inline_link_clicks),Number(s.impressions))}</div>)}</section>:
  <>
  {mode!=='actions'&&<Metrics items={[[ 'Chi tiêu',fmt(spend)+' '+unit],['Quảng cáo có dữ liệu',rows.length],[single?labels[counts[0]]:'Đạt KPI',single?fmt(result):rows.filter(r=>r.status==='đạt').length],[single?'Chi phí / kết quả':'Chưa đạt',single?fmt(result&&spend!=null?spend/result:null):rows.filter(r=>r.status==='chưa đạt').length]]}/>}
- {mode!=='actions'&&<p>So với {data.previousRef.replace('_',' → ')} · {comparison&&spend!==null?fmt(100*(spend-comparison)/comparison)+'% chi tiêu':'Chưa đủ dữ liệu so sánh'} · {rows.filter(r=>!r.objective).length} quảng cáo cần gán mục tiêu.</p>}
+ {mode!=='actions'&&<p>So với {data.previousRef.replace('_',' → ')} · {comparison&&spend!==null?fmt(100*(spend-comparison)/comparison)+'% chi tiêu':'Chưa đủ dữ liệu so sánh'} {prevResult&&result!==null&&comparison&&spend!==null&&result>0?' · KQ '+fmt(100*(result/prevResult-1))+'% · Giá/KQ '+fmt(100*(spend/result/(comparison/prevResult)-1))+'%':''} · {rows.filter(r=>!r.objective||!r.product).length} quảng cáo cần gán KPI.</p>}
+ {mode!=='actions'&&<details className="pulse-panel space-y-3" open={mode==='report'&&tab==='Quảng cáo'}>
+ <summary>Sự kiện Meta · kể cả quảng cáo chưa gán mục tiêu</summary>
+ <Metrics items={([['Hội thoại','messages'],['Lượt mua','purchases'],['Đăng ký','registrations'],['Xem trang đích','landing']] as const).map(([label,k])=>{const found=rows.filter(r=>r[k]!==null);return [label+' · '+found.length+'/'+rows.length+' dòng',fmt(sum(found,k))]})}/>
+ <p>Chỉ cộng dòng có sự kiện. Lượt mua ưu tiên omni_purchase, sau đó purchase hoặc sự kiện Pixel. Không cộng các loại mua trên cùng một dòng. Doanh thu thực xem tại Đối soát.</p></details>}
  {mode==='home'&&!!rows.length&&<OverviewCharts rows={rows} unit={unit} link={link}/>}
  {mode==='home'&&!rows.length&&<section className="pulse-panel empty-view">Chưa có quảng cáo phù hợp. Chọn kỳ đã lưu, xóa bộ lọc hoặc đồng bộ Meta.</section>}
  {mode==='home'?<div className="grid gap-4 lg:grid-cols-2">
@@ -150,14 +157,17 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  <section className="pulse-panel space-y-2"><h2>Chi phí theo mục tiêu</h2>{!counts.length&&<p>Gán mục tiêu trong Báo cáo để xem chi phí trên mỗi kết quả.</p>}{counts.map(c=>{const group=rows.filter(r=>r.objective===c),v=sum(group,'spend'),n=sum(group,'results');return <p key={c}>{labels[c]} · {fmt(n)} kết quả · Giá/KQ {fmt(n&&v!==null&&unit?v/n:null)} {unit}</p>})}</section>
  {account&&<div className="lg:col-span-2"><DailyTrend key={account+since+until} account={account} since={since} until={until}/></div>}
  </div>:<>
- {admin&&rows.some(r=>!r.objective)&&<details className="pulse-panel"><summary>Gán KPI cho chiến dịch chưa phân loại · {new Set(rows.filter(r=>!r.objective).map(r=>r.account+r.campaignId)).size} chiến dịch</summary>
+ {admin&&rows.some(r=>!r.objective||!r.product)&&<details className="pulse-panel"><summary>Gán KPI cho chiến dịch chưa phân loại · {new Set(rows.filter(r=>!r.objective||!r.product).map(r=>r.account+r.campaignId)).size} chiến dịch</summary>
  <p>Chọn đúng mục tiêu trước khi đánh giá. Mỗi lần gán áp dụng cho tất cả quảng cáo của chiến dịch này, không sửa Meta.</p>
- {[...new Map(rows.filter(r=>!r.objective).map(r=>[r.account+':'+r.campaignId,r])).values()].map(r=><form className="pulse-tools border-b py-2" key={r.account+r.campaignId} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await mutate('map',{account:r.account,id:r.campaignId,mapping:{product:f.get('p'),objective:f.get('o')}})})}}>
+ {[...new Map(rows.filter(r=>!r.objective||!r.product).map(r=>[r.account+':'+r.campaignId,r])).values()].map(r=><form className="pulse-tools border-b py-2" key={r.account+r.campaignId} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await mutate('map',{account:r.account,id:r.campaignId,mapping:{product:f.get('p'),objective:f.get('o')}})})}}>
  <span className="grow">{r.campaign} · {r.campaignId}</span><select name="p" required><option value="">Sản phẩm</option>{data.products.map(p=><option key={p}>{p}</option>)}</select><select name="o" required><option value="">Chọn mục tiêu</option>{Object.entries(labels).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select><button>Gán KPI</button></form>)}</details>}
+ {tab!=='Video'&&<details className="pulse-panel"><summary>Cách đọc 7 mức đánh giá</summary>
+ <p>Chi phí/KPI · Rất tốt ≤80% · Tốt ≤100% · Theo dõi ≤120% · Kém ≤150% · Rất kém trên 150%. Biên cảnh báo riêng nếu đã đặt sẽ thay mốc 120%. Chưa đủ ngưỡng là Đang thử nghiệm. Không có số liệu là Thiếu dữ liệu.</p>
+ <p>Với 0 kết quả được ghi rõ, so sánh chi tiêu theo 1, 2, 3 lần KPI. Kiểm tra sự kiện trước khi dừng. Tiếp cận cũ vẫn đánh giá theo ngưỡng tối thiểu.</p></details>}
  {mode==='actions'&&<div className="triage">{['','Ưu tiên','Tăng ngân sách','Theo dõi','Thiếu KPI','Đạt KPI'].map(x=><button key={x} aria-pressed={group===x} onClick={()=>{setGroup(x);setSelected([])}}><span>{x||'Tất cả'}</span><strong>{x?queue.filter(r=>category(r)===x).length:queue.length}</strong></button>)}</div>}
  <div className="pulse-panel pulse-tools list-tools"><Search size={16}/><input aria-label="Tìm quảng cáo" placeholder="Tên, ID, mã media" value={search} onChange={e=>setSearch(e.target.value)}/>
  {mode==='report'&&tab==='Quảng cáo'&&<select aria-label="Sắp xếp" value={sort} onChange={e=>setSort(e.target.value)}><option value="spend">Chi tiêu cao</option><option value="result">Nhiều kết quả</option><option value="priority">Cần xử lý trước</option><option value="name">Tên A–Z</option></select>}
- <select aria-label="Kết luận" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Mọi kết luận</option>{unique(lines.map(r=>r.status)).map(x=><option key={x}>{x}</option>)}</select>
+ <select aria-label="Kết luận" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Mọi kết luận</option>{unique(lines.flatMap(r=>[r.grade,r.status])).map(x=><option key={x}>{x}</option>)}</select>
  {mode==='actions'&&<select aria-label="Nhóm đề xuất" value={tip} onChange={e=>setTip(e.target.value)}><option value="">Mọi đề xuất</option>{unique(rows.map(r=>advice(r,old.get(key(r))))).map(t=><option key={t}>{t}</option>)}</select>}
  {mode==='report'&&tab!=='Video'&&<details><summary>Cột hiển thị</summary>{['Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá'].map((l,i)=><label key={l} className="mr-2"><input type="checkbox" checked={!hidden.includes(i+2)} onChange={e=>{const next=e.target.checked?hidden.filter(n=>n!==i+2):[...hidden,i+2];setHidden(next);try{localStorage.setItem('ops-cols-'+mode,JSON.stringify(next))}catch{}}}/>{l}</label>)}</details>}
  <button disabled={!displayed.length} onClick={()=>download(true)}><Download size={15}/> Excel</button><button disabled={!displayed.length} onClick={()=>download()}>CSV · {displayed.length}</button></div>
@@ -168,23 +178,23 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  <div><b>{advice(r,old.get(key(r)))}</b><p>{r.campaign} · {r.name}</p></div>
  <div><small>Chi tiêu</small><strong>{fmt(r.spend)} {r.currency}</strong></div>
  <div><small>{r.objective==='TRAFFIC'?'Tiếp cận':'Giá/KQ'} / KPI</small><strong>{fmt(r.value)} / {fmt(r.target)}</strong></div>
- <span className="pulse-badge" data-status={r.status}>{r.status}</span>
+ <span className="pulse-badge" data-status={r.status}>{r.grade}</span>
  <button onClick={()=>decide([r],tab==='Lịch sử'?'Mở lại':'Đã xử lý')}>{tab==='Lịch sử'?'Mở lại':'Đã xử lý'}</button></div>
  <details><summary>{r.reason} · Xem chi tiết</summary>
- <p>TKQC {r.account} · ID {r.id} · {r.product} {labels[r.objective]} · {decided(r)}</p>
+ <p>Nguồn mục tiêu · {r.source}</p><p>TKQC {r.account} · ID {r.id} · {r.product} {labels[r.objective]} · {decided(r)}</p>
  <div className="pulse-tools mt-2"><a href={link('/ad-accounts/evaluation',{account:r.account,search:r.id})}>Xem báo cáo <ArrowUpRight size={14}/></a>
   {admin&&tab!=='Lịch sử'&&<button className="block text-rose-800 mt-2" onClick={()=>{if(confirm('Tạm dừng quảng cáo thật trên Meta? '+r.name+' · ID '+r.id+' · TKQC '+r.account+' · Dữ liệu báo cáo kỳ '+since+' đến '+until))void run(async()=>{await mutate('pause',{id:r.id,account:r.account,confirmation:'PAUSED'})},'Meta đã xác nhận tạm dừng.')}}>Tạm dừng trên Meta</button>}</div></details></article>)}
  {!active.length&&<p className="pulse-panel empty-view">Không có đề xuất trong nhóm này.</p>}
  {active.length>limit&&<button onClick={()=>setLimit(limit+100)}>Xem thêm</button>}</section>:
- tab==='Video'?<Videos rows={rows}/>:<div className="pulse-panel report-grid overflow-auto"><table className={hidden.map(n=>'ops-hide-'+n).join(' ')}><thead><tr>{['Quảng cáo','Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá','Hành động'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+ tab==='Video'?<Videos rows={rows} old={old}/>:<div className="pulse-panel report-grid overflow-auto"><table className={hidden.map(n=>'ops-hide-'+n).join(' ')}><thead><tr>{['Quảng cáo','Chi tiêu','Kết quả','Thực tế / KPI','Đánh giá','Hành động'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
  {displayed.slice(0,limit).map(r=><tr key={key(r)}><td>
- <details><summary>{r.name} · {r.campaign}</summary><p>{r.account} / {r.set} / {r.id}</p><p>CTR liên kết {fmt(r.linkCtr)}% · CPC {fmt(r.linkCpc)} · Tần suất {fmt(r.frequency)}</p>
+ <details><summary>{r.name} · {r.campaign}</summary><p>{r.account} / {r.set} / {r.id}</p><p>{r.source} · Video {r.videoId||"—"} · Creative {r.creativeId||"—"} · Post {r.postId||"—"}</p><p>CTR liên kết {fmt(r.linkCtr)}% · CPC {fmt(r.linkCpc)} · Tần suất {fmt(r.frequency)}</p>
  {admin&&<form className="pulse-tools" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);if(confirm('Áp dụng cho toàn chiến dịch '+r.campaign+' trong mọi kỳ?'))void run(async()=>{await mutate('map',{account:r.account,id:r.campaignId,mapping:{product:f.get('product'),objective:f.get('objective')}})})}}>
  <select name="product" required defaultValue={r.product}><option value="">Sản phẩm</option>{data.products.map(p=><option key={p}>{p}</option>)}</select>
  <select name="objective" required defaultValue={r.objective}><option value="">Mục tiêu</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button>Gán KPI chiến dịch</button></form>}
  {admin&&<button className="text-teal-800" onClick={()=>{const code=prompt('Mã media cho quảng cáo '+r.name,r.code||'')?.toUpperCase();if(code)void run(async()=>{await mutate('code',{id:r.id,account:r.account,code})})}}>Gán mã media {r.code}</button>}</details>
  <p>{r.product} {labels[r.objective]}</p></td><td>{fmt(r.spend)} {r.currency}</td><td>{fmt(r.objective==='TRAFFIC'?r.reach:r.results)}</td>
- <td>{fmt(r.value)} / {fmt(r.target)}<p>{r.objective==='TRAFFIC'?'Người tiếp cận':'Chi phí / KQ'}</p></td><td><span className="pulse-badge" data-status={r.status}>{r.status}</span><p>{r.reason}</p></td>
+ <td>{fmt(r.value)} / {fmt(r.target)}<p>{r.objective==='TRAFFIC'?'Người tiếp cận':r.objective==='CPM'?'Giá / 1.000 hiển thị':'Chi phí / KQ'}</p></td><td><span className="pulse-badge" data-status={r.status}>{r.grade}</span><p>{r.reason}</p></td>
  <td>{advice(r,old.get(key(r)))}<p>{decided(r)}</p><a href="/ad-accounts" onClick={()=>localStorage.setItem('ads-manager-last-account',r.account)}>Mở quản lý ↗</a>
 </td></tr>)}</tbody></table>
  {!displayed.length&&<p>Không có dòng phù hợp. Kiểm tra kỳ, bộ lọc hoặc đồng bộ Meta.</p>}{displayed.length>limit&&<button className="pulse-primary" onClick={()=>setLimit(limit+100)}>Xem thêm · {limit}/{displayed.length}</button>}</div>}
@@ -192,16 +202,19 @@ export function Operations({mode}:{mode:'home'|'actions'|'report'}){
  </fieldset>}
  </div>
 }
-function Videos({rows}:{rows:Line[]}){
+function Videos({rows,old}:{rows:Line[];old:Map<string,Line>}){
  const groups=new Map<string,Line[]>();
- for(const r of rows){if(!r.code||!r.objective||!r.product)continue;const id=[r.product,r.code,r.objective,r.currency].join(' · ');groups.set(id,[...(groups.get(id)||[]),r])}
+ for(const r of rows){const media=r.code||(r.videoId?'Video '+r.videoId:r.creativeId?'Creative '+r.creativeId:r.postId?'Post '+r.postId:'');if(!media)continue;const id=[r.product||'Chưa gán',media,r.objective||'Chưa rõ mục tiêu',r.currency].join(' · ');groups.set(id,[...(groups.get(id)||[]),r])}
  return <section className="pulse-panel space-y-4"><h2>Hiệu quả theo mã media</h2>
- <p>Ghép theo mã M trong tên quảng cáo, cùng sản phẩm, mục tiêu và đơn vị tiền. Hook = lượt xem 3 giây / lượt hiển thị. Tỷ lệ xem sâu tính trên lượt xem 3 giây. Dấu — nghĩa là thiếu dữ liệu.</p>
+ <p>Ghép theo mã thư viện hoặc ID Meta, cùng sản phẩm, mục tiêu và đơn vị tiền. Hook = lượt xem 3 giây / lượt hiển thị. Tỷ lệ xem sâu tính trên lượt xem 3 giây. Dấu — nghĩa là thiếu dữ liệu.</p>
  {!groups.size&&<p>Chưa có mã media và mục tiêu xác định. Hãy gán KPI trước.</p>}
  {[...groups].map(([id,list])=>{const views=sum(list,'views'),spend=sum(list,'spend'),results=sum(list,'results'),clicks=sum(list,'linkClicks'),impressions=sum(list,'impressions');
  return <div key={id} className="border-t pt-3"><b>{id}</b> · {list.length} quảng cáo · Chi tiêu {fmt(spend)} · Giá/KQ {fmt(spend!==null&&results?spend/results:null)}
  <p>Hook {pct(views,impressions)} · CTR {pct(clicks,impressions)} · Giá xem trang đích {fmt(spend!==null&&sum(list,'landing')?spend/sum(list,'landing')!:null)}</p>
  <div className="grid grid-cols-4 gap-3">{[25,50,75,95].map((n,i)=><span key={n}>Xem {n}% · {pct(list.every(r=>r.watched[i]!=null)?list.reduce((a,r)=>a+r.watched[i]!,0):null,views)}</span>)}</div>
  {list[0].file&&/^[A-Za-z0-9_-]+$/.test(list[0].file)&&<details><summary>Xem video Drive</summary><iframe loading="lazy" className="h-80 w-full" title={id} src={'https://drive.google.com/file/d/'+list[0].file+'/preview'}/></details>}
- <a href={'/launcher?adAccount='+list[0].account+'&mediaCode='+list[0].code}>Tạo quảng cáo →</a></div>})}</section>
+ <p>Thu hút · {fmt(views)} lượt xem 3 giây. Giữ chân · {pct(sum(list.map(r=>({...r,views:r.watched[2]})),'views'),views)} xem đến 75% trên lượt 3 giây.</p>
+ <p>Thuyết phục · {fmt(clicks)} lượt nhấp, CPC {fmt(clicks&&spend!==null?spend/clicks:null)}. Chuyển đổi · {fmt(results)} kết quả theo mục tiêu.</p>
+ <p>So với kỳ trước · {videoAdvice(list,old)}</p>
+ {list[0].code&&<a href={'/launcher?adAccount='+list[0].account+'&mediaCode='+list[0].code}>Tạo quảng cáo →</a>}</div>})}</section>
 }

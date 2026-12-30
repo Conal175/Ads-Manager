@@ -1,3 +1,4 @@
+import {identify} from './report-identity';
 /** Pure, conservative helpers for a future server-side Meta evaluation pipeline.
  * No network calls, storage, or Meta mutations are performed here.
  */
@@ -10,6 +11,8 @@ const norm=(v:unknown)=>typeof v==='string'?v.trim().toUpperCase():'';
 /** The current Sheet naming convention consists of five non-empty underscore-separated fields. */
 export function campaignObjective(name:unknown):Objective|null {
  if(typeof name!=='string')return null;
+ const resolved=identify(name).objective;
+ if(resolved&&OBJECTIVES.includes(resolved as Objective))return resolved as Objective;
  const parts=name.trim().split('_');
  if(parts.length!==5 || parts.some(x=>!x.trim()))return null;
  const objective=norm(parts[1]);
@@ -65,7 +68,7 @@ export function evaluateMedia(input:EvaluationInput):Evaluation {
 
 export function campaignProduct(name:unknown):string|null {
  if(!campaignObjective(name)||typeof name!=='string')return null;
- return norm(name.split('_')[2])||null;
+ return identify(name).product||null;
 }
 
 export type InsightRow=Record<string,unknown>;
@@ -77,6 +80,7 @@ const nonnegative=(v:unknown):number|null=>{
 const actionTypes:Record<Exclude<Objective,'TRAFFIC'>,string>={MESS:'onsite_conversion.messaging_conversation_started_7d',PURCHASES:'purchase',CONVERSION:'complete_registration'};
 function findAction(row:InsightRow,objective:Exclude<Objective,'TRAFFIC'>):number|null {
  if(!Array.isArray(row.actions))return null;
+ if(objective==='PURCHASES')return purchaseValue(row.actions);
  const matches=row.actions.filter((x:unknown)=>x&&typeof x==='object'&&(x as {action_type?:unknown}).action_type===actionTypes[objective]);
  return matches.length===1?nonnegative(matches[0].value):null;
 }
@@ -120,4 +124,13 @@ export function secondaryMetrics(ads:InsightRow[]) {
  const spend=sum('spend'), impressions=sum('impressions'), clicks=sum('inline_link_clicks');
  const reach=ads.length===1?nonnegative(ads[0].reach):null;
  return {impressions,linkClicks:clicks,cpm:spend!==null&&impressions?spend/impressions*1000:null,linkCtr:clicks!==null&&impressions?clicks/impressions*100:null,linkCpc:spend!==null&&clicks?spend/clicks:null,frequency:impressions!==null&&reach?impressions/reach:null};
+}
+
+export function purchaseValue(actions:unknown){
+ if(!Array.isArray(actions))return null;
+ for(const type of ['omni_purchase','purchase','offsite_conversion.fb_pixel_purchase']){
+  const matches=actions.filter(x=>x?.action_type===type);
+  if(matches.length)return matches.length===1?nonnegative(matches[0].value):null;
+ }
+ return null;
 }
