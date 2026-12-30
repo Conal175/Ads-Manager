@@ -1,6 +1,6 @@
 'use client';
 import {useRouter,usePathname} from 'next/navigation';
-import {goalSummary,objectiveOf,formatOf} from '@/lib/report-media';
+import {allocationMetrics,objectiveOf,formatOf} from '@/lib/report-media';
 import {stats} from '@/lib/report-stats';
 import {Panel,Popup,Ranges} from './Panels';
 import {suggestion,type Row as Line} from '@/lib/meta-report';
@@ -341,11 +341,9 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
 
  {isTable&&<section className="metric-strip" aria-label="Tổng hợp hiệu suất">
  <div><span>Tổng chi tiêu</span><strong>{total}</strong></div>
- <div><span>Kết quả</span>{!displayed.length?'—':unique(displayed.map(r=>r.objective||'Chưa rõ')).map(label=>{
- const subset=displayed.filter(r=>(r.objective||'Chưa rõ')===label);
- const m=subset.every(r=>objectiveOf(r)===objectiveOf(subset[0]))?goalSummary(subset,objectiveOf(subset[0])):{results:null,title:'Khác mục tiêu tối ưu',partial:false};
- return <p key={label} title={m.title}><b>{fmt(m.results)}{m.partial?'*':''}</b> {label}</p>
- })}</div>
+ <div><span>Kết quả</span>{!displayed.length?'—':unique(displayed.map(objectiveOf)).flatMap(label=>allocationMetrics(displayed,label).map(m=>
+ <p key={label+m.key} title={m.hint}><b>{fmt(m.results)}{m.partial?'*':''}</b> {m.name}</p>
+ ))}</div>
  <div><span>Lượt hiển thị</span><strong>{fmt(impressions)}</strong></div>
  <div><span>Nhấp liên kết</span><strong>{fmt(clicks)}</strong></div>
  <div><span>CTR liên kết</span><strong>{pct(clicks,impressions)}</strong></div>

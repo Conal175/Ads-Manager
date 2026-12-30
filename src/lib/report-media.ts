@@ -28,7 +28,7 @@ export function objectiveOf(r:Row){
  if(['Hội thoại','Phản hồi đầu tiên'].includes(r.objective)||r.opt==='CONVERSATIONS'||r.opt==='REPLIES')return 'Tin nhắn';
  if(['Đăng ký','Mua hàng','Thêm vào giỏ'].includes(r.objective)||['OFFSITE_CONVERSIONS','CONVERSIONS','VALUE'].includes(r.opt))return 'Chuyển đổi';
  if(['Nhấp liên kết','Xem trang đích'].includes(r.objective))return 'Lưu lượng';
- if(['Tiếp cận','Hiển thị'].includes(r.objective))return 'Nhận biết';
+ if(['Tiếp cận','Hiển thị','estimated_ad_recallers','Ghi nhớ ước tính'].includes(r.objective)||r.indicator==='estimated_ad_recallers'||r.opt==='AD_RECALL_LIFT')return 'Nhận biết';
  if(['ThruPlay','Xem 3 giây'].includes(r.objective))return 'Lượt xem video';
  return ({'Tương tác bài viết':'Tương tác','Khách tiềm năng':'Khách tiềm năng'} as Record<string,string>)[r.objective]||'Chưa rõ';
 }
@@ -75,4 +75,28 @@ export function goalSummary(rows:Row[],label:string){
  if(groups.length!==1)return {results:null,cost:null,partial:false,title:'Không thể cộng các loại kết quả khác nhau hoặc lượt tiếp cận nhiều chiến dịch.'};
  const g=groups[0];
  return {...g,title:g.partial?'Một số bài thiếu kết quả. Giá tạm tính theo số đã ghi nhận.':g.results==null?'Chưa đủ dữ liệu':g.title};
+}
+
+
+// Keep one allocation row while pricing only the spend of each comparable event.
+export function allocationMetrics(rows:Row[],label:string){
+ const buckets=new Map<string,Row[]>();
+ for(const row of rows){
+  if(objectiveOf(row)!==label||row.spend==null||row.spend<0)continue;
+  const key=JSON.stringify([row.objective,row.indicator,row.currency]);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key)!.push(row);
+ }
+ return [...buckets].flatMap(([key,items])=>{
+  const groups=goalResults(items,label).filter(g=>g.spend>0||Number(g.results)>0);
+  if(!groups.length)return [];
+  const first=items[0],reach=first.objective==='Tiếp cận';
+  const spend=groups.reduce((n,g)=>n+g.spend,0);
+  const results=groups.every(g=>g.results!==null)?groups.reduce((n,g)=>n+g.results!,0):null;
+  const partial=groups.some(g=>g.partial);
+  const combined=reach&&groups.length>1;
+  const name=label==='Chưa rõ'?'Chưa xác định':first.objective==='estimated_ad_recallers'?'Ghi nhớ ước tính':combined?'Tiếp cận theo chiến dịch':first.objective||'Thiếu sự kiện';
+  const hint=combined?'Cộng tiếp cận cấp chiến dịch, có thể trùng người giữa các chiến dịch.':partial?'Một số bài thiếu số liệu. Giá tạm tính theo kết quả đã ghi nhận.':results===null?'Chưa đủ số liệu để tính kết quả.':'';
+  return [{key,name,results,spend,cost:results?spend/results:null,partial,combined,hint,indicator:first.indicator}];
+ }).sort((a,b)=>b.spend-a.spend);
 }

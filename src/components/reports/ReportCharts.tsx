@@ -1,4 +1,4 @@
-import {goalSummary,allocation,formatOf,objectiveOf} from '@/lib/report-media';
+import {allocationMetrics,allocation,formatOf,objectiveOf} from '@/lib/report-media';
 import {Panel,Popup} from './Panels';
 import {useState,useEffect} from 'react';
 import {adKey,rank,scores,fmt,type Metric,type Day} from '@/lib/report-stats';
@@ -83,6 +83,8 @@ function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;ref
  const units=unique(rows.map(r=>r.currency)),[picked,choose]=useState(''),currency=units.includes(picked)?picked:units[0];
  const list=rows.filter(r=>r.currency&&r.currency===currency);
  const goals=allocation(list,objectiveOf),formats=allocation(list,formatOf);
+ const metrics=new Map(goals.parts.map(p=>[p.label,allocationMetrics(list,p.label)]));
+ const allMetrics=[...metrics.values()].flat();
  return <div className="spend-card">
  <div className="pulse-tools"><strong>Phân bổ chi tiêu</strong><b>{fmt(goals.total)} {currency}</b>
  {units.length>1&&<select aria-label="Tiền tệ phân bổ" value={currency} onChange={e=>choose(e.target.value)}>{units.map(u=><option key={u}>{u}</option>)}</select>}
@@ -96,12 +98,17 @@ function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;ref
  <thead><tr><th>Mục tiêu</th><th>Chi tiêu ({currency})</th><th>Tỷ trọng</th><th>Kết quả</th><th>Giá/KQ ({currency})</th></tr></thead>
  <tbody>{parts.map((p,i)=>{
  if(!p.value)return null;
- const g=goalSummary(list,p.label);
- return <tr key={p.label} title={g.title}>
+ const values=metrics.get(p.label)!;
+ const info=(g:typeof values[number])=>[g.name,fmt(g.spend)+' '+currency,g.hint,g.indicator].filter(Boolean).join(' · ');
+ return <tr key={p.label}>
  <th scope="row"><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{p.label}</th>
  <td>{fmt(p.value)}</td><td>{fmt(p.percent)}%</td>
- <td>{fmt(g.results)}{g.partial?'*':''}</td><td>{fmt(g.cost)}{g.partial&&g.cost!=null?'*':''}</td></tr>
- })}</tbody></table></div>:parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/><button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button><span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
+ <td>{values.map(g=><div className="event-metric" key={g.key} title={info(g)}><span>{g.name}</span> {fmt(g.results)}{g.partial?'*':''}</div>)}</td>
+ <td>{values.map(g=><div className="event-metric" key={g.key} title={info(g)}>{fmt(g.cost)}{g.partial&&g.cost!=null?'*':''}</div>)}</td></tr>
+ })}</tbody></table>
+ {allMetrics.some(g=>g.combined)&&<small className="block">Tiếp cận cộng theo chiến dịch, có thể trùng người.</small>}
+ {allMetrics.some(g=>g.partial)&&<small className="block">* Một số bài thiếu dữ liệu. Giá tính theo số kết quả đã ghi nhận.</small>}
+ </div>:parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/><button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button><span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
  </div>)}</div>}
  {selected&&<Panel title={'Định dạng · '+selected} close={()=>show('')}>
  {list.filter(r=>formatOf(r)===selected).map(r=><section key={adKey(r)}><button onClick={()=>{show('');open(adKey(r))}}>{r.name||r.id} ↗</button>

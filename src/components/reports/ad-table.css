@@ -175,3 +175,6 @@ body .ops .sidepanel[aria-label="Đồng bộ dữ liệu"]{inset:0;margin:auto;
 .ops .panelbody .account-menu summary{cursor:pointer}
 @media(max-width:1320px){.ops .metric-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.ops .metric-strip,.ops .metric-strip:has(>div:nth-child(7)){grid-template-columns:repeat(2,minmax(0,1fr))}.ops .metric-strip>div{padding:12px}.ops .metric-strip>div:nth-child(-n+2){grid-column:1/-1}.ops .sync-buttons{grid-template-columns:1fr}}
+.ops .event-metric{line-height:23px;font-variant-numeric:tabular-nums}
+.ops .event-metric span{font-size:11px;font-weight:450;color:#bbcadb;margin-right:6px}
+.ops .goal-scroll>small{padding-top:5px;color:#a9bbcf;font-size:11px}

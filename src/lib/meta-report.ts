@@ -7,7 +7,7 @@ function nativeResult(ad:Raw){
  const {indicator,values}=ad.results[0]??{};
  if(!indicator||!Array.isArray(values))return;
  const code=String(indicator).replace(/^actions?:/,'');
- const labels:Record<string,string>={'onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
+ const labels:Record<string,string>={estimated_ad_recallers:'Ghi nhớ ước tính','onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
  const objective=labels[code]||(/add_to_cart$/.test(code)?'Thêm vào giỏ':/\.lead$/.test(code)?'Khách tiềm năng':/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
  const chosen=values.length===1?values:values.filter(x=>x.attribution_windows?.includes('default'));
  const v=chosen.length===1?chosen[0]?.value:null;
