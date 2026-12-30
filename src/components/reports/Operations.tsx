@@ -30,6 +30,7 @@ const key=(r:Line)=>r.account+':'+r.id;
 import {ReportCharts} from './ReportCharts';
 import {AdTable} from './AdTable';
 import {ConnectionOverview} from './ConnectionOverview';
+import {DeliveryContext,useDelivery} from './LiveControls';
 import {Recommendations} from './Recommendations';
 import {AccountGrants} from './AccountGrants';
 export function Operations({recommendations=false}:{recommendations?:boolean}){
@@ -151,7 +152,10 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
   try{await fn();await load(current,true);setNotice(msg)}catch(e){setNotice(e instanceof Error?e.message:'Không thể cập nhật.')}finally{setBusy(false)}
  }
  function mutate(action:string,extra:object){return send({action,since,until,account,...extra})}
- const lines=data?.lines??[];
+ const requestPlan={accounts:selection,since:from,until:to};
+ const dirty=current.since!==from||current.until!==to||JSON.stringify(current.accounts)!==JSON.stringify(selection);
+ const control=useDelivery(data?.lines??[],parts,path==='/actions'||path==='/ad-accounts/evaluation',dirty||busy||loadingReports);
+ const lines=control.lines;
  const markets=new Map(data?.records.filter(x=>x.kind==='market').map(x=>[x.scope,x.data.market]));
  const filter=(r:Line)=>(!pageAccount||r.account===pageAccount)&&(!format||(format==='video'?formatOf(r)==='Video':formatOf(r)==='Ảnh'))&&(!delivery||(delivery==='spent'?(r.spend||0)>0:r.delivery===delivery))&&Object.entries(advanced).every(([k,v])=>{
  if(!v)return true;
@@ -204,16 +208,14 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
    setNotice('Đã gửi kiểm tra '+checked+' bài · Cập nhật '+updated+' bài.'+(failed?' '+failed+' tài khoản chưa cập nhật được.':'')+' Bài thiếu thông tin từ Meta vẫn hiển thị Chưa rõ.');
   }finally{setBusy(false)}
  }
- const requestPlan={accounts:selection,since:from,until:to};
- const dirty=current.since!==from||current.until!==to||JSON.stringify(current.accounts)!==JSON.stringify(selection);
- return <div className={'ops monitor space-y-4 '+(full?'report-full':'')}>
+ return <DeliveryContext.Provider value={control}><div className={'ops monitor space-y-4 '+(full?'report-full':'')}>
  <header className="monitor-head"><h1>{recommendations?'Đề xuất chiến dịch':'Báo cáo quảng cáo'}</h1>
  <div className="pulse-tools">
-<Popup title="Thao tác" label="•••">{recommendations&&admin&&<AccountGrants/>} <button onClick={()=>fullscreen(!full)}>{full?'Thoát toàn màn hình':'Toàn màn hình'}</button>
+<Popup title="Thao tác" label="•••"><button disabled={control.disabled} onClick={()=>control.refresh(true)}>Làm mới trạng thái Meta</button>{recommendations&&admin&&<AccountGrants/>} <button onClick={()=>fullscreen(!full)}>{full?'Thoát toàn màn hình':'Toàn màn hình'}</button>
  {!recommendations&&isTable&&<select aria-label="Xuất bảng" value="" disabled={!displayed.length||busy} onChange={e=>download(e.target.value==='xlsx')}><option value="" disabled>Xuất bảng</option><option value="xlsx">Excel</option><option value="csv">CSV</option></select>}<button onClick={()=>{reset();setTab('Quảng cáo');fullscreen(false)}}>Đặt lại giao diện</button><small>{Object.entries(progress).map(([k,v])=>(names[k]||k)+' · '+v).join(' / ')}</small></Popup>
 
  </div></header>
- <fieldset disabled={busy||loadingReports||!uid} className="space-y-3">
+ <fieldset disabled={control.saving||busy||loadingReports||!uid} className="space-y-3">
  <div className="pulse-tools">
  <AccountPicker items={directory} selected={selection} onChange={pick} uid={uid} loading={loading} reload={reload}/>
 <Popup title="Khoảng thời gian" label={from.split("-").reverse().join("/")+" – "+to.split("-").reverse().join("/")+(compare?" · So sánh":"")}> <select aria-label="Ngày nhanh" value="" onChange={e=>{const n=Number(e.target.value);const zones=unique(directory.filter(a=>selection.includes(a.id)).map(a=>a.zone||''));const zone=zones.length===1?zones[0]:'Asia/Ho_Chi_Minh';if(n<0){const today=date(0,zone),first=today.slice(0,8)+'01',prev=new Date(Date.parse(first)-86400000).toISOString().slice(0,10);start(n===-1?first:prev.slice(0,8)+'01');end(n===-1?today:prev);return}start(date(n===1?1:Math.max(0,n-1),zone));end(date(n===1?1:0,zone));if(zones.length>1)setNotice('Ngày nhanh theo giờ Việt Nam. Meta báo cáo theo múi giờ từng tài khoản.')}}>
@@ -230,11 +232,12 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {notice&&<p role="status">{notice}</p>}
  {!data&&!loadingReports&&!notice&&<div className="pulse-panel">{uid?'Chọn một hoặc nhiều tài khoản rồi nhấn Đồng bộ.':'Đang đọc bản gần nhất…'}</div>}
 
- {!data&&uid&&recommendations&&<Recommendations rows={[]} uid={uid} names={names} daily={[]} manage={[]} report={()=>{}} period="" locked/>}
+ {!data&&uid&&recommendations&&<Recommendations rows={[]} uid={uid} names={names} daily={[]} report={()=>{}} period="" locked/>}
  {data&&<div className="space-y-3">
+ {control.tools}
  {parts.some(x=>x.daily===null)&&<small>Biểu đồ ngày chưa có đủ dữ liệu của các tài khoản.</small>}
  <small>Đang xem {since} → {until} · {parts.length}/{accounts.length} tài khoản · Cập nhật từ {new Date(data.loaded.map(x=>x.time).sort()[0]).toLocaleString('vi-VN')} {dirty?'· Lựa chọn mới chưa áp dụng':''}</small>
- {(visited||recommendations)&&<div hidden={!recommendations}><Recommendations uid={uid} onStatus={(account,id,configured,delivery)=>store(prev=>{const part=prev[account];return part?{...prev,[account]:{...part,lines:part.lines.map(r=>r.campaignId===id?{...r,delivery,configured}:r)}}:prev})} manage={parts.filter(x=>x.canManage).flatMap(x=>x.loaded.map(y=>y.account))} daily={daily} report={(id,adAccount)=>{reset();restrict(adAccount);setTab('Quảng cáo');setSearch(id);router.push('/ad-accounts/evaluation')}} key={JSON.stringify([accounts,since,until,data.loaded])} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/></div>}<div hidden={recommendations} className="space-y-3">
+ {(visited||recommendations)&&<div hidden={!recommendations}><Recommendations uid={uid} daily={daily} report={(id,adAccount)=>{reset();restrict(adAccount);setTab('Quảng cáo');setSearch(id);router.push('/ad-accounts/evaluation')}} key={JSON.stringify([accounts,since,until,data.loaded])} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/></div>}<div hidden={recommendations} className="space-y-3">
  <div className="pulse-tools">
  {[names[pageAccount],goal,product,delivery,format,review,market,...Object.entries(advanced).filter(x=>x[1]).map(([k,v])=>k.slice(1)+(k[0]==='a'?' ≥ ':' ≤ ')+v)].filter(Boolean).map((v,i)=><small key={i}>{v}</small>)}
  {(pageAccount||Object.values(advanced).some(Boolean)||delivery||format||goal||product||market||search||review)&&<button onClick={reset}>Xóa lọc</button>}
@@ -289,5 +292,5 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
    }catch{setNotice('Chưa lưu được quyết định.')}
   }}/></>}
  {isTable&&<small>{data.loaded.length}/{account?1:data.accounts.length} tài khoản có dữ liệu · — thiếu số liệu {previous&&' · So với '+data.previousRef.replace('_',' → ')}</small>}
- </fieldset></div></div>}</div>
+ </fieldset></div></div>}</div></DeliveryContext.Provider>
 }

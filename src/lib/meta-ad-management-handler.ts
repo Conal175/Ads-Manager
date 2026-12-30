@@ -1,3 +1,4 @@
+import {keyOf,levels,type States} from './live-delivery';
 import {creativeMedia,mediaUrl} from './report-media';
 import {NextRequest,NextResponse} from 'next/server';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -40,9 +41,64 @@ export function createAdManagementHandler(deps:Dependencies) {
    return reply(parseAdAccounts(await graphAds(token,version,'me/adaccounts',{fields:'id,account_id,name',limit:'100'})));
   }
   if(!validId(body.accountId)) return reply({error:'ID tài khoản quảng cáo không hợp lệ.'},400);
-  if(identity.role!=='admin') {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); if(!rows.length || (['setStatus','pauseAd'].includes(body.action) && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
-  const token=process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
+  let canEdit=identity.role==='admin';
+  if(!canEdit) {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); canEdit=rows[0]?.can_manage===true;if(!rows.length || (['setStatus','pauseAd','changeDelivery'].includes(body.action) && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
+  const token=(body.action==='changeDelivery'?process.env.META_SYSTEM_USER_TOKEN?.trim():'')||process.env.META_READ_ACCESS_TOKEN?.trim()||process.env.META_SYSTEM_USER_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   if(!token || !/^v\d{2}\.0$/.test(version)) return reply({error:'Kết nối Meta chưa được cấu hình hợp lệ trên máy chủ.'},503);
+  const persist=async(states:States)=>{
+   if(!Object.keys(states).length)return true;
+   try{
+    await pool.query(`insert into public.ops_records(kind,scope,ref,data)
+     select 'delivery_state',$1,key,value from jsonb_each($2::jsonb) order by key
+     on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()
+     where (ops_records.data->>'at')::bigint < (excluded.data->>'at')::bigint`,[body.accountId,JSON.stringify(states)]);
+    return true
+   }catch{return false}
+  };
+  if(body.action==='deliveryBatch'){
+   const ids=body.ids;
+   if(!Array.isArray(ids)||!ids.length||ids.length>100||!ids.every(validId))return reply({error:'Danh sách không hợp lệ.'},400);
+   const states:States={},at=Date.now();
+   const result=await graphAds(token,version,'act_'+body.accountId+'/ads',{fields:'id,account_id,status,effective_status,campaign_id,adset_id,campaign{id,status,effective_status},adset{id,status,effective_status}',limit:'100',filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids}])});
+   if(!Array.isArray(result.data))throw Error();
+   for(const item of result.data){
+    if(item.account_id!==body.accountId||!ids.includes(item.id))continue;
+    [item.campaign,item.adset,item].forEach((node,level)=>{
+     if(!node||!validId(node.id)||node.id!==[item.campaign_id,item.adset_id,item.id][level]||typeof node.status!=='string'||typeof node.effective_status!=='string')return;
+     states[keyOf(body.accountId,level,node.id)]={status:node.status,effective:node.effective_status,at};
+    });
+   }
+   return reply({states,canEdit,saved:await persist(states)});
+  }
+  if(body.action==='changeDelivery'){
+   const {level,id,campaignId,setId,adId,accountId,status,expectedStatus}=body;
+   if(![0,1,2].includes(level)||!validId(id)||!validId(campaignId)||level>0&&!validId(setId)||id!==[campaignId,setId,adId][level]||!['ACTIVE','PAUSED'].includes(status)||expectedStatus!==(status==='ACTIVE'?'PAUSED':'ACTIVE'))return reply({error:'Yêu cầu không hợp lệ.'},400);
+   const key=keyOf(accountId,level,id);
+   const fields='id,name,account_id,status,effective_status,'+['objective','campaign_id,optimization_goal','campaign_id,adset_id'][level];
+   const inspect=async()=>{
+    const at=Date.now(),v=await graphAds(token,version,id,{fields});
+    if(v.id!==id||v.account_id!==accountId||typeof v.status!=='string'||typeof v.effective_status!=='string'||(level===0?!v.objective:v.campaign_id!==campaignId)||(level===1&&!v.optimization_goal)||(level===2&&v.adset_id!==setId))return null;
+    return {state:{at,status:v.status,effective:v.effective_status},name:String(v.name||id)};
+   };
+   const live=await inspect();
+   if(!live)return reply({error:'Không xác minh được tài khoản hoặc cấp quảng cáo.'},403);
+   if(live.state.status!==expectedStatus){
+    const states={[key]:live.state};await persist(states);
+    return reply({states,error:'Trạng thái đã thay đổi. Đã cập nhật, chưa gửi lệnh.'},409)
+   }
+   const audit=await pool.query(`insert into public.meta_ad_change_log (actor_id,account_id,campaign_id,campaign_name,from_status,to_status,outcome) values ($1,$2,$3,$4,$5,$6,'pending') returning id::text`,[user.id,accountId,campaignId,('['+levels[level]+' '+id+'] '+live.name).slice(0,500),expectedStatus,status]);
+   const logId=audit.rows[0]?.id;if(!logId)throw Error();
+   let outcome='unknown';
+   try{
+    const result=await graphAds(token,version,id,{status},'POST').catch(error=>{if(error instanceof MetaAdsError)outcome='rejected';throw error});
+    if(result.success!==true)return reply({error:'Meta chưa xác nhận. Kiểm tra lại trạng thái.'},502);
+    const verified=await inspect();
+    if(!verified||verified.state.status!==status)return reply({error:'Chưa xác minh được thay đổi. Kiểm tra lại trạng thái.'},502);
+    outcome='confirmed';
+    const states={[key]:verified.state};
+    return reply({states,saved:await persist(states)});
+   }finally{await pool.query('update public.meta_ad_change_log set outcome=$2,updated_at=now() where id=$1',[logId,outcome]).catch(()=>{})}
+  }
   if(body.action==='previewAd'){
    if(!validId(body.adId))return reply({error:'ID quảng cáo không hợp lệ.'},400);
    const ad=await graphAds(token,version,body.adId,{fields:'id,account_id,adset_id,creative{id,body,thumbnail_url,image_url,object_type,video_id,effective_object_story_id,object_story_spec,asset_feed_spec}'});

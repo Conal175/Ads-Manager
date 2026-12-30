@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=(path)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 test('management redirects to the campaign recommendations tab',()=>{
  assert.match(read('src/app/ad-accounts/page.tsx'),/redirect.*actions/);
- assert.match(read('src/components/reports/Recommendations.tsx'),/window.confirm/);
+ assert.match(read('src/components/reports/LiveControls.tsx'),/pending&&<Panel[\s\S]*onClick=\{submit\}>Xác nhận/);
 });
 test('global rules table needs no account and evaluation sync stays manual',()=>{
  const ui=read('src/components/reports/ProductRules.tsx');
@@ -63,7 +63,9 @@ test('legacy rules respect access and require confirmation before changes',()=>{
 test('campaign search filters loaded data without a status mutation',()=>{
  const src=read('src/components/reports/Recommendations.tsx');
  assert.match(src,/onChange=.e=>search/);
- assert.match(src,/expectedStatus:state.status/);
+ assert.doesNotMatch(src,/changeDelivery/);
+ assert.match(read('src/lib/live-delivery.ts'),/expectedStatus:\[r.configured,r.setStatus,r.adStatus\]/);
+ assert.match(read('src/lib/meta-ad-management-handler.ts'),/live.state.status!==expectedStatus/);
 });
 test('navigation restores memory only after identity and account grants are checked',()=>{
  const a=read('src/app/ad-accounts/page.tsx');const e=read('src/components/reports/EvaluationWorkspace.tsx');const m=read('src/lib/meta-workspace-memory.ts');

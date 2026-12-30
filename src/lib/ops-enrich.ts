@@ -2,7 +2,7 @@ import {readCreative,loadCache,saveCache,sameCreative,freshImage,type Media} fro
 import {graphAds,validId,MetaAdsError} from './meta-ad-management';
 import type {Raw} from './ops-analysis';
 const record=(value:unknown):Raw=>value&&typeof value==='object'?value as Raw:{};
-const base='id,account_id,campaign_id,adset_id,status,effective_status,campaign{status,effective_status,start_time},adset{effective_status,optimization_goal,promoted_object,destination_type}';
+const base='id,account_id,campaign_id,adset_id,status,effective_status,campaign{status,effective_status,start_time},adset{status,effective_status,optimization_goal,promoted_object,destination_type}';
 const light='creative{id,video_id,effective_object_story_id,thumbnail_url}';
 const full='creative{id,video_id,effective_object_story_id,object_story_spec,thumbnail_url,image_hash,object_type,asset_feed_spec}';
 async function batch(account:string,ids:string[],fields:string){
@@ -36,7 +36,7 @@ export async function enrich(rows:Raw[],account:string,force=false){
     const creative=record(item.creative),set=record(item.adset);
     if(!row.optimization_goal&&typeof set.optimization_goal==='string')row.optimization_goal=set.optimization_goal;
     const camp=record(item.campaign);
-    row.adStatus=item.status;row.adDelivery=item.effective_status;row.setDelivery=set.effective_status;
+    row.adStatus=item.status;row.adDelivery=item.effective_status;row.setStatus=set.status;row.setDelivery=set.effective_status;
     row.delivery=camp.effective_status;row.configured=camp.status;row.campStart=camp.start_time;row.destination=set.destination_type;
     const custom=record(set.promoted_object).custom_event_type;
     if(typeof custom==='string')row.custom_event_type=custom;

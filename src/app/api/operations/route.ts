@@ -113,8 +113,10 @@ export async function POST(req:Request){
      on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()
      where ops_records.data->>'started' < excluded.data->>'started'`,[account,user.id,JSON.stringify(current)]);
    }
-   const canManage=action==='read'&&(admin||(await pool.query('select can_manage from public.meta_ad_account_grants where account_id=$1 and user_id=$2',[account,user.id])).rows[0]?.can_manage===true);
-   return Response.json({...current,canManage,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
+   const canManage=(admin||(await pool.query('select can_manage from public.meta_ad_account_grants where account_id=$1 and user_id=$2',[account,user.id])).rows[0]?.can_manage===true);
+   const keys=(current.lines as Row[]).flatMap(r=>[r.campaignId,r.setId,r.id].map((id,i)=>account+':'+i+':'+id));
+   const states=await pool.query("select ref,data from public.ops_records where kind='delivery_state' and scope=$1 and ref=any($2)",[account,keys]);
+   return Response.json({...current,deliveryStates:Object.fromEntries(states.rows.map(s=>[s.ref,s.data])),canManage,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
   }
   if(action==='metric'&&admin&&validMap(mapping)&&extraGoals.some(x=>x===mapping.objective)){
    const {target,minSpend,minResults}=mapping;

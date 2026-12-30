@@ -1,5 +1,7 @@
 'use client';
 import {mediaUrl,formatOf} from '@/lib/report-media';
+import {deliveryLabel,target} from '@/lib/live-delivery';
+import {useSwitches} from './LiveControls';
 import {Panel,Popup} from './Panels';
 import {useEffect,useRef,useState} from 'react';
 import {groupRows} from '@/lib/report-tree';
@@ -15,7 +17,7 @@ function PostLink({r}:{r:Row}){
  return <a href={href} target="_blank" rel="noopener noreferrer" title={match?'Mở bài viết Facebook':'Meta chưa trả ID bài viết. Mở quảng cáo trong Ads Manager'} onClick={e=>e.stopPropagation()} className="text-teal-300">{match?'Bài viết':'Ads Manager'} ↗</a>
 }
 type Props={
- advice?:(r:Row,level:number)=>{grade:string;tip:string;delivery:string;control:React.ReactNode;detail?:()=>void};
+ advice?:(r:Row,level:number)=>{grade:string;tip:string;detail?:()=>void};
 
  rows:Row[]; old:Map<string,Row>; video:boolean; uid:string;focused:string;focus:(id:string)=>void; names:Record<string,string>;
  decided:(r:Row)=>string|undefined; save:(r:Row,decision:string)=>void;
@@ -28,7 +30,7 @@ function short(r:Row,previous?:Row){
  return 'Giá tăng';
 }
 import {stats} from '@/lib/report-stats';
-const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất',grade:'Đánh giá',delivery:'Trạng thái',control:'Thao tác',post:'Nội dung'};
+const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất',grade:'Đánh giá',delivery:'Trạng thái',control:'Bật/tắt',post:'Nội dung'};
 type Col=keyof typeof labels;
 const presets:Record<string,Col[]>={
  'Tổng hợp':['name','objective','spend','results','value','cpm','ctr','cpc','tip'],
@@ -38,13 +40,14 @@ const presets:Record<string,Col[]>={
  'Phân phối':['name','spend','reach','impressions','frequency','cpm']};
 type Layout={cols:Col[];widths:Partial<Record<Col,number>>;pin:boolean;sets:Record<string,Col[]>};
 export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
+ const switches=useSwitches();
  const [page,go]=useState(0),[view,choose]=useState('tree');
  const storage=(advice?'advice-layout-1:':'report-layout-2:')+uid+':'+video;
  const initial:Layout={cols:advice?['name','delivery','objective','spend','results','value','grade','tip','control','post']:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
  useEffect(()=>{try{choose(localStorage.getItem(storage+':level')||'tree')}catch{}},[storage]);
  const [layout,set]=useState<Layout>(()=>{try{return JSON.parse(localStorage.getItem(storage)||'null')||initial}catch{return initial}});
  const {widths,pin,sets}=layout;
- const cols:Col[]=['name','post',...layout.cols.filter(c=>c!=='name'&&c!=='post')];
+ const cols:Col[]=['control','name','post','delivery',...layout.cols.filter(c=>!['control','name','post','delivery'].includes(c))];
  const [preview,viewAd]=useState<Row|null>(null);
  useEffect(()=>{const timer=setTimeout(()=>{try{localStorage.setItem(storage,JSON.stringify(layout))}catch{}},100);return()=>clearTimeout(timer)},[layout,storage]);
  const [sort,order]=useState<{field:Col;dir:number}>({field:'spend',dir:-1});
@@ -59,7 +62,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
   const alerts=group?items.filter(x=>(!decided(x)||decided(x)==='Mở lại')&&suggestion(x,old.get(key(x)))).length:0;
   const tip=group?(alerts?alerts+' bài':''):state&&state!=='Mở lại'?state:short(r,old.get(id));
   const rec=advice?.(r,level);
-  return {id,group,items,rec,cells:{...stats(items,group),name:group?.name||r.name||r.id,tip:rec?.tip??tip,grade:rec?.grade||'',delivery:rec?.delivery||'',control:'',post:group?'':r.postId||r.id}};
+  return {id,group,items,rec,target:target(r,level),cells:{...stats(items,group),name:group?.name||r.name||r.id,tip:rec?.tip??tip,grade:rec?.grade||'',delivery:deliveryLabel(r,level),control:'',post:group?'':r.postId||r.id}};
  }
  type Node=ReturnType<typeof make>;
  const sorted=(nodes:Node[])=>nodes.sort((a,b)=>{
@@ -70,10 +73,10 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const leaves=(list:Row[])=>sorted(list.map(r=>make([r])));
  const roots=view==='ads'?leaves(rows):groups(rows,view==='sets'?1:0);
  const last=Math.max(0,Math.ceil(roots.length/25)-1),index=Math.min(last,page);
- const width=(c:Col)=>widths[c]??(c==='control'||c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
+ const width=(c:Col)=>c==='control'?108:widths[c]??(c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
  function resize(c:Col,n:number){set(l=>({...l,widths:{...l.widths,[c]:Math.max(82,Math.min(900,n))}}))}
  function move(c:Col,to:Col){
-  if(c==='post'||to==='post'||c===to||!cols.includes(c)||c==='name'||to==='name')return;
+  if(['control','delivery'].includes(c)||['control','delivery'].includes(to)||c==='post'||to==='post'||c===to||!cols.includes(c)||c==='name'||to==='name')return;
   const next=cols.filter(k=>k!==c);next.splice(cols.indexOf(to),0,c);set({...layout,cols:next});
  }
  function render(n:Node,depth:number):React.ReactNode{
@@ -85,7 +88,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
   }
   return [<tr key={id} className={depth===0?'campaign-row':depth===1?'set-row':'leaf-row'} onClick={click}>
    {cols.map(c=><td key={c} title={String(cells[c]??'—')}>{c==='name'?<button className="ad-title" aria-expanded={can?open:undefined}>{can?open?'▾ ':'▸ ':''}{cells.name}</button>:
-    c==='control'?<span onClick={e=>e.stopPropagation()}>{n.rec?.control}</span>:
+    c==='control'?switches.cell(n.target):
     c==='post'?(!group&&<Mini r={items[0]} open={()=>viewAd(items[0])}/>):
     c==='grade'?<button className={'grade'+['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'].indexOf(cells.grade)} onClick={e=>{if(n.rec?.detail){e.stopPropagation();n.rec.detail()}}}>{cells.grade}</button>:
     c==='spend'?fmt(cells.spend)+' '+items[0].currency:fmt(cells[c])}</td>)}</tr>,
@@ -94,12 +97,13 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
  <div className="pulse-tools p-3">
- <select aria-label="Cấp hiển thị" value={view} onChange={e=>{choose(e.target.value);go(0);try{localStorage.setItem(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
+ <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{localStorage.setItem(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
+ {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[])}
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
  <label><input type="checkbox" checked={pin} onChange={()=>set({...layout,pin:!pin})}/> Ghim tên</label>
- {(Object.keys(labels) as Col[]).slice(1).filter(c=>c!=='post'&&(advice||!['grade','control','delivery'].includes(c))).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
+ {(Object.keys(labels) as Col[]).slice(1).filter(c=>!['post','control','delivery'].includes(c)&&(advice||c!=='grade')).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
  <button onClick={()=>{const name=prompt('Tên bộ cột')?.trim();if(name&&!Object.hasOwn(presets,name))set({...layout,sets:{...sets,[name]:cols}})}}>Lưu bộ cột</button>
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
@@ -107,9 +111,9 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <div className="ad-scroll"><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
  <colgroup>{cols.map(c=><col key={c} style={{width:width(c)}}/>)}</colgroup>
  <thead><tr>{cols.map(c=><th key={c} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain') as Col,c)}}>
- <button draggable={c!=='name'&&c!=='post'} onDragStart={e=>e.dataTransfer.setData('text/plain',c)} onClick={()=>{order({field:c,dir:c===sort.field?-sort.dir:-1});go(0)}}>{labels[c]}{sort.field===c?sort.dir===1?' ↑':' ↓':''}</button>
+ {c==='control'?<span>Bật/tắt</span>:<><button draggable={c!=='name'&&c!=='post'} onDragStart={e=>e.dataTransfer.setData('text/plain',c)} onClick={()=>{order({field:c,dir:c===sort.field?-sort.dir:-1});go(0)}}>{labels[c]}{sort.field===c?sort.dir===1?' ↑':' ↓':''}</button>
  <span className="resizer" title="Kéo để đổi độ rộng · Nhấn đúp để tự căn" onDoubleClick={()=>resize(c,Math.max(labels[c].length,...roots.map(r=>String(r.cells[c]??'').length))*9+62)}
- onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{handle.onpointermove=null}}}/></th>)}</tr></thead>
+ onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{handle.onpointermove=null}}}/></>}</th>)}</tr></thead>
  <tbody>{roots.slice(index*25,index*25+25).map(n=>render(n,view==='ads'?2:view==='sets'?1:0))}</tbody>
  <tfoot><tr>{cols.map(c=><td key={c}>{fmt(total[c])}</td>)}</tr></tfoot></table></div>
  <footer><span>{index*25+1}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
