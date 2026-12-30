@@ -168,7 +168,11 @@ body .ops .ad-grid .pinned tfoot td:nth-child(2){z-index:4}
 .ops .metric-strip p b{color:#94c3ff;font-size:18px;line-height:1.1}
 .ops .metric-strip:has(>div:nth-child(7)){grid-template-columns:repeat(auto-fit,minmax(152px,1fr))}
 .ops .sync-dates,.ops .sync-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.ops .sync-buttons button{justify-content:center}
+body .ops .sync-buttons button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-radius:10px;font-weight:600}
+body .ops .sync-buttons .sync-meta{background:#245bcb;border:1px solid #477fee;color:#fff}
+body .ops .sync-buttons .sync-meta:hover:enabled{background:#2967df}
+body .ops .sync-buttons .sync-meta svg{display:block;position:static;margin:0;flex:none}
+body .ops .sync-buttons .sync-meta:disabled{opacity:.6;cursor:not-allowed}
 body .ops .sidepanel[aria-label="Kỳ báo cáo và tài khoản"]{inset:0;margin:auto;width:min(530px,96vw);height:fit-content;max-height:92dvh;border:1px solid #34465d;border-radius:18px}
 .ops .panelbody .account-menu>section{position:static;width:100%;max-height:none;margin-top:8px}
 .ops .panelbody .account-list{max-height:26vh;overflow:auto}

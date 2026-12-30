@@ -368,7 +368,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  <div className="sync-dates"><label>Từ ngày<input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
  <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
  <div className="sync-buttons">
- <button disabled={!selection.length||loading||!from||!to||from>to} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={15}/> Đồng bộ Meta</button>
+ <button className="sync-meta" disabled={!selection.length||loading||!from||!to||from>to} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={15}/> Đồng bộ Meta</button>
  <button className="pulse-primary" title="Lọc bằng dữ liệu đã có trên máy" disabled={!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Áp dụng</button>
  </div>
  </fieldset>
