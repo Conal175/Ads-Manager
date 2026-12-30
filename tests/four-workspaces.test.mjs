@@ -8,7 +8,9 @@ test('no duplicate reporting or KPI panel inside campaign management and rules',
  assert.doesNotMatch(manager,/WorkspaceTabs|MetaInsights/);
  assert.doesNotMatch(rules,/WorkspaceTabs|KPI tài chính/);
  assert.match(rules,/<ProductRules/);
- assert.match(read('src/app/products/page.tsx'),/ProductKpiCard/);
+ assert.doesNotMatch(read('src/app/products/page.tsx'),/ProductKpiCard|KpiUpsertModal|KPI/);
+ assert.match(read('src/app/ad-accounts/rules/page.tsx'),/redirect/);
+ assert.doesNotMatch(read('src/components/reports/Operations.tsx'),/KPI|grade/);
 });
 test('selected Drive workflow remains the visible Sheet workflow',()=>{
  const page=read('src/app/creatives/page.tsx');

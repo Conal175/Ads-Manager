@@ -20,7 +20,7 @@ export async function enrich(rows:Raw[],account:string){
     if(validId(video))row.videoId=video;
     if(validId(creative.id))row.creativeId=creative.id;
     if(typeof creative.effective_object_story_id==='string'&&/^\d+_\d+$/.test(creative.effective_object_story_id))row.postId=creative.effective_object_story_id;
-    if(typeof set.optimization_goal==='string')row.optimization_goal=set.optimization_goal;
+    if(!row.optimization_goal&&typeof set.optimization_goal==='string')row.optimization_goal=set.optimization_goal;
     const custom=record(set.promoted_object).custom_event_type;
     if(typeof custom==='string')row.custom_event_type=custom;
    }

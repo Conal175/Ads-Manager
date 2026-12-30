@@ -27,7 +27,7 @@ export function score(spend:number|null,results:number|null,rule:EvaluationRule|
  value<=rule.target*.8?'Rất tốt':value<=rule.target?'Tốt':value<=rule.target*(1+warn/100)?'Theo dõi':value<=rule.target*1.5?'Kém':'Rất kém';
  return {value,grade,status:['Tốt','Rất tốt'].includes(grade)?'đạt':grade==='Theo dõi'?'cần theo dõi':'chưa đạt',reason:reach?'So sánh số người tiếp cận.':'Chi phí bằng '+(value*100/rule.target).toFixed(1)+'% KPI.'};
 }
-export function analyze(ad:Raw,rules:Rules,mapping?:Mapping){
+export function readMetrics(ad:Raw,rules:Rules,mapping?:Mapping){
  const campaign=String(ad.campaign_name??''),name=String(ad.ad_name??''),parsed=identify(campaign);
  const words=campaign.toUpperCase().split(/[^A-Z0-9.-]+/);
  const products=Object.keys(rules).filter(p=>words.includes(p));
@@ -36,21 +36,27 @@ export function analyze(ad:Raw,rules:Rules,mapping?:Mapping){
  const objective=mapping?.objective||meta||(ad.custom_event_type?undefined:parsed.objective);
  const source=mapping?'Gán tay':meta?'Meta':objective?'Tên chiến dịch':'Chưa xác định';
  const currency=String(ad.account_currency||'');
- const rule=objective&&currency==='VND'?rules[product]?.[objective]:undefined;
+
  const spend=count(ad.spend),reach=count(ad.reach),metrics=secondaryMetrics([ad]);
  const views=event(ad,'video_view'),landing=event(ad,'landing_page_view'),purchases=purchaseValue(ad.actions);
  const messages=event(ad,'onsite_conversion.messaging_conversation_started_7d'),registrations=event(ad,'complete_registration');
  const counts={MESS:messages,PURCHASES:purchases,CONVERSION:registrations,TRAFFIC:reach,LPV:landing,LEAD:event(ad,'lead'),ENGAGE:event(ad,'post_engagement'),VIDEO:views,CPM:metrics.impressions===null?null:metrics.impressions/1000};
  const results=objective?counts[objective]:null;
- const evaluation=score(spend,results,rule,objective==='TRAFFIC');
  const codes=name.toUpperCase().split('_').filter(x=>/^M\d+$/.test(x));
  const code=typeof ad.mediaCode==='string'?ad.mediaCode:codes.length===1?codes[0]:undefined;
- const status=!objective||!product?'cần kiểm tra':evaluation.status;
- const reason=!objective||!product?'Gán sản phẩm và mục tiêu cho chiến dịch.':currency!=='VND'?'Chưa có KPI theo đơn vị tiền này.':evaluation.reason;
- return {campaign,name,product,objective:objective||'',currency,spend,reach,results,status,reason,source,grade:evaluation.grade,purchases,registrations,messages,
-  target:rule?.target??null,value:evaluation.value,min:rule?.minSpend??null,code,views,landing,videoId:String(ad.videoId||''),creativeId:String(ad.creativeId||''),postId:String(ad.postId||''),
+ return {campaign,name,product,objective:objective||'',currency,spend,reach,results,source,purchases,registrations,messages,
+  engagement:counts.ENGAGE,leads:counts.LEAD,thruplay:event(ad,'video_view','video_thruplay_watched_actions'),code,views,landing,videoId:String(ad.videoId||''),creativeId:String(ad.creativeId||''),postId:String(ad.postId||''),
   watched:[25,50,75,95].map(n=>event(ad,'video_view','video_p'+n+'_watched_actions')),
   id:String(ad.ad_id||''),campaignId:String(ad.campaign_id||''),set:String(ad.adset_name||''),...metrics};
+}
+export function analyze(ad:Raw,rules:Rules,mapping?:Mapping){
+ const row=readMetrics(ad,rules,mapping);
+ const {product,objective,currency,spend,results}=row;
+ const rule=objective&&currency==='VND'?rules[product]?.[objective as Goal]:undefined;
+ const evaluation=score(spend,results,rule,objective==='TRAFFIC');
+ const status=!objective||!product?'cần kiểm tra':evaluation.status;
+ const reason=!objective||!product?'Gán sản phẩm và mục tiêu cho chiến dịch.':currency!=='VND'?'Chưa có KPI theo đơn vị tiền này.':evaluation.reason;
+ return {...row,status,reason,grade:evaluation.grade,target:rule?.target??null,value:evaluation.value,min:rule?.minSpend??null};
 }
 export type Line=ReturnType<typeof analyze>&{account:string;file?:string};
 export function sum(rows:Line[],field:keyof Line){

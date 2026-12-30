@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
-test('overview reads only stored media and keeps actions separate without live Meta pulls',()=>{
+test('overview keeps stored media and actions separate',()=>{
  const page=read('src/app/page.tsx'), ui=read('src/components/reports/StoredMediaOverview.tsx');
- assert.match(page,/StoredMediaOverview/);assert.doesNotMatch(page,/ActionCenter/);assert.doesNotMatch(page,/CampaignOverview|OverviewTabs/);
+ assert.doesNotMatch(page,/StoredMediaOverview/);assert.match(page,/mode="home"/);assert.doesNotMatch(page,/ActionCenter/);assert.doesNotMatch(page,/CampaignOverview|OverviewTabs/);
  assert.match(ui,/action:'storedAccounts'/);assert.match(ui,/latestOnly/);assert.doesNotMatch(ui,/ad-management|action:'sync'|action:'insights'/);
  const api=read('src/app/api/meta/evaluation/route.ts');const accounts=api.slice(api.indexOf("if(body.action==='storedAccounts')"),api.indexOf("if(body.action==='rules')"));
  assert.match(accounts,/identity.role==='admin'/);assert.match(accounts,/meta_ad_account_grants/);assert.match(accounts,/g\.user_id=\$1/);assert.match(accounts,/public.meta_media_periods/);

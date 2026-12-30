@@ -69,6 +69,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if(body.catalogOnly===true){
+      if(!/^[A-Z0-9._-]{1,40}$/.test(code)||name.length>200||String(body.category||'').length>200)
+        return NextResponse.json({error:'Kiểm tra mã, tên và danh mục.'},{status:400});
+      const [product]=await db.insert(products).values({code,name,category:String(body.category||'Sản phẩm mới'),status:'active',dailyBudgetTarget:0,weeklyBudgetTarget:0,monthlyBudgetTarget:0}).returning();
+      return NextResponse.json({product});
+    }
     const effectiveFrom = String(body.effectiveFrom || getTodayIso());
     const input = parseKpiInput(body);
     if (!input || !isValidDate(effectiveFrom)) return NextResponse.json({ error: "Thông số KPI hoặc ngày hiệu lực không hợp lệ." }, { status: 400 });

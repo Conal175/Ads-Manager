@@ -15,7 +15,7 @@ export async function GET(req:Request){
   try{
    await fetchPeriod(scope,yesterday,yesterday);
    const {lines}=await readOps([scope],yesterday+'_'+yesterday);
-   if(data.notify){const delivery=await dispatchTelegramAlert({streamType:'realtime',alertCategory:'daily_summary',title:'Quảng cáo '+yesterday,body:'TKQC '+scope+' · '+lines.length+' quảng cáo · '+lines.filter((r:{status:string})=>r.status==='chưa đạt').length+' chưa đạt KPI',deepLinkPath:'/actions',dedupKey:'daily-'+scope+yesterday,dedupWindowMinutes:1440});if(!delivery.skipped&&delivery.alert?.deliveryStatus!=='sent')throw Error('delivery')}
+   if(data.notify){const delivery=await dispatchTelegramAlert({streamType:'realtime',alertCategory:'daily_summary',title:'Quảng cáo '+yesterday,body:'TKQC '+scope+' · '+lines.length+' quảng cáo · '+lines.filter(r=>r.objective).length+' đã xác định loại kết quả',deepLinkPath:'/ad-accounts/evaluation',dedupKey:'daily-'+scope+yesterday,dedupWindowMinutes:1440});if(!delivery.skipped&&delivery.alert?.deliveryStatus!=='sent')throw Error('delivery')}
    await pool.query("update public.ops_records set data=data||$2::jsonb,updated_at=now() where kind='schedule' and scope=$1",[scope,JSON.stringify({last:yesterday,error:false})]);
   }catch{await pool.query("update public.ops_records set data=data||'{\"error\":true}'::jsonb,updated_at=now() where kind='schedule' and scope=$1",[scope])}
  }

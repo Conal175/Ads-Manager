@@ -9,7 +9,7 @@ import { AppShell } from "@/components/AppShell";
 export const metadata: Metadata = {
   title: "AdsPulse OS — Điều hành Meta Ads & Đối soát Lợi nhuận thực",
   description:
-    "Trung tâm giám sát Tài sản Meta, KPI Tài chính theo phiên bản, Kho Creative Drive & Post ID, Trình Lên Ads 3 luồng PAUSED, Báo cáo đa tầng và AI Briefing.",
+    "Trung tâm giám sát Tài sản Meta, Báo cáo quảng cáo, Kho Creative Drive & Post ID, Trình Lên Ads 3 luồng PAUSED, Báo cáo đa tầng và AI Briefing.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
