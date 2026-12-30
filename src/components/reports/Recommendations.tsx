@@ -71,7 +71,7 @@ export function Recommendations({rows,names,period,locked,daily,report,uid}:{uid
  <select value={delivery} onChange={e=>setDelivery(e.target.value)}><option value="">Mọi trạng thái</option><option value="ACTIVE">Đang bật</option><option value="PAUSED">Tạm dừng</option></select>
  <select value={filter} onChange={e=>show(e.target.value)}><option value="">Mọi đề xuất</option>{unique(assessed.map(x=>x.label)).map(x=><option key={x}>{x}</option>)}</select>
  <Ranges values={range} change={setRange}/>
- <button onClick={()=>{localStorage.setItem('advice-filter:'+uid,JSON.stringify({account,goal,filter,delivery,range,product}));note('Đã lưu bộ lọc.')}}>Lưu bộ lọc</button>
+ <button onClick={()=>{preference('advice-filter:'+uid,JSON.stringify({account,goal,filter,delivery,range,product}));note('Đã lưu bộ lọc.')}}>Lưu bộ lọc</button>
  <button onClick={()=>{const raw=localStorage.getItem('advice-filter:'+uid);if(raw){const v=JSON.parse(raw);pick(accounts.includes(v.account)?v.account:'');choose(options.includes(v.goal)?v.goal:'');show(v.filter);setDelivery(v.delivery);setRange(v.range);sku(v.product);log([])}}}>Dùng bộ đã lưu</button>
  <button onClick={()=>{pick('');choose('');sku('');show('');rate('');setRange({});setDelivery('');search('');log([])}}>Xóa lọc</button></Popup>
  <button disabled={!ready} onClick={()=>edit(true)}>Quản lý quy tắc</button>
@@ -116,3 +116,5 @@ function Trend({rows,daily}:{rows:Row[];daily:Day[]}){
  const max=Math.max(1,...values.map(x=>x.spend||0));
  return values.length?<section>Chi tiêu theo ngày<div className="spendbars">{values.map(x=><i key={x.date} title={x.date+' · '+fmt(x.spend)} style={{height:100*(x.spend||0)/max+'%'}}/>)}</div></section>:null
 }
+
+import {preference} from "@/lib/report-device";

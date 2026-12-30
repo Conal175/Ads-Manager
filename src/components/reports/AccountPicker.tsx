@@ -5,7 +5,7 @@ export function AccountPicker({items,selected,onChange,reload,uid,loading}:{item
  const [groups,set]=useState<{name:string;ids:string[]}[]>([]);
  const storage='ads-groups:'+uid;
  useEffect(()=>{try{set(JSON.parse(localStorage.getItem(storage)||'[]'))}catch{}},[storage]);
- function persist(next:typeof groups){set(next);try{localStorage.setItem(storage,JSON.stringify(next))}catch{}}
+ function persist(next:typeof groups){set(next);try{preference(storage,JSON.stringify(next))}catch{}}
  const shown=items.filter(a=>(!active||a.status===1)&&(a.name+' '+a.id).toLowerCase().includes(q.trim().toLowerCase()));
  return <details className="account-menu" onToggle={e=>{if(e.currentTarget.open&&!items.some(a=>a.status!==undefined)&&!loading)reload()}}>
  <summary>{selected.length?'Đã chọn '+selected.length+' tài khoản':'Chọn tài khoản'} ▾</summary>
@@ -18,3 +18,5 @@ export function AccountPicker({items,selected,onChange,reload,uid,loading}:{item
  <button onClick={e=>e.currentTarget.closest('details')!.open=false}>Xong</button></div>
  </section></details>
 }
+
+import {preference} from "@/lib/report-device";

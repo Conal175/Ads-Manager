@@ -49,9 +49,16 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const {widths,pin,sets}=layout;
  const cols:Col[]=['control','name','post','delivery',...layout.cols.filter(c=>!['control','name','post','delivery'].includes(c))];
  const [preview,viewAd]=useState<Row|null>(null);
- useEffect(()=>{const timer=setTimeout(()=>{try{localStorage.setItem(storage,JSON.stringify(layout))}catch{}},100);return()=>clearTimeout(timer)},[layout,storage]);
+ const [dragging,drag]=useState(false);
+ useEffect(()=>{if(dragging)return;const timer=setTimeout(()=>{try{preference(storage,JSON.stringify(layout))}catch{}},100);return()=>clearTimeout(timer)},[layout,storage,dragging]);
  const [sort,order]=useState<{field:Col;dir:number}>({field:'spend',dir:-1});
- const [expanded,expand]=useState(new Set<string>());
+ const [expanded,expand]=useState<Set<string>>(()=>{try{return new Set(JSON.parse(sessionStorage.getItem(storage+':open')||'[]'))}catch{return new Set()}});
+ const scroll=useRef<HTMLDivElement>(null);
+ useEffect(()=>{try{sessionStorage.setItem(storage+':open',JSON.stringify([...expanded]))}catch{}},[storage,expanded]);
+ useEffect(()=>{try{
+  const [x,y]=JSON.parse(sessionStorage.getItem(storage+':scroll')||'[0,0]');
+  scroll.current?.scrollTo(x,y)
+ }catch{}},[storage]);
  const dialog=useRef<HTMLDialogElement>(null);
  const active=rows.find(r=>key(r)===selected);
  useEffect(()=>{if(active&&!dialog.current?.open)dialog.current?.showModal()},[active]);
@@ -97,7 +104,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
  <div className="pulse-tools p-3">
- <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{localStorage.setItem(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
+ <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{preference(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
  {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[])}
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
@@ -108,12 +115,12 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
  {new Set(rows.map(r=>r.currency)).size>1&&<p className="px-3 pb-2">Nhiều đơn vị tiền · Lọc theo tài khoản để xem tổng chi phí.</p>}
- <div className="ad-scroll"><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
+ <div className="ad-scroll" ref={scroll} onScroll={e=>{try{sessionStorage.setItem(storage+':scroll',JSON.stringify([e.currentTarget.scrollLeft,e.currentTarget.scrollTop]))}catch{}}}><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
  <colgroup>{cols.map(c=><col key={c} style={{width:width(c)}}/>)}</colgroup>
  <thead><tr>{cols.map(c=><th key={c} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain') as Col,c)}}>
  {c==='control'?<span>Bật/tắt</span>:<><button draggable={c!=='name'&&c!=='post'} onDragStart={e=>e.dataTransfer.setData('text/plain',c)} onClick={()=>{order({field:c,dir:c===sort.field?-sort.dir:-1});go(0)}}>{labels[c]}{sort.field===c?sort.dir===1?' ↑':' ↓':''}</button>
  <span className="resizer" title="Kéo để đổi độ rộng · Nhấn đúp để tự căn" onDoubleClick={()=>resize(c,Math.max(labels[c].length,...roots.map(r=>String(r.cells[c]??'').length))*9+62)}
- onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{handle.onpointermove=null}}}/></>}</th>)}</tr></thead>
+ onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);drag(true);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{drag(false);handle.onpointermove=null}}}/></>}</th>)}</tr></thead>
  <tbody>{roots.slice(index*25,index*25+25).map(n=>render(n,view==='ads'?2:view==='sets'?1:0))}</tbody>
  <tfoot><tr>{cols.map(c=><td key={c}>{fmt(total[c])}</td>)}</tr></tfoot></table></div>
  <footer><span>{index*25+1}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
@@ -165,3 +172,5 @@ function Preview({r,close}:{r:Row;close:()=>void}){
  <PostLink r={data?.postId?{...r,postId:data.postId}:r}/>
  </Panel>
 }
+
+import {preference} from "@/lib/report-device";

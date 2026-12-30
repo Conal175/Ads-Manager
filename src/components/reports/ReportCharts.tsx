@@ -10,7 +10,7 @@ export function ReportCharts({rows,old,daily,open,names,uid,refreshMedia,locked}
  const storage='charts-v1:'+uid;
  const [loaded,ready]=useState(false);
  useEffect(()=>{try{const raw=localStorage.getItem(storage);if(raw){const v=JSON.parse(raw);change(v.mode);setLevel(v.level);setMetric(v.metric);count(v.limit);threshold(v.min);choose(v.segment);media(v.format);right(v.panel)}}catch{}ready(true)},[storage]);
- useEffect(()=>{if(loaded)try{localStorage.setItem(storage,JSON.stringify({mode,level,metric,limit,min,segment,format,panel}))}catch{}},[loaded,storage,mode,level,metric,limit,min,segment,format,panel]);
+ useEffect(()=>{if(loaded)try{preference(storage,JSON.stringify({mode,level,metric,limit,min,segment,format,panel}))}catch{}},[loaded,storage,mode,level,metric,limit,min,segment,format,panel]);
  const group=(r:Row)=>JSON.stringify([r.objective,r.currency,r.indicator]);
  const candidates=rows.filter(r=>r.objective&&r.objective!=='Nhiều loại'&&r.currency&&(!account||account===r.account)&&(!sku||sku===r.product)&&(mode==='video'?formatOf(r)==='Video':!format||(format==='video'?formatOf(r)==='Video':formatOf(r)==='Ảnh')));
  const options=unique(candidates.map(group)).sort((a,b)=>candidates.filter(r=>group(r)===b&&r.results).length-candidates.filter(r=>group(r)===a&&r.results).length);
@@ -110,3 +110,5 @@ function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;ref
  </Panel>}
  </div>
 }
+
+import {preference} from "@/lib/report-device";

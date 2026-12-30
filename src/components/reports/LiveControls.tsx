@@ -18,7 +18,7 @@ function merge(prev:States,next:States){
  return copy;
 }
 type Part={deliveryStates?:States;canManage?:boolean;started?:string;loaded:{account:string;time:string}[]};
-export function useDelivery(rows:Row[],parts:Part[],visible:boolean,locked:boolean){
+export function useDelivery(rows:Row[],parts:Part[],visible:boolean,locked:boolean,uid:string){
  const [live,setLive]=useState<States>({}),[grants,grant]=useState<Record<string,boolean>>({});
  const [notice,note]=useState(''),[time,stamp]=useState(0),[refreshing,setRefreshing]=useState(false);
  const [pending,confirm]=useState<{items:Target[];status:string}|null>(null);
@@ -78,13 +78,7 @@ export function useDelivery(rows:Row[],parts:Part[],visible:boolean,locked:boole
    }else if(missing)note('Một số trạng thái liên quan chưa cập nhật.');
   }finally{running.current=false;setRefreshing(false)}
  }
- useEffect(()=>{
-  if(!visible||locked||!rows.length)return;
-  const check=()=>void refresh();
-  const timer=setTimeout(check,300),interval=setInterval(check,15000);
-  document.addEventListener('visibilitychange',check);window.addEventListener('focus',check);
-  return()=>{clearTimeout(timer);clearInterval(interval);document.removeEventListener('visibilitychange',check);window.removeEventListener('focus',check)}
- },[visible,signature,locked]);
+ useEffect(()=>{if(uid&&Object.keys(live).length)void patchDelivery(uid,live).catch(()=>{})},[live,uid]);
  useEffect(()=>{confirm(null);fail([]);report('')},[signature,visible]);
  const allowed=(x:Target)=>!!access[x.accountId]&&!!x.id&&['ACTIVE','PAUSED'].includes(x.expectedStatus);
  async function prepare(items:Target[],status:string){
@@ -135,11 +129,12 @@ export function useDelivery(rows:Row[],parts:Part[],visible:boolean,locked:boole
   await refresh(true,items);
  }
  const disabled=locked||saving;
+ const lastCheck=time?'Trạng thái Meta · '+new Date(time).toLocaleTimeString('vi-VN'):'Trạng thái từ bản lưu';
  const tools=<>
- <div className="pulse-tools"><small role="status">{refreshing?'Đang cập nhật trạng thái…':time?'Trạng thái Meta · '+new Date(time).toLocaleTimeString('vi-VN'):'Trạng thái từ bản lưu'} {notice}</small>
+ {(refreshing||notice||progress||errors.length>0)&&<div className="pulse-tools"><small role="status">{refreshing?'Đang cập nhật trạng thái…':''} {notice}</small>
  {progress&&<span role="status">{progress}</span>}
  {errors.length>0&&<details><summary>{errors.length} chưa thành công</summary>{errors.map(x=><p key={x.item.key}>{x.item.name} · {x.item.id} · {x.message}</p>)}
- <button disabled={disabled} onClick={()=>prepare(errors.map(x=>x.item),errors[0].status)}>Thử lại các mục lỗi</button></details>}</div>
+ <button disabled={disabled} onClick={()=>prepare(errors.map(x=>x.item),errors[0].status)}>Thử lại các mục lỗi</button></details>}</div>}
  {pending&&<Panel title={(pending.status==='ACTIVE'?'Bật':'Tạm dừng')+' trên Meta · '+pending.items.length+' mục'} close={()=>confirm(null)}>
  {errors.length>0&&<p>Đã loại {errors.length} mục chưa xác minh hoặc có thay đổi. Chỉ gửi danh sách dưới đây.</p>}
  <strong>{pending.status==='ACTIVE'?'Có thể phát sinh chi phí theo ngân sách hiện tại.':'Phân phối của các mục này và cấp dưới sẽ dừng.'}</strong>
@@ -147,7 +142,7 @@ export function useDelivery(rows:Row[],parts:Part[],visible:boolean,locked:boole
  {pending.items.map(x=><section key={x.key}><b>{levels[x.level]} · {x.name}</b><p>TK {x.accountId} · ID {x.id}</p></section>)}
  <div className="pulse-tools"><button onClick={()=>confirm(null)}>Hủy</button><button disabled={disabled} className="pulse-primary" onClick={submit}>Xác nhận {pending.status==='ACTIVE'?'bật':'tạm dừng'}</button></div></Panel>}
  </>;
- return {lines,tools,refresh,allowed,prepare,disabled,saving,revision,signature};
+ return {lines,lastCheck,tools,refresh,allowed,prepare,disabled,saving,revision,signature};
 }
 export const DeliveryContext=createContext<ReturnType<typeof useDelivery>|null>(null);
 export function useSwitches(){
@@ -184,3 +179,5 @@ export function useSwitches(){
  }
  return {cell,toolbar,checked,clear:()=>set(new Map())};
 }
+
+import {patchDelivery} from "@/lib/report-device";
