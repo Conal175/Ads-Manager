@@ -40,8 +40,14 @@ const presets:Record<string,Col[]>={
  'Video':['name','spend','views','hook','p25','p50','p75','p95','thruplay','retention'],
  'Phân phối':['name','spend','reach','impressions','frequency','cpm']};
 type Layout={cols:Col[];widths:Partial<Record<Col,number>>;pin:boolean;sets:Record<string,Col[]>};
-export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
+export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
  const switches=useSwitches();
+ const [objective,setObjective]=useState('');
+ const resultType=(r:Row)=>r.objective||'Chưa xác định';
+ const options=[...new Set(sourceRows.map(resultType))].sort((a,b)=>a.localeCompare(b,'vi'));
+ const rows=objective?sourceRows.filter(r=>resultType(r)===objective):sourceRows;
+ const accountNames={...names};
+ for(const row of sourceRows)if(row.accountName&&row.accountName!==row.account)accountNames[row.account]=row.accountName;
  const [reason,explain]=useState<{name:string;grade:string;why:string}|null>(null);
  const [page,go]=useState(0),[view,choose]=useState('tree');
  const storage=(advice?'advice-layout-1:':'report-layout-2:')+uid+':'+video;
@@ -111,9 +117,14 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const total={...stats(rows),...(multiple?{results:null,value:null}:{results:totals[0]?.results??null,value:totals[0]?.value??null}),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
  {reason&&<Panel title={reason.name} close={()=>explain(null)}><strong className={'grade'+grades.indexOf(reason.grade)}>{reason.grade}</strong><p>{reason.why}</p></Panel>}
- <div className="pulse-tools p-3">
+ <div className="pulse-tools table-actions p-3">
  <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{preference(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
- {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[])}
+ <select aria-label="Loại kết quả" value={objective} onChange={e=>{switches.clear();setObjective(e.target.value);go(0);select('');expand(new Set())}}>
+ <option value="">Tất cả loại kết quả</option>
+ {objective&&!options.includes(objective)&&<option value={objective}>{objective} (0)</option>}
+ {options.map(name=><option key={name} value={name}>{name}</option>)}
+ </select>
+ {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[],accountNames)}
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
@@ -123,6 +134,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
  {new Set(rows.map(r=>r.currency)).size>1&&<p className="px-3 pb-2">Nhiều đơn vị tiền · Lọc theo tài khoản để xem tổng chi phí.</p>}
+ {!rows.length&&objective&&<p className="px-3 pb-2">Không có bài phù hợp. <button onClick={()=>{switches.clear();setObjective('');go(0)}}>Xóa lọc loại kết quả</button></p>}
  <div className="ad-scroll" ref={scroll} onScroll={e=>{try{sessionStorage.setItem(storage+':scroll',JSON.stringify([e.currentTarget.scrollLeft,e.currentTarget.scrollTop]))}catch{}}}><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
  <colgroup>{cols.map(c=><col key={c} style={{width:width(c)}}/>)}</colgroup>
  <thead><tr>{cols.map(c=><th key={c} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain') as Col,c)}}>

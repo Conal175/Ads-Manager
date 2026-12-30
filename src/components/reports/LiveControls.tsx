@@ -148,6 +148,7 @@ export const DeliveryContext=createContext<ReturnType<typeof useDelivery>|null>(
 export function useSwitches(){
  const context=useContext(DeliveryContext);
  const [checked,set]=useState<Map<string,Target>>(new Map());
+ const [bulk,showBulk]=useState(false);
  const [account,restrict]=useState(''),[campaign,filter]=useState('');
  useEffect(()=>{set(new Map());restrict('');filter('')},[context?.signature,context?.revision]);
  function cell(item:Target){
@@ -159,7 +160,7 @@ export function useSwitches(){
   <button type="button" role="switch" aria-checked={on} aria-label={levels[item.level]+' · '+item.name} title={!known?'Chưa xác minh công tắc':!allowed?'Chỉ xem':on?'Tạm dừng':'Bật'} className={'live-toggle'+(!known?' unknown':'')} disabled={!allowed||context?.disabled} onClick={()=>context?.prepare([item],on?'PAUSED':'ACTIVE')}>{!known?'?':null}</button>
   </div>
  }
- function toolbar(items:Target[],poor:Target[],tree:Row[]){
+ function toolbar(items:Target[],poor:Target[],tree:Row[],names:Record<string,string>){
   if(!context)return null;
   const available=new Map(items.map(x=>[x.key,x]));
   if(checked.size)for(const row of tree)for(const level of [1,2]){
@@ -170,14 +171,17 @@ export function useSwitches(){
   const ids=[...new Set(items.map(x=>x.accountId))];
   const campaigns=[...new Map(items.filter(x=>!account||x.accountId===account).map(x=>[x.campaignId,x.campaignName])).entries()];
   const pick=(list:Target[])=>set(new Map(list.map(x=>[x.key,x])));
-  return <><details><summary>Chọn hàng loạt · {levels[items[0]?.level||0]}</summary><div className="pulse-tools">
-  <select aria-label="Tài khoản chọn hàng loạt" value={account} onChange={e=>{restrict(e.target.value);filter('')}}><option value="">Mọi tài khoản</option>{ids.map(id=><option key={id}>{id}</option>)}</select>
-  <select aria-label="Chiến dịch chọn hàng loạt" value={campaign} onChange={e=>filter(e.target.value)}><option value="">Mọi chiến dịch</option>{campaigns.map(([id,name])=><option value={id} key={id}>{name} · {id}</option>)}</select>
+  const accountLabel=(id:string)=>names[id]&&names[id]!==id?names[id]+' · '+id:id;
+  return <><button type="button" aria-expanded={bulk} onClick={()=>showBulk(!bulk)}>Chọn hàng loạt {bulk?'▴':'▾'}</button>
+  {bulk&&<div className="bulk-scope">
+  <strong>{levels[items[0]?.level||0]}</strong>
+  <select title={account?accountLabel(account):"Mọi tài khoản"} aria-label="Tài khoản chọn hàng loạt" value={account} onChange={e=>{pick([]);restrict(e.target.value);filter('')}}><option value="">Mọi tài khoản</option>{ids.map(id=><option key={id} value={id}>{accountLabel(id)}</option>)}</select>
+  <select aria-label="Chiến dịch chọn hàng loạt" value={campaign} onChange={e=>{pick([]);filter(e.target.value)}}><option value="">Mọi chiến dịch</option>{campaigns.map(([id,name])=><option value={id} key={id}>{name} · {id}</option>)}</select>
   <button onClick={()=>pick(scope)}>Chọn cả {scope.length} mục</button>
-  {!!poor.length&&<button onClick={()=>pick(scope.filter(x=>poor.some(y=>x.key===y.key)))}>Chọn kém hiệu quả</button>}</div></details>
-  {!!selected.length&&<div className="pulse-tools"><b>Đã chọn {selected.length}</b>{['ACTIVE','PAUSED'].map(s=><button key={s} disabled={context.disabled||!selected.some(x=>x.expectedStatus!==s)} onClick={()=>context.prepare(selected,s)}>{s==='ACTIVE'?'Bật':'Tạm dừng'}</button>)}<button onClick={()=>pick([])}>Bỏ chọn</button></div>}</>
+  {!!poor.length&&<button onClick={()=>pick(scope.filter(x=>poor.some(y=>x.key===y.key)))}>Chọn kém hiệu quả</button>}</div>}
+  {!!selected.length&&<div className="pulse-tools bulk-selected"><b>Đã chọn {selected.length}</b>{['ACTIVE','PAUSED'].map(s=><button key={s} disabled={context.disabled||!selected.some(x=>x.expectedStatus!==s)} onClick={()=>context.prepare(selected,s)}>{s==='ACTIVE'?'Bật':'Tạm dừng'}</button>)}<button onClick={()=>pick([])}>Bỏ chọn</button></div>}</>
  }
- return {cell,toolbar,checked,clear:()=>set(new Map())};
+ return {cell,toolbar,checked,clear:()=>{set(new Map());restrict("");filter("")}};
 }
 
 import {patchDelivery} from "@/lib/report-device";

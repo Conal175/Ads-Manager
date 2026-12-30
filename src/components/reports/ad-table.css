@@ -199,3 +199,13 @@ body .ops .period-presets button[aria-pressed=true],body .ops .period-presets bu
 body .ops .ratings button{padding:12px 10px;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:1320px){.ops .ratings{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:760px){.ops .ratings{grid-template-columns:repeat(2,minmax(0,1fr))}}
+body .ops .table-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+body .ops .table-actions>:is(button,select),body .ops .bulk-scope>:is(button,select){min-width:0;max-width:100%;height:38px;margin:0;text-overflow:ellipsis}
+body .ops .table-actions>button:last-of-type{margin-left:auto}
+body .ops .table-actions>button[aria-expanded=true]{color:#75e4ca;border-color:#308779;background:#14342f}
+.ops .bulk-scope,.ops .bulk-selected{order:2;flex:0 0 100%;min-width:0;align-items:center;gap:10px;border-top:1px solid #304156;padding-top:10px}
+.ops .bulk-scope{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto}
+.ops .bulk-scope strong{color:#aabbcf}
+body .ops .bulk-scope select{width:100%}
+@media(max-width:1150px){.ops .bulk-scope{grid-template-columns:repeat(2,minmax(0,1fr))}.ops .bulk-scope strong{grid-column:1/-1}}
+@media(max-width:680px){.ops .bulk-scope{grid-template-columns:minmax(0,1fr)}body .ops .table-actions>:is(button,select){flex:1 1 45%;justify-content:center}}
