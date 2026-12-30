@@ -18,3 +18,16 @@ test('Meta media parser ignores untrusted URLs and separates dynamic creatives',
  assert.equal(creativeMedia({asset_feed_spec:{videos:[{video_id:'21'}],images:[{}]}}).mediaType,'Hỗn hợp');
  assert.equal(creativeMedia({video_id:'123',thumbnail_url:'https://s.fbcdn.net/t'}).thumbnail,'https://s.fbcdn.net/t');
 });
+import {goalResults} from '../src/lib/report-media';
+test('objective costs weight all spend, separate events and mark missing results',()=>{
+ const row={...reportLine({campaign_id:'1',account_currency:'VND'}),objective:'Đăng ký',results:2,spend:200};
+ const rows=[row,{...row,results:1,spend:400},{...row,objective:'Mua hàng',results:0}];
+ const [reg,sale]=goalResults(rows,'Chuyển đổi');
+ assert.equal(reg.results,3);assert.equal(reg.cost,200);assert.equal(sale.results,0);assert.equal(sale.cost,null);
+ assert.equal(goalResults([row,{...row,results:null}],'Chuyển đổi')[0].partial,true);
+});
+test('reach never adds ad reach across campaigns or overlapping ads',()=>{
+ const row={...reportLine({campaign_id:'1',account_currency:'VND'}),objective:'Tiếp cận',results:100,spend:200};
+ const data=goalResults([row,row,{...row,campaignId:'2'}],'Nhận biết');
+ assert.equal(data.length,2);assert.equal(data[0].results,null);assert.equal(data[1].cost,2);
+});

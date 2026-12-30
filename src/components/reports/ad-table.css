@@ -128,3 +128,14 @@ body .ops .trend-switch button[aria-pressed=true]{color:#75efce;background:#133b
 .spend-item b{text-align:right}
 @media(max-width:900px){.split-spend{grid-template-columns:1fr;gap:18px}.ops .ranked em{display:none}body .ops .ranked{grid-template-columns:minmax(0,1fr) auto}}
 body .ops button.media-filter{padding:0;text-align:left;color:#79dec9;border:none;min-height:24px;background:transparent;justify-content:flex-start}
+.ops .split-spend{grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:24px}
+.goal-scroll{overflow:auto}
+.ops .goal-summary{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+body .ops .goal-summary :is(th,td){padding:7px 5px;min-width:0;text-align:right;border-bottom:1px solid #29384c;white-space:nowrap}
+body .ops .goal-summary th:first-child{text-align:left}
+.goal-summary th i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+.goal-summary th small{max-width:165px;padding-left:16px;text-overflow:ellipsis;overflow:hidden;font-weight:400}
+.goal-summary thead,.goal-summary [colspan]{color:#aabbd1;font-size:11px}
+.goal-summary td:nth-child(4),.goal-summary td:nth-child(5){color:#72e5cb;font-weight:600}
+.ops .goal-scroll>small{white-space:normal;margin-top:8px}
+@media(max-width:1050px){.ops .split-spend{grid-template-columns:1fr}}

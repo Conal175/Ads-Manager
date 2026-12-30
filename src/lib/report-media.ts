@@ -40,3 +40,32 @@ export function allocation(rows:Row[],by:(r:Row)=>string){
  }
  return {total,missing,parts:Array.from(sums,([label,value])=>({label,value,percent:total?100*value/total:0})).sort((a,b)=>b.value-a.value)};
 }
+
+import {groupRows} from './report-tree';
+export function goalResults(rows:Row[],label:string){
+ const buckets=new Map<string,Row[]>();
+ for(const r of rows){
+  if(objectiveOf(r)!==label||r.spend==null||r.spend<0)continue;
+  const key=JSON.stringify([r.objective,r.indicator,r.currency,...(r.objective==='Tiếp cận'?[r.account,r.campaignId||r.id]:[])]);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key)!.push(r);
+ }
+ return Array.from(buckets,([key,items])=>{
+  const first=items[0],reach=first.objective==='Tiếp cận';
+  const spend=items.reduce((n,r)=>n+r.spend!,0);
+  let count=0,known=false,partial=false;
+  if(label!=='Chưa rõ')for(const group of groupRows(items,0)){
+   if(group.objective===first.objective&&group.results!=null){
+    count+=group.results;known=true;
+   }else if(!reach){
+    for(const r of group.items){
+     if(r.results!=null){count+=r.results;known=true}
+     else if(r.spend)partial=true;
+    }
+   }
+  }
+  const results=known?count:null;
+  const title=label==='Chưa rõ'?'':reach?'Tiếp cận · '+(first.campaign||first.campaignId):first.objective;
+  return {key,title,spend,results,cost:results?spend/results:null,partial:known&&partial};
+ }).sort((a,b)=>b.spend-a.spend);
+}
