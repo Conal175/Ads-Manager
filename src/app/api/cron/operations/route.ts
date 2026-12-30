@@ -6,6 +6,8 @@ export const maxDuration=60;
 export async function GET(req:Request){
  if(!process.env.CRON_SECRET||req.headers.get('authorization')!=='Bearer '+process.env.CRON_SECRET)return new Response(null,{status:403});
  const start=Date.now();
+ // Only regenerable cache rows. Leave report_latest, preferences, audit and saved evaluations intact.
+ await pool.query("delete from public.ops_records where kind in ('creative_media','snapshot') and updated_at < now()-interval '90 days'").catch(()=>console.warn('Cache maintenance deferred'));
  const jobs=await pool.query("select scope,ref from public.ops_records where kind='comment' and data->>'state'='queued' and (data->>'when')::timestamptz<=now() order by updated_at limit 10");
  for(const job of jobs.rows){if(Date.now()-start>35000)break;await deliver(job.scope,job.ref)}
  const yesterday=new Date(Date.now()-17*3600000).toISOString().slice(0,10);

@@ -1,3 +1,7 @@
+import {enrich} from '@/lib/ops-enrich';
+import {freshImage} from '@/lib/creative-cache';
+import type {Row} from '@/lib/meta-report';
+import type {Raw} from '@/lib/ops-analysis';
 import {validRule} from '@/lib/campaign-advice';
 import {extraGoals} from '@/lib/report-identity';
 import {validSale} from '@/lib/ops-sales';
@@ -53,6 +57,29 @@ export async function POST(req:Request){
    if(!Array.isArray(selected)||!selected.length||!selected.every(id=>validId(id)&&(admin||all.includes(id))))return fail('Kiểm tra danh sách.');
    await saveRecord('report_prefs',user.id,'current',{selected,since,until});
    return Response.json({ok:true});
+  }
+  if(action==='refreshMedia'&&account&&typeof revision==='string'){
+   const saved=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
+   const current=saved.rows[0]?.data;
+   if(!current||current.since!==since||current.until!==until)return fail('Báo cáo đã thay đổi. Tải lại trang.');
+   const lines:Row[]=current.lines;
+   const raw:Raw[]=lines.filter(r=>r.account===account&&(!r.mediaType||!freshImage(r.thumbnail))).map(r=>({ad_id:r.id,adset_id:r.setId,campaign_id:r.campaignId}));
+   if(!raw.length)return Response.json({lines,checked:0,updated:0});
+   await enrich(raw,account,true);
+   const media=new Map(raw.map(r=>[r.ad_id,r]));
+   let updated=0;
+   const next=lines.map(row=>{
+    const m=media.get(row.id);
+    if(!m||!validId(m.creativeId)||row.creativeId&&row.creativeId!==m.creativeId)return row;
+    const patch={creativeId:m.creativeId,mediaType:String(m.mediaType||row.mediaType||''),thumbnail:freshImage(m.thumbnail)||row.thumbnail||'',videoId:String(m.videoId||row.videoId||''),postId:String(m.postId||row.postId||'')};
+    if(Object.entries(patch).every(([k,v])=>v===(row[k as keyof Row]||'')))return row;
+    updated++;return {...row,...patch};
+   });
+   if(updated){
+    const write=await pool.query("update public.ops_records set data=jsonb_set(data,'{lines}',$4::jsonb) where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision,JSON.stringify(next)]);
+    if(!write.rowCount)return fail('Báo cáo đã thay đổi. Tải lại trang.');
+   }
+   return Response.json({lines:next,checked:raw.length,updated});
   }
   if(action==='dailySeries'&&account&&typeof revision==='string'){
    const cached=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);

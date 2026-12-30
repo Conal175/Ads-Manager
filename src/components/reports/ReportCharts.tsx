@@ -1,10 +1,10 @@
 import {allocation,formatOf,objectiveOf} from '@/lib/report-media';
-import {Popup} from './Panels';
+import {Panel,Popup} from './Panels';
 import {useState,useEffect} from 'react';
 import {adKey,rank,scores,fmt,type Metric,type Day} from '@/lib/report-stats';
 import type {Row} from '@/lib/meta-report';
 const unique=(xs:string[])=>[...new Set(xs.filter(Boolean))];
-export function ReportCharts({rows,old,daily,open,names,uid}:{uid:string;rows:Row[];old:Map<string,Row>;daily:Day[];open:(id:string)=>void;names:Record<string,string>}){
+export function ReportCharts({rows,old,daily,open,names,uid,refreshMedia,locked}:{refreshMedia:()=>void;locked:boolean;uid:string;rows:Row[];old:Map<string,Row>;daily:Day[];open:(id:string)=>void;names:Record<string,string>}){
  const [mode,change]=useState('top'),[level,setLevel]=useState('ad'),[metric,setMetric]=useState<Metric>('value');
  const [limit,count]=useState(5),[min,threshold]=useState(3),[segment,choose]=useState(''),[account,pick]=useState(''),[sku,product]=useState(''),[format,media]=useState(''),[panel,right]=useState('daily');
  const storage='charts-v1:'+uid;
@@ -49,7 +49,7 @@ export function ReportCharts({rows,old,daily,open,names,uid}:{uid:string;rows:Ro
  })}
  </section><section><div className="pulse-tools"><b>{panel==="daily"?"Xu hướng theo ngày":"Phân bổ chi tiêu"}</b><Popup title="Kiểu biểu đồ" label="Tùy chỉnh"><select value={panel} onChange={e=>right(e.target.value)}><option value="daily">Xu hướng theo ngày</option><option value="shares">Phân bổ chi tiêu</option></select></Popup></div>
  {panel==='daily'?<Trend key={selected} points={points} currency={list[0]?.currency} goal={list[0]?.objective}/>:shares.map((g,i)=><div className="rank-line ranked" key={i}><span>{g.name}</span><i style={{width:100*g.v/(total||1)+'%'}}/><b>{fmt(total?100*g.v/total:null)}%</b></div>)}
- </section></div><Spend rows={rows}/></section>
+ </section></div><Spend rows={rows} open={open} refresh={refreshMedia} locked={locked}/></section>
 }
 
 type Point={date:string;spend:number|null;results:number|null};
@@ -78,20 +78,26 @@ function Trend({points,currency,goal}:{points:Point[];currency:string;goal:strin
  </>
 }
 const palette=['#58dbc3','#83acff','#f7bc68','#b39af8','#f18eaa','#67c2e8','#98d37e','#ed9975'];
-function Spend({rows}:{rows:Row[]}){
+function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;refresh:()=>void;locked:boolean}){
+ const [selected,show]=useState('');
  const units=unique(rows.map(r=>r.currency)),[picked,choose]=useState(''),currency=units.includes(picked)?picked:units[0];
  const list=rows.filter(r=>r.currency&&r.currency===currency);
  const goals=allocation(list,objectiveOf),formats=allocation(list,formatOf);
  return <div className="spend-card">
  <div className="pulse-tools"><strong>Phân bổ chi tiêu</strong><b>{fmt(goals.total)} {currency}</b>
  {units.length>1&&<select aria-label="Tiền tệ phân bổ" value={currency} onChange={e=>choose(e.target.value)}>{units.map(u=><option key={u}>{u}</option>)}</select>}
- <small>Toàn bộ bảng · {list.length} quảng cáo</small></div>
+ <small>Toàn bộ bảng · {list.length} quảng cáo</small><button disabled={locked} title="Kiểm tra các bài thiếu định dạng hoặc ảnh thu nhỏ trong các tài khoản đã tải" onClick={refresh}>Nhận diện lại nội dung</button></div>
  {goals.missing>0&&<small>{goals.missing} bài thiếu chi tiêu.</small>}
  {rows.some(r=>!r.currency)&&<small>Đã loại các bài thiếu tiền tệ.</small>}
  {!goals.total?<p>Chưa có chi tiêu để phân bổ.</p>:<div className="split-spend">{[goals,formats].map(({parts},index)=><div key={index}>
  <b>{index?'Định dạng nội dung':'Mục tiêu tối ưu'}</b>
  <div className="spend-track">{parts.map((p,i)=><i key={p.label} title={p.label+' · '+fmt(p.percent)+'%'} style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length],width:p.percent+'%'}}/>)}</div>
- {parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{p.label}<span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
+ {parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{index?<button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button>:p.label}<span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
  </div>)}</div>}
+ {selected&&<Panel title={'Định dạng · '+selected} close={()=>show('')}>
+ {list.filter(r=>formatOf(r)===selected).map(r=><section key={adKey(r)}><button onClick={()=>{show('');open(adKey(r))}}>{r.name||r.id} ↗</button>
+ <p>{r.campaign} · {fmt(r.spend)} {currency}</p>
+ <small>{r.mediaType?'Creative Meta':r.videoId?'ID video':formatOf(r)==='Video'?'Lượt xem video':'Thiếu dữ liệu Creative'} · ID {r.id}</small></section>)}
+ </Panel>}
  </div>
 }

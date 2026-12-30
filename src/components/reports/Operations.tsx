@@ -14,7 +14,7 @@ import {Metrics} from './Metrics';
 import {reportCsv} from '@/lib/report-export';
 type RecordRow={scope:string;ref:string;kind:string;data:{market:string;product:string;source?:string;orders:number;revenue:number;cost:number;decision:string;active:boolean;notify:boolean;last?:string;error?:boolean}};
 type Snapshot={lines:Line[];loaded:{time:string;account:string}[]};
-type Data=Snapshot&{canManage?:boolean;records:RecordRow[];accounts:string[];previous:Snapshot;previousRef:string};
+type Data=Snapshot&{started?:string;canManage?:boolean;records:RecordRow[];accounts:string[];previous:Snapshot;previousRef:string};
 const fmt=(n:number|null)=>n==null?'—':n.toLocaleString('vi-VN',{maximumFractionDigits:2});
 const pct=(a:number|null,b:number|null)=>a!=null&&b?fmt(a*100/b)+'%':'—';
 const date=(n=0,zone='Asia/Ho_Chi_Minh')=>{
@@ -189,6 +189,21 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  const comparable=!lines.some(r=>!r.product&&r.spend!==0)&&account&&product&&!search&&!goal&&unit==='VND'&&sales.length===(Date.parse(until)-Date.parse(since))/86400000+1;
 
 
+ async function refreshMedia(){
+  setBusy(true);setNotice('Đang kiểm tra định dạng và ảnh thu nhỏ…');
+  let checked=0,updated=0,failed=0;
+  try{
+   for(const id of accounts){
+    const revision=tasks[id]?.started;if(!revision){failed++;continue}
+    try{
+     const result=await send({action:'refreshMedia',account:id,since,until,revision});
+     checked+=result.checked;updated+=result.updated;
+     store(prev=>prev[id]?.started===revision?{...prev,[id]:{...prev[id],lines:result.lines}}:prev);
+    }catch{failed++}
+   }
+   setNotice('Đã gửi kiểm tra '+checked+' bài · Cập nhật '+updated+' bài.'+(failed?' '+failed+' tài khoản chưa cập nhật được.':'')+' Bài thiếu thông tin từ Meta vẫn hiển thị Chưa rõ.');
+  }finally{setBusy(false)}
+ }
  const requestPlan={accounts:selection,since:from,until:to};
  const dirty=current.since!==from||current.until!==to||JSON.stringify(current.accounts)!==JSON.stringify(selection);
  return <div className={'ops monitor space-y-4 '+(full?'report-full':'')}>
@@ -262,7 +277,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {segments.map((s,i)=><div key={i}>{s[dim]} · {s.spend} {s.account_currency} · CTR {pct(Number(s.inline_link_clicks),Number(s.impressions))}</div>)}</section>:
 
  !displayed.length?<section className="pulse-panel">{!data.loaded.length?'Chưa tải được dữ liệu Meta.':!lines.length?'Không có quảng cáo trong kỳ.':review==='pending'?'Không có đề xuất phù hợp. Bật So kỳ trước rồi lấy dữ liệu để so sánh.':'Không có quảng cáo phù hợp.'}</section>:
- <><ReportCharts uid={uid} rows={displayed} names={names} daily={daily} old={old} open={focus}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} focused={focused} focus={focus} uid={uid} names={names} video={tab==='Video'} decided={decided} save={async(r,decision)=>{
+ <><ReportCharts refreshMedia={refreshMedia} locked={busy||dirty||loadingReports} uid={uid} rows={displayed} names={names} daily={daily} old={old} open={focus}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} focused={focused} focus={focus} uid={uid} names={names} video={tab==='Video'} decided={decided} save={async(r,decision)=>{
    try{
     await mutate('decision',{account:r.account,id:r.id,decision});
     store(cache=>{

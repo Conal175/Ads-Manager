@@ -127,3 +127,4 @@ body .ops .trend-switch button[aria-pressed=true]{color:#75efce;background:#133b
 .spend-item span{color:#b3c6dd}
 .spend-item b{text-align:right}
 @media(max-width:900px){.split-spend{grid-template-columns:1fr;gap:18px}.ops .ranked em{display:none}body .ops .ranked{grid-template-columns:minmax(0,1fr) auto}}
+body .ops button.media-filter{padding:0;text-align:left;color:#79dec9;border:none;min-height:24px;background:transparent;justify-content:flex-start}
