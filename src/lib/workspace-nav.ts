@@ -1,8 +1,6 @@
 import {canViewPage,type AppRole} from './auth/policy';
 
 export const destinations = [
- {href:'/',label:'Tổng quan',group:'Theo dõi'},
- {href:'/actions',label:'Đề xuất',group:'Theo dõi'},
  {href:'/ad-accounts/evaluation',label:'Báo cáo',group:'Theo dõi'},
  {href:'/launcher',label:'Tạo quảng cáo',group:'Quảng cáo'},
  {href:'/ad-accounts',label:'Quản lý quảng cáo',group:'Quảng cáo'},
@@ -14,7 +12,7 @@ export const destinations = [
  {href:'/assets',label:'Cài đặt & kết nối',group:'Hệ thống'},
 ] as const;
 export function workspaceFor(path:string){
- const aliases:Record<string,string>={'/ad-accounts/rules':'/ad-accounts/evaluation','/reports':'/ad-accounts/evaluation','/reports/import':'/ad-accounts/evaluation','/ad-accounts/overview':'/ad-accounts/evaluation','/creatives/sheet-preview':'/creatives','/system':'/assets','/users':'/assets'};
+ const aliases:Record<string,string>={'/':'/ad-accounts/evaluation','/actions':'/ad-accounts/evaluation','/ad-accounts/rules':'/ad-accounts/evaluation','/reports':'/ad-accounts/evaluation','/reports/import':'/ad-accounts/evaluation','/ad-accounts/overview':'/ad-accounts/evaluation','/creatives/sheet-preview':'/creatives','/system':'/assets','/users':'/assets'};
  const normalized=path.replace(/\/+$/,'')||'/';
  return destinations.find(item=>item.href===(aliases[normalized]??normalized));
 }

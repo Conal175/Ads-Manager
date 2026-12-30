@@ -7,7 +7,7 @@ test('overview shows saved status without running a connection check or presenti
  const s=read('src/components/reports/ConnectionOverview.tsx');
  assert.match(s,/fetch\('\/api\/settings'/);assert.doesNotMatch(s,/test-connection|method:'POST'/);
  assert.match(s,/có thể đã cũ/);assert.match(s,/mô phỏng/);assert.match(s,/Meta báo cáo/);
- assert.match(read('src/app/page.tsx'),/<ConnectionOverview\/>/);
+ assert.match(read('src/components/reports/Operations.tsx'),/<ConnectionOverview\/>/);
 });
 test('connection checks do not implicitly save unsaved settings',()=>{
  const s=read('src/app/assets/page.tsx');const check=s.slice(s.indexOf('const handleTestConnection'),s.indexOf('\n  return (',s.indexOf('const handleTestConnection')));

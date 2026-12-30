@@ -1,3 +1,6 @@
-import {Operations} from '@/components/reports/Operations';
-import {ConnectionOverview} from '@/components/reports/ConnectionOverview';
-export default function Page(){return <div className="space-y-4"><Operations mode="home"/><details className="pulse-panel"><summary>Trạng thái kết nối</summary><ConnectionOverview/></details></div>}
+import {redirect} from 'next/navigation';
+export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
+ const params=new URLSearchParams();
+ for(const [k,v] of Object.entries(await searchParams))if(typeof v==='string')params.set(k,v);
+ redirect('/ad-accounts/evaluation'+(params.size?'?'+params:''));
+}

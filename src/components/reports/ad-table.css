@@ -1,0 +1,27 @@
+.ad-grid{background:#111c2a;border:1px solid #29374a;border-radius:14px;overflow:hidden;font-size:13px;font-variant-numeric:tabular-nums}
+.ad-scroll{overflow:auto;max-height:65vh}
+.ad-grid table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}
+body .ops .ad-grid :is(td,th){padding:0 14px;height:45px;text-align:right;min-width:auto;border-bottom:1px solid #253144}
+body .ops .ad-grid th{position:sticky;top:0;z-index:2;color:#adbed1}
+body .ops .ad-grid :is(td,th):is(:first-child,:last-child,:nth-child(2)){text-align:left}
+.ad-grid tbody tr,.ad-grid button{cursor:pointer}
+.ad-grid tbody tr:nth-child(even){background:#162130}
+.ad-grid .ad-title{display:block;max-width:clamp(170px,20vw,420px);overflow:hidden;text-overflow:ellipsis;font-weight:600;text-align:left;color:#edf4ff}
+.ad-grid tr:hover .ad-title,.ad-grid button:hover{color:#63e4cd}
+.ad-grid .ad-alert{color:#fbbf70}
+.ad-grid footer,.ad-grid header,.ad-totals{display:flex;align-items:center;gap:14px}
+.ad-grid footer{justify-content:flex-end;padding:10px 16px;color:#abbbcd}
+.ad-grid button:disabled{opacity:.3;cursor:default}
+.ad-grid dialog{margin:auto 0 auto auto;width:min(480px,100vw);height:100dvh;max-height:none;max-width:100%;background:#131e2e;color:#e7effa;border-left:1px solid #33465b}
+.ad-grid dialog::backdrop{background:#030914a6}
+.ad-grid article{padding:24px;overflow-wrap:anywhere;min-height:100%}
+.ad-grid header{justify-content:space-between;margin-bottom:12px}
+.ad-grid aside{margin:20px 0;padding:14px;background:#1b3340;border-radius:10px}
+.ad-grid aside .pulse-tools,.ad-grid details{margin-top:14px}
+.ad-grid dl{margin:20px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px}
+.ad-grid dl div{border-bottom:1px solid #2c3a4b;padding-bottom:8px}
+.ad-grid dt,.ad-grid small,.ad-totals{color:#a5b5c9}
+.ad-grid dd{font-weight:600;font-size:15px}
+.ad-totals{flex-wrap:wrap;font-size:13px;gap:8px 24px}
+.ad-totals b{color:#eef6ff;margin-left:5px}
+.ad-grid .ad-account{max-width:175px;overflow:hidden;text-overflow:ellipsis}

@@ -10,7 +10,7 @@ export function reportLine(ad:Raw,product?:string){
  const selected=Object.hasOwn(metrics,opt)?metrics[opt]:['','OFFSITE_CONVERSIONS','VALUE','QUALITY_LEAD','CONVERSIONS'].includes(opt)&&Object.hasOwn(events,event)?events[event]:undefined;
  const [objective,results]=selected??['',null];
  const value=r.spend!=null&&results?r.spend/results: null;
- return {...r,source:selected?'Meta':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,account:String(ad.account_id||''),file:undefined as string|undefined};
+ return {...r,source:selected?'Meta':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
 }
 export type Row=ReturnType<typeof reportLine>;
 export function suggestion(r:Row,p?:Row){
