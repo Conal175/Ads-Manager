@@ -1,6 +1,6 @@
 import {pool} from '@/db';
 import {deliver} from '@/lib/comment-service';
-import {fetchPeriod,readOps} from '@/lib/ops-server';
+import {liveReport} from '@/lib/ops-server';
 import {dispatchTelegramAlert} from '@/lib/telegram';
 export const maxDuration=60;
 export async function GET(req:Request){
@@ -13,8 +13,7 @@ export async function GET(req:Request){
  for(const {scope,data} of accounts.rows){
   if(Date.now()-start>35000)break;
   try{
-   await fetchPeriod(scope,yesterday,yesterday);
-   const {lines}=await readOps([scope],yesterday+'_'+yesterday);
+   const {lines}=await liveReport(scope,yesterday,yesterday);
    if(data.notify){const delivery=await dispatchTelegramAlert({streamType:'realtime',alertCategory:'daily_summary',title:'Quảng cáo '+yesterday,body:'TKQC '+scope+' · '+lines.length+' quảng cáo · '+lines.filter(r=>r.objective).length+' đã xác định loại kết quả',deepLinkPath:'/ad-accounts/evaluation',dedupKey:'daily-'+scope+yesterday,dedupWindowMinutes:1440});if(!delivery.skipped&&delivery.alert?.deliveryStatus!=='sent')throw Error('delivery')}
    await pool.query("update public.ops_records set data=data||$2::jsonb,updated_at=now() where kind='schedule' and scope=$1",[scope,JSON.stringify({last:yesterday,error:false})]);
   }catch{await pool.query("update public.ops_records set data=data||'{\"error\":true}'::jsonb,updated_at=now() where kind='schedule' and scope=$1",[scope])}

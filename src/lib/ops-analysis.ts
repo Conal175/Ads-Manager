@@ -39,7 +39,7 @@ export function readMetrics(ad:Raw,rules:Rules,mapping?:Mapping){
 
  const spend=count(ad.spend),reach=count(ad.reach),metrics=secondaryMetrics([ad]);
  const views=event(ad,'video_view'),landing=event(ad,'landing_page_view'),purchases=purchaseValue(ad.actions);
- const messages=event(ad,'onsite_conversion.messaging_conversation_started_7d'),registrations=event(ad,'complete_registration');
+ const messages=event(ad,'onsite_conversion.messaging_conversation_started_7d'),registrations=event(ad,'complete_registration')??event(ad,'omni_complete_registration')??event(ad,'offsite_conversion.fb_pixel_complete_registration');
  const counts={MESS:messages,PURCHASES:purchases,CONVERSION:registrations,TRAFFIC:reach,LPV:landing,LEAD:event(ad,'lead'),ENGAGE:event(ad,'post_engagement'),VIDEO:views,CPM:metrics.impressions===null?null:metrics.impressions/1000};
  const results=objective?counts[objective]:null;
  const codes=name.toUpperCase().split('_').filter(x=>/^M\d+$/.test(x));

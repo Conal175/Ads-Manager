@@ -5,7 +5,8 @@ import {resolveIdentity} from '@/lib/auth/identity';
 import {pool} from '@/db';
 import {graphAds,validId} from '@/lib/meta-ad-management';
 import {validMap} from '@/lib/ops-analysis';
-import {readOps,saveRecord,fetchPeriod} from '@/lib/ops-server';
+import {listAccounts} from '@/lib/report-accounts';
+import {liveReport,saveRecord,fetchPeriod} from '@/lib/ops-server';
 import {validInsightRequest} from '@/lib/meta-insights';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
@@ -16,25 +17,22 @@ export async function POST(req:Request){
   const admin=who.role==='admin';
   if(!user||!who.authenticated||(!admin&&who.role!=='operator'))return fail('Bạn chưa có quyền.');
   const {action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
-  const available=await pool.query(`select distinct scope,ref from (
-   select scope,ref from public.ops_records where kind='snapshot'
-   union select account_id,since_date::text||'_'||until_date::text from public.meta_evaluation_runs where status='complete'
-   union select account_id,'' from public.meta_ad_account_grants
-   ) s where $1::boolean or scope in(select account_id from public.meta_ad_account_grants where user_id=$2) order by ref desc`,[admin,user.id]);
-  const all=Array.from(new Set<string>(available.rows.map(x=>x.scope)));
-  if(action==='list')return Response.json({admin,periods:available.rows,cron:!!process.env.CRON_SECRET,salesReady:admin&&(process.env.ADS_SALES_SECRET?.length??0)>=32});
+  const available=await pool.query('select distinct account_id from public.meta_ad_account_grants where $1::boolean or user_id=$2',[admin,user.id]);
+  const all=available.rows.map(x=>String(x.account_id));
+  if(action==='list')return Response.json({admin,...await listAccounts(all,admin),salesReady:admin&&(process.env.ADS_SALES_SECRET?.length??0)>=32});
   if(account&&(!validId(account)||(!admin&&!all.includes(account))))return fail('Kiểm tra tài khoản.');
   const accounts=account?[account]:all;
   if(!validInsightRequest('ad',since,until))return fail('Kiểm tra khoảng ngày, tối đa 366 ngày.');
   const ref=since+'_'+until;
   if(action==='read'){
-   const current=await readOps(accounts,ref);
+   if(!account)return fail('Chọn tài khoản.');
+   const current=await liveReport(account,since,until);
    const offset=Date.parse(until)-Date.parse(since)+86400000;
    const back=(s:string)=>new Date(Date.parse(s)-offset).toISOString().slice(0,10);
    const previousRef=back(since)+'_'+back(until);
-   const previous=await readOps(accounts,previousRef);
+
    const records=await pool.query("select kind,scope,ref,data from public.ops_records where scope=any($1) and ((kind='decision' and ref like $2) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market'))",[accounts,ref+':%',since,until+'~']);
-   return Response.json({...current,previous,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
+   return Response.json({...current,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
   }
   if(action==='metric'&&admin&&validMap(mapping)&&extraGoals.some(x=>x===mapping.objective)){
    const {target,minSpend,minResults}=mapping;
@@ -43,7 +41,7 @@ export async function POST(req:Request){
    return Response.json({ok:true});
   }
   if(!account)return fail('Chọn một tài khoản.');
-  if(action==='sync'){await fetchPeriod(account,since,until);return Response.json({ok:true})}
+  if(action==='compare')return Response.json(await liveReport(account,since,until));
   if(action==='dimension'&&['daily','country','age','gender','region','publisher_platform','platform_position'].includes(dimension))return Response.json({rows:await fetchPeriod(account,since,until,dimension)});
   if(action==='decision'&&validId(id)&&['Đã xử lý','Bỏ qua','Mở lại'].includes(decision)){
    await saveRecord('decision',account,ref+':'+user.id+':'+id,{decision,user:user.id});
@@ -70,5 +68,5 @@ export async function POST(req:Request){
    await saveRecord('sale',account,sale.date+':'+sale.product,{orders:sale.orders,revenue:sale.revenue,cost:sale.cost,product:sale.product,date:sale.date});
   else return fail('Kiểm tra dữ liệu đầu vào.');
   return Response.json({ok:true});
- }catch{return fail('Không tải được dữ liệu. Kiểm tra quyền Meta, tài khoản và khoảng ngày. Kỳ chưa tải đủ sẽ không ghi đè dữ liệu cũ.')}
+ }catch{return fail('Không tải được dữ liệu. Kiểm tra quyền Meta, tài khoản và khoảng ngày.')}
 }

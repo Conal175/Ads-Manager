@@ -25,3 +25,16 @@ body .ops .ad-grid :is(td,th):is(:first-child,:last-child,:nth-child(2)){text-al
 .ad-totals{flex-wrap:wrap;font-size:13px;gap:8px 24px}
 .ad-totals b{color:#eef6ff;margin-left:5px}
 .ad-grid .ad-account{max-width:175px;overflow:hidden;text-overflow:ellipsis}
+.ad-grid .campaign-row{background:#192739!important}
+.ad-grid .set-row .ad-title{padding-left:18px;color:#70dfcd}
+.ad-grid .leaf-row .ad-title{padding-left:39px;font-weight:400}
+.ad-grid .ad-title{max-width:clamp(220px,31vw,600px)}
+.chart-block{font-size:13px;color:#b8c8da}
+.chart-block summary{cursor:pointer;color:#62dac6}
+.chart-block>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:16px;margin-top:12px}
+.chart-block section{background:#131f2f;border:1px solid #29394e;border-radius:14px;padding:16px}
+.chart-block section div{display:grid;grid-template-columns:36% 1fr 110px;align-items:center;gap:8px;margin-top:8px}
+.chart-block span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chart-block i{background:#56d8c0;height:8px;border-radius:5px}
+.chart-block section+section i{background:#85afff}
+.chart-block b{text-align:right;font-variant-numeric:tabular-nums}
