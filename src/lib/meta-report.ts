@@ -1,3 +1,4 @@
+import {purchaseValue} from './meta-evaluation';
 import {readMetrics,type Raw} from './ops-analysis';
 export const campaigns:Record<string,string>={OUTCOME_SALES:'Doanh số',OUTCOME_LEADS:'Khách tiềm năng',OUTCOME_ENGAGEMENT:'Tương tác',OUTCOME_AWARENESS:'Nhận biết',OUTCOME_TRAFFIC:'Lưu lượng',OUTCOME_APP_PROMOTION:'Ứng dụng',CONVERSIONS:'Chuyển đổi',MESSAGES:'Tin nhắn',LINK_CLICKS:'Lượt nhấp',REACH:'Tiếp cận'};
 function nativeResult(ad:Raw){
@@ -24,7 +25,7 @@ export function reportLine(ad:Raw,product?:string){
  const [objective,results]=native?[native.objective,native.results]:selected??['',null];
 
  const value=r.spend!=null&&results?r.spend/results: null;
- return {...r,setId:String(ad.adset_id||''),indicator:native?.indicator||'',source:native?'Meta Results':selected?'Theo sự kiện':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
+ return {...r,p25:r.watched[0],p50:r.watched[1],p95:r.watched[3],revenue:purchaseValue(ad.action_values),setId:String(ad.adset_id||''),indicator:native?.indicator||'',source:native?'Meta Results':selected?'Theo sự kiện':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
 }
 export type ParentResult={size:number;spend:number;objective:string;results:number};
 export type Row=ReturnType<typeof reportLine>&{campaignTotal?:ParentResult;setTotal?:ParentResult};

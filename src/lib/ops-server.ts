@@ -12,12 +12,16 @@ export async function fetchPeriod(account:string,since:string,until:string,dimen
  const rows:Raw[]=[],seen=new Set<string>();
  let after='',native=true;
  for(let i=0;i<20;i++){
-  const args:Record<string,string>={fields:dimension?'account_id,account_currency,spend,impressions,inline_link_clicks,date_start,date_stop':INSIGHT_FIELDS+',objective,optimization_goal,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions',level:dimension?'account':level,time_range:JSON.stringify({since,until}),limit:'100'};
+  const args:Record<string,string>={fields:dimension?'account_id,account_currency,spend,impressions,inline_link_clicks,date_start,date_stop':INSIGHT_FIELDS+',action_values,objective,optimization_goal,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions',level:dimension?'account':level,time_range:JSON.stringify({since,until}),limit:'100'};
   if(level!=='ad')args.fields='account_id,account_currency,campaign_id,spend,reach,date_start,date_stop'+(level==='adset'?',adset_id':'');
-  if(dimension==='daily')args.time_increment='1';
+  if(dimension==='series'){
+   args.time_increment='1';args.level='ad';args.use_unified_attribution_setting='true';
+   args.fields='account_id,ad_id,account_currency,date_start,date_stop,spend,impressions,inline_link_clicks,actions,results';
+  }else if(dimension==='daily')args.time_increment='1';
   else if(dimension)args.breakdowns=dimension;
   if(after)args.after=after;
   const read=()=>graphAds(process.env.META_READ_ACCESS_TOKEN||'',process.env.META_GRAPH_API_VERSION||'v24.0','act_'+account+'/insights',args);
+  if(!native&&dimension==='series')args.fields=args.fields.replace(',results','');
   const base=args.fields;
   if(!dimension){
    args.use_unified_attribution_setting='true';
@@ -25,13 +29,13 @@ export async function fetchPeriod(account:string,since:string,until:string,dimen
   }
   let raw;
   try{raw=await read()}catch(error){
-   if(level!=='ad'||dimension||i||!(error instanceof MetaAdsError)||error.code!==100)throw error;
-   native=false;args.fields=base;raw=await read();
+   if(level!=='ad'||(dimension&&dimension!=='series')||i||!(error instanceof MetaAdsError)||error.code!==100)throw error;
+   native=false;args.fields=base.replace(',results','');raw=await read();
   }
   const page=cleanInsightRows(raw);
   if(!Array.isArray(raw.data)||page.rows.length!==raw.data.length)throw Error();
   for(const r of page.rows){
-   if(r.account_id!==account||(dimension==='daily'?typeof r.date_start!=='string'||r.date_start<since||r.date_start>until||r.date_start!==r.date_stop:r.date_start!==since||r.date_stop!==until))throw Error();
+   if(r.account_id!==account||(dimension==='daily'||dimension==='series'?typeof r.date_start!=='string'||r.date_start<since||r.date_start>until||r.date_start!==r.date_stop:r.date_start!==since||r.date_stop!==until))throw Error();
    if(!dimension){const id=r[level+'_id'];if(!validId(id)||seen.has(id))throw Error();seen.add(id)}
    rows.push(r);
   }
@@ -82,4 +86,16 @@ export async function liveReport(account:string,since:string,until:string){
  const videos=await pool.query("select creative_code,drive_file_id from public.creatives where media_type='video' and creative_code=any($1)",[Array.from(new Set(lines.map(r=>r.code).filter(Boolean)))]);
  const files=new Map(videos.rows.map(v=>[v.creative_code,v.drive_file_id]));
  return {lines:lines.map(r=>({...r,file:files.get(r.code)})),loaded:data.rows.map(s=>({account:s.scope,time:s.updated_at}))};
+}
+
+export async function dailyReport(account:string,since:string,until:string,lines:Row[]){
+ if(!lines.length)return [];
+ const byId=new Map(lines.map(line=>[line.id,line]));
+ const data=await fetchPeriod(account,since,until,'series');
+ return data.flatMap(raw=>{
+  const ad=byId.get(String(raw.ad_id));if(!ad)return [];
+  const row=reportLine({...raw,optimization_goal:ad.opt,custom_event_type:ad.event});
+  return [{account,id:ad.id,date:String(raw.date_start),spend:row.spend,clicks:row.linkClicks,impressions:row.impressions,
+   results:row.objective===ad.objective&&row.indicator===ad.indicator?row.results:null}];
+ });
 }

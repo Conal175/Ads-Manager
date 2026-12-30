@@ -6,7 +6,7 @@ import {pool} from '@/db';
 import {graphAds,validId} from '@/lib/meta-ad-management';
 import {validMap} from '@/lib/ops-analysis';
 import {listAccounts} from '@/lib/report-accounts';
-import {liveReport,saveRecord,fetchPeriod} from '@/lib/ops-server';
+import {dailyReport,liveReport,saveRecord,fetchPeriod} from '@/lib/ops-server';
 import {validInsightRequest} from '@/lib/meta-insights';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
@@ -16,22 +16,58 @@ export async function POST(req:Request){
   const client=await authClient(),who=await resolveIdentity(client),{data:{user}}=await client.auth.getUser();
   const admin=who.role==='admin';
   if(!user||!who.authenticated||(!admin&&who.role!=='operator'))return fail('Bạn chưa có quyền.');
-  const {action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
+  const started=new Date().toISOString();
+  const {revision,selected,action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
   const available=await pool.query('select distinct account_id from public.meta_ad_account_grants where $1::boolean or user_id=$2',[admin,user.id]);
   const all=available.rows.map(x=>String(x.account_id));
-  if(action==='list')return Response.json({admin,...await listAccounts(all,admin),salesReady:admin&&(process.env.ADS_SALES_SECRET?.length??0)>=32});
+  if(action==='bootstrap'||action==='list'){
+   const last=await pool.query(`select scope,data->>'since' as since,data->>'until' as until,data->>'name' as name from public.ops_records where kind='report_latest' and ref=$1 and ($2 or scope=any($3)) order by updated_at desc`,[user.id,admin,all]);
+   const prefs=await pool.query("select data from public.ops_records where kind='report_prefs' and scope=$1 and ref='current'",[user.id]);
+   const cached=Array.from(new Set([...last.rows.map(r=>r.scope),...all])).map(id=>({id,name:last.rows.find(r=>r.scope===id)?.name||id}));
+   const directory=action==='list'?await listAccounts(all,admin):{accounts:cached,partial:false};
+   return Response.json({admin,uid:user.id,...directory,last:last.rows,prefs:prefs.rows[0]?.data,salesReady:admin&&(process.env.ADS_SALES_SECRET?.length??0)>=32});
+  }
   if(account&&(!validId(account)||(!admin&&!all.includes(account))))return fail('Kiểm tra tài khoản.');
   const accounts=account?[account]:all;
   if(!validInsightRequest('ad',since,until))return fail('Kiểm tra khoảng ngày, tối đa 366 ngày.');
   const ref=since+'_'+until;
-  if(action==='read'){
+  if(action==='preferences'){
+   if(!Array.isArray(selected)||!selected.length||!selected.every(id=>validId(id)&&(admin||all.includes(id))))return fail('Kiểm tra danh sách.');
+   await saveRecord('report_prefs',user.id,'current',{selected,since,until});
+   return Response.json({ok:true});
+  }
+  if(action==='dailySeries'&&account&&typeof revision==='string'){
+   const cached=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
+   const base=cached.rows[0]?.data;
+   if(!base||base.since!==since||base.until!==until)return fail('Bản báo cáo đã thay đổi.');
+   const daily=await dailyReport(account,since,until,base.lines);
+   if(req.signal.aborted)return fail('Đã hủy.');
+   await pool.query("update public.ops_records set data=jsonb_set(data,'{daily}',$4::jsonb) where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision,JSON.stringify(daily)]);
+   return Response.json({daily});
+  }
+  if(action==='read'||action==='restore'){
    if(!account)return fail('Chọn tài khoản.');
-   const current=await liveReport(account,since,until);
+   let current;
+   if(action==='restore'){
+    const saved=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2",[account,user.id]);
+    current=saved.rows[0]?.data;
+    if(!current||current.since!==since||current.until!==until)return Response.json({missing:true});
+   }else{
+    const report=await liveReport(account,since,until);
+    const daily=report.lines.length?null:[];
+    current={...report,since,until,daily,name:report.lines[0]?.accountName||account,started};
+   }
    const offset=Date.parse(until)-Date.parse(since)+86400000;
    const back=(s:string)=>new Date(Date.parse(s)-offset).toISOString().slice(0,10);
    const previousRef=back(since)+'_'+back(until);
 
    const records=await pool.query("select kind,scope,ref,data from public.ops_records where scope=any($1) and ((kind='decision' and ref like $2) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market'))",[accounts,ref+':%',since,until+'~']);
+   if(action==='read'){
+    if(req.signal.aborted)return fail('Đã hủy.');
+    await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('report_latest',$1,$2,$3)
+     on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()
+     where ops_records.data->>'started' < excluded.data->>'started'`,[account,user.id,JSON.stringify(current)]);
+   }
    return Response.json({...current,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
   }
   if(action==='metric'&&admin&&validMap(mapping)&&extraGoals.some(x=>x===mapping.objective)){

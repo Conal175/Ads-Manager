@@ -2,8 +2,10 @@
 import {suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
 function sum(rows:Line[],field:keyof Line){return rows.length&&rows.every(r=>typeof r[field]==='number')?rows.reduce((v,r)=>v+Number(r[field]),0):null}
-import {useEffect,useState} from 'react';
-import {DailyTrend} from './DailyTrend';
+import {useEffect,useState,useRef} from 'react';
+import {AccountPicker,type Account} from './AccountPicker';
+import type {Day} from '@/lib/report-stats';
+
 import {Metrics} from './Metrics';
 import {reportCsv} from '@/lib/report-export';
 type RecordRow={scope:string;ref:string;kind:string;data:{market:string;product:string;source?:string;orders:number;revenue:number;cost:number;decision:string;active:boolean;notify:boolean;last?:string;error?:boolean}};
@@ -11,10 +13,13 @@ type Snapshot={lines:Line[];loaded:{time:string;account:string}[]};
 type Data=Snapshot&{records:RecordRow[];accounts:string[];previous:Snapshot;previousRef:string};
 const fmt=(n:number|null)=>n==null?'—':n.toLocaleString('vi-VN',{maximumFractionDigits:2});
 const pct=(a:number|null,b:number|null)=>a!=null&&b?fmt(a*100/b)+'%':'—';
-const date=(n=0)=>new Date(Date.now()-86400000*n).toISOString().slice(0,10);
+const date=(n=0,zone='Asia/Ho_Chi_Minh')=>{
+ const parts=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ return new Date(Date.parse(parts)-n*86400000).toISOString().slice(0,10);
+};
 const unique=(xs:string[])=>[...new Set(xs.filter(Boolean))];
-async function send(body:object){
- const res=await fetch('/api/operations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function send(body:object,signal?:AbortSignal){
+ const res=await fetch('/api/operations',{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const d=await res.json();if(!res.ok)throw Error(d.error);return d;
 }
 const key=(r:Line)=>r.account+':'+r.id;
@@ -25,59 +30,112 @@ export function Operations(){
  const [review,setReview]=useState('');
  const [salesReady,setSalesReady]=useState(false);
  const [market,setMarket]=useState('');
- const [names,setNames]=useState<Record<string,string>>({});
- const [ids,setIds]=useState<string[]>([]),[admin,setAdmin]=useState(false),[ready,setReady]=useState(false);
- const [account,setAccount]=useState(''),[since,setSince]=useState(date(6)),[until,setUntil]=useState(date()),[version,refresh]=useState(0);
- const [data,setData]=useState<Data>(),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
- const [tab,setTab]=useState('Quảng cáo'),[product,setProduct]=useState(''),[goal,setGoal]=useState(''),[search,setSearch]=useState('');
+ const [uid,user]=useState(''),[directory,update]=useState<Account[]>([]),[loading,listing]=useState(false);
+ const [selection,pick]=useState<string[]>([]),[from,start]=useState(date(6)),[to,end]=useState(date());
+ const [progress,status]=useState<Record<string,string>>({}),[tasks,store]=useState<Record<string,Data&{daily:Day[]|null;since:string;until:string}>>({});
+ const [attempt,remember]=useState({since:'',until:'',accounts:[] as string[]});
+ const [current,setCurrent]=useState({since:'',until:'',accounts:[] as string[]});
+ const [compare,setCompare]=useState(false),[loadingReports,working]=useState(false);
+ const ctrl=useRef<AbortController|null>(null);
+ const [focused,focus]=useState(''),[full,fullscreen]=useState(false);
+ const {since,until,accounts}=current;
+ const account=accounts.length===1?accounts[0]:'';
+ const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [dim,setDim]=useState('age'),[segments,setSegments]=useState<Record<string,string>[]>([]);
- const [listError,setListError]=useState(''),[compare,setCompare]=useState(false);
- function change(ref:string){const [s,u]=ref.split('_');setSince(s);setUntil(u)}
- useEffect(()=>{let ok=true;send({action:'list'}).then(d=>{if(ok){setIds(d.accounts.map((x:{id:string})=>x.id));setNames(Object.fromEntries(d.accounts.map((x:{id:string;name:string})=>[x.id,x.name])));if(d.partial)setListError('Danh sách Meta chưa đầy đủ. Kiểm tra quyền đọc.');setAdmin(d.admin);setSalesReady(d.salesReady);const q=new URLSearchParams(window.location.search);
-
- if(q.get('review')==='pending')setReview('pending');
- const period=q.get('period')||'';
- if(/^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$/.test(period))change(period);
-
- const id=q.get('account')||'';
- if(d.accounts.some((p:{id:string})=>p.id===id))setAccount(id);
- setSearch(q.get('search')||'');setProduct(q.get('product')||'');setGoal(q.get('goal')||'');setMarket(q.get('market')||'');
- setReady(true)}}).catch(()=>setNotice('Không tải được tài khoản.'));return()=>{ok=false}},[]);
- const previous=compare||review==='pending';
- useEffect(()=>{
-  if(!ready)return;
-  let ok=true;
-  setData(undefined);setSegments([]);setNotice('');
-  const accounts=account?[account]:ids;
-  if(!accounts.length){setNotice('Chưa có tài khoản được cấp quyền.');return}
-  if(!since||!until||since>until){setNotice('Kiểm tra khoảng ngày.');return}
-  const timer=setTimeout(async()=>{
-   const result:Data={lines:[],loaded:[],previous:{lines:[],loaded:[]},records:[],accounts,previousRef:''};
-   const failed:string[]=[],queue=[...accounts];
-   async function worker(){
-    while(ok&&queue.length){
-     const id=queue.shift()!;
-     try{
-      const current=await send({action:'read',account:id,since,until});
-      if(!ok)return;
-      result.lines.push(...current.lines);result.records.push(...current.records);result.loaded.push(...current.loaded);
-      result.previousRef=current.previousRef;
-      if(previous){
-       const [start,end]=current.previousRef.split('_');
-       const prior=await send({action:'compare',account:id,since:start,until:end});
-       result.previous.lines.push(...prior.lines);result.previous.loaded.push(...prior.loaded);
-      }
-     }catch{failed.push(id)}
-    }
+ const [tab,setTab]=useState('Quảng cáo'),[product,setProduct]=useState(''),[goal,setGoal]=useState(''),[search,setSearch]=useState('');
+ const [admin,setAdmin]=useState(false);
+ const names=Object.fromEntries(directory.map(a=>[a.id,a.name]));
+ const parts=accounts.map(id=>tasks[id]).filter(Boolean);
+ const data:Data|undefined=parts.length?{accounts,lines:parts.flatMap(p=>p.lines),loaded:parts.flatMap(p=>p.loaded),records:parts.flatMap(p=>p.records),previousRef:parts[0].previousRef,previous:{lines:parts.flatMap(p=>p.previous?.lines||[]),loaded:parts.flatMap(p=>p.previous?.loaded||[])}}:undefined;
+ const daily=parts.flatMap(p=>p.daily||[]);
+ const previous=!!data?.previous.loaded.length;
+ async function reload(){
+  listing(true);
+  try{const info=await send({action:'list'});update(info.accounts);pick(prev=>prev.filter(id=>info.accounts.some((a:Account)=>a.id===id)));setNotice(info.partial?'Chưa tải đủ danh sách Meta. Kiểm tra quyền.':'')}
+  catch{setNotice('Không thể tải danh sách tài khoản.')}finally{listing(false)}
+ }
+ function cancel(){
+  ctrl.current?.abort();working(false);
+  status(p=>Object.fromEntries(Object.entries(p).map(([id,s])=>[id,['Chờ','Đang tải','Đang so sánh','Đang tải biểu đồ'].includes(s)?'Đã hủy':s])));
+ }
+ async function load(request:typeof current,restore=false,retry='',withPrevious=false){
+  if(!request.accounts.length||!request.since||!request.until||request.since>request.until){setNotice('Chọn tài khoản và khoảng ngày hợp lệ.');return}
+  ctrl.current?.abort();
+  const controller=new AbortController();ctrl.current=controller;
+  const signal=controller.signal;
+  remember(request);
+  const queue=retry?[retry]:request.accounts.slice();
+  const same=request.since===since&&request.until===until;
+  const mark=(id:string,s:string)=>{if(!signal.aborted)status(p=>({...p,[id]:s}))};
+  working(true);setNotice('');setSegments([]);
+  status(p=>({...retry?p:{},...Object.fromEntries(queue.map(id=>[id,'Chờ']))}));
+  let started=false;
+  const publish=(id:string,part:Data&{daily:Day[]|null;since:string;until:string})=>{
+   if(signal.aborted)return;
+   if(!started){
+    started=true;
+    if(!same)store({});
+    else if(!retry&&!restore)store(p=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,{...v,previous:{lines:[],loaded:[]}}])));
+    setCurrent(request);focus('');
    }
-   await Promise.all([worker(),worker(),worker()]);
-   if(ok){setData(result);if(failed.length)setNotice('Chưa tải đủ dữ liệu Meta cho '+failed.join(', ')+'. Kiểm tra quyền và khoảng ngày.')}
-  },300);
-  return ()=>{ok=false;clearTimeout(timer)};
- },[ready,ids,account,since,until,version,previous]);
+   store(p=>({...p,[id]:part}));
+  };
+  const params={since:request.since,until:request.until};
+  async function worker(){
+   while(!signal.aborted&&queue.length){
+    const id=queue.shift()!;mark(id,'Đang tải');
+    let completed=false;
+    try{
+     const part=await send({action:restore?'restore':'read',account:id,...params},signal);
+     if(signal.aborted)return;
+     if(part.missing){mark(id,'Chưa có bản lưu');continue}
+     part.previous={lines:[],loaded:[]};
+     publish(id,{...part});completed=true;
+     if(!restore&&part.daily===null){
+      mark(id,'Đang tải biểu đồ');
+      const extra=await send({action:'dailySeries',account:id,revision:part.started,...params},signal).catch(()=>null);
+      if(signal.aborted)return;
+      if(extra){part.daily=extra.daily;publish(id,{...part})}
+     }
+     if(withPrevious){
+      mark(id,'Đang so sánh');
+      const [s,u]=part.previousRef.split('_');
+      const prior=await send({action:'compare',account:id,since:s,until:u},signal);
+      publish(id,{...part,previous:prior});
+     }
+     mark(id,part.daily===null?'Thiếu biểu đồ ngày':restore?'Đã khôi phục':'Hoàn thành');
+    }catch{mark(id,completed?'Lỗi kỳ trước':'Lỗi tải')}
+   }
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  if(signal.aborted)return;
+  if(started&&!restore){
+   try{await send({action:'preferences',selected:request.accounts,...params},signal)}catch{if(!signal.aborted)setNotice('Không lưu được lựa chọn tài khoản.')}
+  }
+  if(!started&&!restore)setNotice('Không lấy được dữ liệu mới. Bản đã lưu được giữ nguyên.');
+  if(!signal.aborted)working(false);
+ }
+ useEffect(()=>{
+  let ok=true;
+  send({action:'bootstrap'}).then(d=>{
+   if(!ok)return;
+   user(d.uid);update(d.accounts);setAdmin(d.admin);setSalesReady(d.salesReady);
+   const pref=d.prefs&&d.last.some((r:any)=>r.since===d.prefs.since&&r.until===d.prefs.until&&d.prefs.selected.includes(r.scope))?d.prefs:d.last[0];
+   if(pref){
+    const ids:string[]=(pref.selected||d.last.filter((a:any)=>a.since===pref.since&&a.until===pref.until).map((a:Account)=>a.id)).filter((id:string)=>d.accounts.some((x:Account)=>x.id===id));
+    pick(ids);start(pref.since);end(pref.until);
+    if(ids.length)void load({accounts:ids,since:pref.since,until:pref.until},true);
+   }
+   const q=new URLSearchParams(location.search);
+   if(q.get('review')==='pending')setReview('pending');
+   setSearch(q.get('search')||'');
+  }).catch(()=>{if(ok)setNotice('Không đọc được báo cáo gần nhất.')});
+  return()=>{ok=false;ctrl.current?.abort()};
+ },[]);
+ useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')fullscreen(false)};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc)},[]);
  async function run(fn:()=>Promise<void>,msg='Đã cập nhật.'){
-  setBusy(true);setNotice('');
-  try{await fn();setNotice(msg);refresh(v=>v+1)}catch(e){setNotice(e instanceof Error?e.message:'Không thể cập nhật.')}finally{setBusy(false)}
+  setBusy(true);
+  try{await fn();await load(current,true);setNotice(msg)}catch(e){setNotice(e instanceof Error?e.message:'Không thể cập nhật.')}finally{setBusy(false)}
  }
  function mutate(action:string,extra:object){return send({action,since,until,account,...extra})}
  const lines=data?.lines??[];
@@ -103,10 +161,6 @@ export function Operations(){
  const currency=displayed[0]?.currency;
  const total=currency&&displayed.every(r=>r.currency===currency)?fmt(sum(displayed,'spend'))+' '+currency:'—';
  function reset(){setSearch('');setGoal('');setProduct('');setMarket('');setReview('')}
- function choose(id:string){
-  setAccount(id);setNotice('');
-
- }
  async function download(excel=false){
  const cells=[['Từ','Đến','Tài khoản','Chiến dịch','Nhóm','Quảng cáo','ID','Mục tiêu Meta','Tối ưu','Sự kiện','Chi tiêu','Tiền','Chỉ số','Kết quả','Giá/KQ','Hiển thị','Tiếp cận','Nhấp liên kết','CTR %','CPM','CPC','Hội thoại','Mua hàng','Đăng ký','Xem trang đích','ThruPlay','Video ID'],...displayed.map(r=>[since,until,r.account,r.campaign,r.set,r.name,r.id,r.campaignGoal,r.opt,r.event,r.spend,r.currency,r.objective,r.results,r.value,r.impressions,r.reach,r.linkClicks,r.linkCtr,r.cpm,r.linkCpc,r.messages,r.purchases,r.registrations,r.landing,r.thruplay,r.videoId])];
   const blob=excel?new Blob([new Uint8Array((await import('@/lib/ops-excel')).makeExcel(cells))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}):new Blob([reportCsv(cells)],{type:'text/csv;charset=utf-8'});
@@ -117,32 +171,43 @@ export function Operations(){
  const rev=actual('revenue'),cost=actual('cost');
  const comparable=!lines.some(r=>!r.product&&r.spend!==0)&&account&&product&&!search&&!goal&&unit==='VND'&&sales.length===(Date.parse(until)-Date.parse(since))/86400000+1;
 
- return <div className="ops monitor space-y-4">
+
+ const requestPlan={accounts:selection,since:from,until:to};
+ const dirty=JSON.stringify(current)!==JSON.stringify(requestPlan);
+ return <div className={'ops monitor space-y-4 '+(full?'report-full':'')}>
  <header className="monitor-head"><h1>Báo cáo quảng cáo</h1>
  <div className="pulse-tools">
+ <button onClick={()=>fullscreen(!full)}>{full?'Thoát toàn màn hình':'Toàn màn hình'}</button>
  {isTable&&<select aria-label="Xuất bảng" value="" disabled={!displayed.length||busy} onChange={e=>download(e.target.value==='xlsx')}><option value="" disabled>Xuất bảng</option><option value="xlsx">Excel</option><option value="csv">CSV</option></select>}
- <button className="pulse-primary" disabled={busy||!ready} onClick={()=>refresh(v=>v+1)}><RefreshCw size={16}/>{previous?'Đồng bộ hai kỳ':'Đồng bộ Meta'}</button></div></header>
- <fieldset disabled={busy} className="space-y-3">
+
+ </div></header>
+ <fieldset disabled={busy||loadingReports||!uid} className="space-y-3">
  <div className="pulse-tools">
- <select aria-label="Tài khoản" value={account} onChange={e=>choose(e.target.value)}><option value="">Tất cả tài khoản</option>{unique([...ids,account]).map(x=><option key={x} value={x}>{names[x]?names[x]+' · '+x:x}</option>)}</select>
- <select aria-label="Khoảng ngày" value="" onChange={e=>{const v=e.target.value;if(!v)return;if(v.includes('_'))change(v);else {setSince(date(+v===1?1:Math.max(0,+v-1)));setUntil(date(+v===1?1:0))}}}>
- <option value="">{since} → {until}</option>{[0,1,3,7,14,30].map(n=><option key={n} value={n}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</option>)}
- </select>
- {isTable&&<button aria-pressed={previous} disabled={review==='pending'} onClick={()=>setCompare(v=>!v)}>So kỳ trước</button>}
+ <AccountPicker items={directory} selected={selection} onChange={pick} uid={uid} loading={loading} reload={reload}/>
+ <select aria-label="Ngày nhanh" value="" onChange={e=>{const n=Number(e.target.value);const zones=unique(directory.filter(a=>selection.includes(a.id)).map(a=>a.zone||''));const zone=zones.length===1?zones[0]:'Asia/Ho_Chi_Minh';start(date(n===1?1:Math.max(0,n-1),zone));end(date(n===1?1:0,zone));if(zones.length>1)setNotice('Ngày nhanh theo giờ Việt Nam. Meta báo cáo theo múi giờ từng tài khoản.')}}>
+ <option disabled value="">Chọn nhanh</option>{[0,1,3,7,14,30].map(n=><option key={n} value={n}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</option>)}</select>
+ <input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/>–<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/>
+ <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
+ <button disabled={!selection.length||loading} className="pulse-primary" onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={16}/> Lấy dữ liệu</button>
+ </div></fieldset>
+ {loadingReports&&<button onClick={cancel}>Hủy tải</button>}
+ {Object.keys(progress).length>0&&<details open={loadingReports||Object.values(progress).some(s=>/Lỗi|Thiếu|Chưa/.test(s))}><summary>Tiến độ · {Object.values(progress).filter(s=>/Hoàn thành|khôi phục/.test(s)).length}/{Object.keys(progress).length}</summary>
+ {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}</span>{!loadingReports&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại</button>}</div>)}</details>}
+ {notice&&<p role="status">{notice}</p>}
+ {!data&&!loadingReports&&!notice&&<div className="pulse-panel">{uid?'Chọn một hoặc nhiều tài khoản rồi nhấn Lấy dữ liệu.':'Đang đọc bản gần nhất…'}</div>}
+ {data&&<div className="space-y-3">
+ {parts.some(x=>x.daily===null)&&<small>Biểu đồ ngày chưa có đủ dữ liệu của các tài khoản.</small>}
+ <small>Đang xem {since} → {until} · {parts.length}/{accounts.length} tài khoản · Cập nhật từ {new Date(data.loaded.map(x=>x.time).sort()[0]).toLocaleString('vi-VN')} {dirty?'· Lựa chọn mới chưa áp dụng':''}</small>
+ <div className="pulse-tools">
  {isTable&&<input aria-label="Tìm quảng cáo" type="search" placeholder="Tên hoặc ID quảng cáo" value={search} onChange={e=>setSearch(e.target.value)}/>}
  <button aria-expanded={filters} onClick={()=>show(!filters)}>{[product,goal,market].filter(Boolean).join(' · ')||'Bộ lọc'}</button>
  {(goal||product||market||search||review)&&<button onClick={reset}>Xóa lọc</button>}
  </div>
  {filters&&<div className="pulse-tools">
- <input aria-label="Từ" type="date" value={since} onChange={e=>setSince(e.target.value)}/><input aria-label="Đến" type="date" value={until} onChange={e=>setUntil(e.target.value)}/>
-
  <select value={product} onChange={e=>setProduct(e.target.value)}><option value="">Mọi sản phẩm</option>{unique([...lines.map(r=>r.product),product]).map(x=><option key={x}>{x}</option>)}</select>
  <select value={goal} onChange={e=>setGoal(e.target.value)}><option value="">Mọi loại kết quả</option>{unique([...lines.map(r=>r.objective),goal]).map(x=><option key={x}>{x}</option>)}</select>
- <details><summary>Quản lý tài khoản và lịch đồng bộ</summary> <div className="pulse-tools"> {admin&&<button onClick={()=>{const v=prompt('ID tài khoản quảng cáo')?.trim().replace(/^act_/,'');if(v&&/^\d+$/.test(v))choose(v)}}>+ TKQC</button>} {account&&admin&&<button onClick={()=>{const market=prompt('Gắn nhãn thị trường cho toàn TKQC '+account,markets.get(account)||'')?.trim();if(market)void run(async()=>{await mutate('market',{market})})}}>Gán thị trường</button>} </div> {admin&&account&&<details><summary>Tự động đồng bộ hôm qua {schedule?.active?'· Đang bật':'· Tắt'}</summary> <div className="pulse-tools mt-2"><button onClick={()=>run(async()=>{await mutate('schedule',{schedule:{active:!schedule?.active,notify:false}})})}>{schedule?.active?'Tắt lịch':'Bật lịch hàng ngày'}</button> {schedule?.active&&<button onClick={()=>{if(confirm('Thay đổi gửi báo cáo hàng ngày cho TKQC này tới Telegram đã cấu hình?'))void run(async()=>{await mutate('schedule',{schedule:{active:true,notify:!schedule.notify}})})}}>{schedule.notify?'Tắt':'Bật'} báo cáo Telegram</button>}</div><p>{schedule?.error?'Lần đồng bộ gần nhất lỗi. ':schedule?.last?'Kỳ gần nhất '+schedule.last+' · ':''}Cần CRON_SECRET trên Vercel. Chỉ gửi tới kênh đã cấu hình.</p></details>}</details>{admin&&<details><summary>Kết nối</summary><ConnectionOverview/></details>}</div>}</fieldset>
- {listError&&<p role="alert">{listError}</p>}
- {notice&&<p role="status">{notice}</p>}
- {(!data||busy)&&!notice&&<p role="status">Đang tải…</p>}
- {data&&<fieldset disabled={busy} className="min-w-0 space-y-4">
+ <details><summary>Quản lý tài khoản và lịch đồng bộ</summary> <div className="pulse-tools"> {account&&admin&&<button onClick={()=>{const market=prompt('Gắn nhãn thị trường cho toàn TKQC '+account,markets.get(account)||'')?.trim();if(market)void run(async()=>{await mutate('market',{market})})}}>Gán thị trường</button>} </div> {admin&&account&&<details><summary>Tự động đồng bộ hôm qua {schedule?.active?'· Đang bật':'· Tắt'}</summary> <div className="pulse-tools mt-2"><button onClick={()=>run(async()=>{await mutate('schedule',{schedule:{active:!schedule?.active,notify:false}})})}>{schedule?.active?'Tắt lịch':'Bật lịch hàng ngày'}</button> {schedule?.active&&<button onClick={()=>{if(confirm('Thay đổi gửi báo cáo hàng ngày cho TKQC này tới Telegram đã cấu hình?'))void run(async()=>{await mutate('schedule',{schedule:{active:true,notify:!schedule.notify}})})}}>{schedule.notify?'Tắt':'Bật'} báo cáo Telegram</button>}</div><p>{schedule?.error?'Lần đồng bộ gần nhất lỗi. ':schedule?.last?'Kỳ gần nhất '+schedule.last+' · ':''}Cần CRON_SECRET trên Vercel. Chỉ gửi tới kênh đã cấu hình.</p></details>}</details>{admin&&<details><summary>Kết nối</summary><ConnectionOverview/></details>}</div>}
+ <fieldset disabled={busy} className="min-w-0 space-y-4">
 
  <div className="pulse-tools">
  <select aria-label="Kiểu báo cáo" value={tab} onChange={e=>{setTab(e.target.value);reset()}}>{['Quảng cáo','Video','Theo ngày','Đối tượng','Doanh thu'].map(x=><option key={x}>{x==='Quảng cáo'?'Chiến dịch':x}</option>)}</select>
@@ -160,13 +225,25 @@ export function Operations(){
  <input required type="date" name="date" min={since} max={until} defaultValue={until}/><input name="sku" required defaultValue={product} placeholder="Mã sản phẩm"/>
  {['Đơn chốt','Doanh thu thuần','Chi phí ngoài ads'].map((l,i)=><input key={l} required min="0" type="number" name={['orders','revenue','cost'][i]} placeholder={l}/>)}<button>Lưu ngày</button></form>}
  {sales.map(s=><p key={s.ref+s.scope}>{s.data.source==='crm'?'CRM':'Nhập tay'} · {s.scope} · {s.ref} · {s.data.orders} đơn · {fmt(s.data.revenue)} ₫</p>)}</section>:
- tab==='Theo ngày'?account?<DailyTrend key={account+since+until} account={account} since={since} until={until}/>:<p>Chọn một tài khoản để xem theo ngày.</p>:
+ tab==='Theo ngày'?<section className="pulse-panel"><h2>Chi tiêu theo ngày · Từng tài khoản</h2>{!daily.length&&'Chưa có dữ liệu ngày.'}
+ {accounts.map(id=><details key={id} open><summary>{names[id]||id}</summary>{unique(daily.filter(d=>d.account===id).map(d=>d.date)).sort().map(day=>{
+ const ds=daily.filter(d=>d.account===id&&d.date===day);return <p key={day}>{day} · {fmt(ds.every(d=>d.spend!=null)?ds.reduce((a,b)=>a+b.spend!,0):null)} {lines.find(r=>r.account===id)?.currency}</p>})}</details>)}</section>:
  tab==='Đối tượng'?<section className="pulse-panel space-y-3"><div className="pulse-tools"><select value={dim} onChange={e=>{setDim(e.target.value);setSegments([])}}>{Object.entries({country:'Thị trường',age:'Tuổi',gender:'Giới tính',region:'Khu vực',publisher_platform:'Nền tảng',platform_position:'Vị trí'}).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
  <button disabled={!account} onClick={async()=>{setBusy(true);setNotice('');try{setSegments((await mutate('dimension',{dimension:dim})).rows)}catch{setNotice('Meta không trả phân tích này.')}finally{setBusy(false)}}}>Tải phân tích toàn TKQC</button></div><p>Chọn một tài khoản. Phân tích này không lọc theo sản phẩm.</p>
  {segments.map((s,i)=><div key={i}>{s[dim]} · {s.spend} {s.account_currency} · CTR {pct(Number(s.inline_link_clicks),Number(s.impressions))}</div>)}</section>:
 
- !displayed.length?<section className="pulse-panel">{!data.loaded.length?'Chưa tải được dữ liệu Meta.':!lines.length?'Không có quảng cáo trong kỳ.':review==='pending'?'Không có đề xuất phù hợp. Đồng bộ hai kỳ để so sánh.':'Không có quảng cáo phù hợp.'}</section>:
- <><ReportCharts rows={displayed}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} account={account} names={names} video={tab==='Video'} decided={decided} save={(r,decision)=>run(()=>mutate('decision',{account:r.account,id:r.id,decision}))}/></>}
+ !displayed.length?<section className="pulse-panel">{!data.loaded.length?'Chưa tải được dữ liệu Meta.':!lines.length?'Không có quảng cáo trong kỳ.':review==='pending'?'Không có đề xuất phù hợp. Bật So kỳ trước rồi lấy dữ liệu để so sánh.':'Không có quảng cáo phù hợp.'}</section>:
+ <><ReportCharts rows={displayed} names={names} daily={daily} old={old} open={focus}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} focused={focused} focus={focus} uid={uid} names={names} video={tab==='Video'} decided={decided} save={async(r,decision)=>{
+   try{
+    await mutate('decision',{account:r.account,id:r.id,decision});
+    store(cache=>{
+     const part=cache[r.account];if(!part||part.since!==since||part.until!==until)return cache;
+     const records=part.records.filter(x=>x.kind!=='decision'||!x.ref.endsWith(':'+r.id));
+     records.push({kind:'decision',ref:since+'_'+until+':'+r.id,scope:r.account,data:{decision} as RecordRow['data']});
+     return {...cache,[r.account]:{...part,records}};
+    });
+   }catch{setNotice('Chưa lưu được quyết định.')}
+  }}/></>}
  {isTable&&<small>{data.loaded.length}/{account?1:data.accounts.length} tài khoản có dữ liệu · — thiếu số liệu {previous&&' · So với '+data.previousRef.replace('_',' → ')}</small>}
- </fieldset>}</div>
+ </fieldset></div>}</div>
 }

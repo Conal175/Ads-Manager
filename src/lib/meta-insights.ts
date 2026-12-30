@@ -10,10 +10,10 @@ export function validInsightRequest(level:unknown,since:unknown,until:unknown): 
 }
 export function cleanInsightRows(data:Record<string,unknown>) {
  if(!Array.isArray(data.data))throw new Error('Danh sách báo cáo không hợp lệ.');
- const fields=[...INSIGHT_FIELDS.split(','),'objective','optimization_goal','video_thruplay_watched_actions','age','gender','country','region','publisher_platform','platform_position',...[25,50,75,95].map(n=>'video_p'+n+'_watched_actions')];
+ const fields=[...INSIGHT_FIELDS.split(','),'objective','optimization_goal','action_values','video_thruplay_watched_actions','age','gender','country','region','publisher_platform','platform_position',...[25,50,75,95].map(n=>'video_p'+n+'_watched_actions')];
  const rows=data.data.slice(0,100).filter((r:unknown)=>r&&typeof r==='object'&&!Array.isArray(r)).map((r:Record<string,unknown>)=>{
   const result:Record<string,unknown>={};
-  for(const key of fields){const value=r[key];if(key.startsWith('video_')||key==='actions'||key==='cost_per_action_type') {if(Array.isArray(value)) result[key]=value.slice(0,100).filter(v=>v&&typeof v.action_type==='string'&&typeof v.value==='string').map(v=>({action_type:v.action_type,value:v.value}));}else if(typeof value==='string')result[key]=value;}
+  for(const key of fields){const value=r[key];if(key.startsWith('video_')||key==='actions'||key==='action_values'||key==='cost_per_action_type') {if(Array.isArray(value)) result[key]=value.slice(0,100).filter(v=>v&&typeof v.action_type==='string'&&typeof v.value==='string').map(v=>({action_type:v.action_type,value:v.value}));}else if(typeof value==='string')result[key]=value;}
   if(Array.isArray(r.results))result.results=r.results.slice(0,10).map((v:any)=>({
    indicator:typeof v?.indicator==='string'?v.indicator:'',
    values:Array.isArray(v?.values)?v.values.slice(0,20).map((x:any)=>({value:typeof x?.value==='number'||typeof x?.value==='string'?String(x.value):'',attribution_windows:Array.isArray(x?.attribution_windows)?x.attribution_windows.filter((w:unknown)=>typeof w==='string'):[]})):[]
