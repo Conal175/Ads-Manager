@@ -46,6 +46,7 @@ export function BatchReview({rows,update,lock}:{rows:Entry[];update:(v:Entry[])=
  return <div key={r.item}><strong>{r.p.generatedAdName}</strong> · {c?.accountName} {r.p.adAccountIds[0]}
  <small>{r.p.generatedCampaignName} / {r.p.generatedAdsetName} · Trang {r.p.pageMetaId}</small>
  {r.done?'Đã tạo · Tạm dừng':c?.error||(r.hold?'Cần đối chiếu lịch sử, không tự gửi lại':c?.drive?(c.drive.selection?'Cần tải video lên Meta':'Meta đang xử lý video, kiểm tra lại sau'):issue(r.p)||'')}
+ {r.p.metaResources.filter(x=>x.kind==='flows').map(x=><small key={x.id}>Luồng chào Meta · {x.name}</small>)}
  {p&&<details><summary>{p.mode==='sales'?'Website':'Messenger'} · {p.cbo?'CBO':'ABO'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} đ · Xem thiết lập gửi</summary>
  <p>{p.link} {p.event} {p.pixel} · {p.postId}</p><pre>{JSON.stringify({target:p.target,story:p.story,flow:p.flowId,utm:p.tags},null,2)}</pre></details>}</div>
  })}</div>

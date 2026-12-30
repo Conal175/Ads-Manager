@@ -5,13 +5,13 @@ import {AccountCombobox} from './AccountCombobox';
 import {DriveVideoPreviewModal} from '../creatives/CreativeModals';
 import {videoReadyForAccounts} from '@/lib/launcher-account-selection';
 import {AdvancedSettingRows} from './AdvancedAdSettings';
-import {metaObjectives,draftDestinationOptions} from '@/lib/launcher-objectives';
+import {metaObjectives} from '@/lib/launcher-objectives';
 import type {AdPresetDTO} from '@/types/domain';
 
 export type QuickOptions={
  templates:AdPresetDTO[];
  audienceName?:string;
- greetingName?:string;
+
  remember?:React.ReactNode;
  apply:(key:string)=>void;
  save:(name:string)=>Promise<boolean>;
@@ -40,8 +40,7 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  const web=s.destinationType==='website';
  const messenger=s.destinationType==='messaging'&&!post;
  const advanced=(keys:string[])=><table className="w-full"><tbody><AdvancedSettingRows settings={s} onChange={v=>change(v)} flowType={p.flowType} objective={p.objective} keys={keys}/></tbody></table>;
- const message=messenger?<div><label>Mẫu tin nhắn<select value={q.greetingName?'__meta':p.messagePresetCode} onChange={e=>p.onChangeMessagePresetCode(e.target.value)}><option value="">Không dùng mẫu</option>{q.greetingName&&<option disabled value="__meta">{q.greetingName}</option>}{p.messagePresets.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>
- {p.pageMetaId?<details><summary>Luồng chào từ Meta và sửa lời chào</summary>{p.messagePanel}</details>:<small>Chọn Fanpage để lấy mẫu theo Trang.</small>}</div>:null;
+ const message=messenger?(p.messagePanel||<div><strong>Luồng chào Meta</strong><small>Chọn Fanpage để tải luồng chào.</small></div>):null;
  const goal=web&&p.objective==='OUTCOME_SALES'?'web':s.destinationType==='messaging'&&p.objective==='OUTCOME_ENGAGEMENT'&&['','messenger'].includes(s.messagingChannel.toLowerCase())?'message':p.objective;
  function selectGoal(value:string){
   const website=value==='web',chat=value==='message';
@@ -70,8 +69,8 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    <label>Nội dung<textarea rows={4} value={p.primaryText} onChange={e=>p.onChangePrimaryText(e.target.value)}/></label>
    <label>Tiêu đề<input value={p.headline} onChange={e=>p.onChangeHeadline(e.target.value)}/></label>
    <label>Nút hành động<select value={p.ctaType} onChange={e=>p.onChangeCtaType(e.target.value)}><option value="">Chọn nút</option>{web?<><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option><option value="ORDER_NOW">Đặt ngay</option><option value="SIGN_UP">Đăng ký</option></>:<option value="SEND_MESSAGE">Gửi tin nhắn</option>}</select></label>
-   {message}</>}
-   <details><summary>Thiết lập nâng cao của bài</summary>{!post&&<label>Phiên bản nội dung<input value={p.copyVersion} onChange={e=>p.onChangeCopyVersion(e.target.value)}/></label>}{advanced(['adName','description','creativeFormat','creativeNotes','instagramId'])}<small>Instagram và định dạng ngoài video hoặc bài có sẵn chỉ dùng cho bản nháp.</small></details>
+   </>}
+   <details><summary>Thiết lập nâng cao của bài</summary>{!post&&<label>Phiên bản nội dung<input value={p.copyVersion} onChange={e=>p.onChangeCopyVersion(e.target.value)}/></label>}{advanced(['adName','description'])}</details>
    </div>
    <div className="self-start overflow-hidden rounded-xl border border-slate-200 bg-white">
    <div className="p-4"><small>Mô phỏng bảng tin</small><h3 className="font-semibold">{page?.name||p.pageMetaId||'Chưa chọn Fanpage'}</h3><p className="mt-3 whitespace-pre-wrap">{post?savedPost?.primaryText||p.effectiveObjectStoryId:p.primaryText}</p></div>
@@ -105,20 +104,12 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
   {q.remember}
   {(s.startTime||s.endTime||lifetime||s.campaignMode==='existing'||!['web','message'].includes(goal))&&<p role="alert">Chỉ lưu nháp. Để gửi, chọn chiến dịch mới, ngân sách ngày, không hẹn lịch và mục tiêu Messenger hoặc Website.</p>}
   <details id="setup-advanced"><summary>Thiết lập nâng cao</summary>
-   <label>Cách mua<select value={s.buyingType} onChange={e=>change({buyingType:e.target.value})}><option value="">Mặc định</option><option value="AUCTION">Đấu giá</option></select></label>
-   {!['web','message'].includes(goal)&&<div className="quick-grid">
-    <label>Nơi chuyển đổi · Chỉ lưu nháp<select value={s.destinationType} onChange={e=>change({destinationType:e.target.value})}><option value="">Chọn điểm đến</option>{draftDestinationOptions(p.objective).map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
-    <label>Tối ưu · Chỉ lưu nháp<input value={s.optimization} onChange={e=>change({optimization:e.target.value})}/></label>
-    {s.destinationType==='other'&&<label>Điểm đến khác<input value={s.otherDestination} onChange={e=>change({otherDestination:e.target.value})}/></label>}
-    {s.destinationType==='messaging'&&<label>Ứng dụng nhận tin<input value={s.messagingChannel} onChange={e=>change({messagingChannel:e.target.value})}/></label>}
-   </div>}
-   {advanced(['campaignName','adsetName','locations','ageMin','ageMax','genders','placementMode'])}
-   <details><summary>Lịch chạy, chiến dịch có sẵn và tùy chọn chỉ lưu nháp</summary>
-   <p>Chưa hỗ trợ gửi các tùy chọn này sang Meta. Dùng ngân sách ngày và vị trí tự động khi tạo thật.</p>
-   {advanced(['campaignMode','campaignId','budgetType','groupPeriod','groupTotal','startTime','endTime','timeZone','deliverySchedule','spendingLimit','specialCategories','languages','excludedLocations','interests','includedAudiences','excludedAudiences','placements','devices','bidStrategy','bidAmount','attribution'])}
-   {s.campaignMode==='existing'&&p.campaignLookupPanel}
-   </details>
+   {advanced(['campaignName','adsetName','locations','ageMin','ageMax','genders'])}
   </details>
+  {(s.campaignMode==='existing'||s.startTime||s.endTime||lifetime||s.placementMode==='manual'||s.spendingLimit||s.devices||s.attribution||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId||s.placements||s.specialCategories)&&<details>
+    <summary>Thiết lập cũ chỉ lưu nháp</summary>
+    {advanced(['campaignMode','campaignId','budgetType','groupPeriod','groupTotal','startTime','endTime','timeZone','deliverySchedule','spendingLimit','specialCategories','languages','excludedLocations','interests','includedAudiences','excludedAudiences','placementMode','placements','devices','bidStrategy','bidAmount','attribution','instagramId'])}
+  </details>}
   <details><summary>Mẫu chiến dịch và đồng bộ</summary>
   <select aria-label="Dùng mẫu chiến dịch" value="" onChange={e=>q.apply(e.target.value)}><option value="">Dùng mẫu đã lưu</option>{q.templates.filter(x=>x.configJson?.productCode===p.productCode).map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select>
   {p.productCode && q.templates.some(x=>x.configJson?.productCode===p.productCode)&&<details><summary>Mẫu mặc định cho sản phẩm trên thiết bị này</summary>

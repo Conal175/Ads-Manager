@@ -78,11 +78,12 @@ export async function POST(req:Request){
    return item.configJson;
   }
   const a=resources.find(x=>x.kind==='audiences'),m=resources.find(x=>x.kind!=='audiences');
+  requirePlan(!b.messagePresetCode&&(!m||m.kind==='flows'&&s.destinationType==='messaging'&&b.flowType!=='flow2_post_id'),'Chỉ hỗ trợ luồng chào Meta của Fanpage cho quảng cáo Messenger mới.');
   const codes=b.targetPresetCodes||[];
   requirePlan(Array.isArray(codes)&&codes.length<=1&&!(a&&codes.length),'Chọn một đối tượng duy nhất.');
   const target=a?(await find('saved_audiences','id,targeting',a.id)).targeting:codes.length?await preset(codes[0],'target'):null;
   requirePlan(!(codes.length||a)||target?.geo_locations,'Không đọc được nhắm chọn của mẫu. Chọn lại đối tượng.');
-  let greeting='',thumbnail='';
+  let thumbnail='';
   if(b.flowType!=='flow2_post_id'){
    const drive=b.flowType==='flow1_drive'||(b.flowType==='flow3_video_id'&&!s.metaVideoId&&b.creativeId);
    if(drive){
@@ -102,9 +103,9 @@ export async function POST(req:Request){
    requirePlan(typeof thumbnail==='string'&&thumbnail.startsWith('https://'),'Video chưa có ảnh bìa.');
    }
    if(s.destinationType==='messaging'){
-    requirePlan(!(m&&b.messagePresetCode),'Chỉ chọn một mẫu tin nhắn.');
+
     if(m?.kind==='flows'){
-     const dedicated=process.env.META_PAGE_ID===page?process.env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
+     const dedicated=(!process.env.META_PAGE_ID||process.env.META_PAGE_ID===page)?process.env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
      const reader=await createPageReader(dedicated||process.env.META_READ_ACCESS_TOKEN||token,version,fetch,dedicated?page:undefined);
      let after:string|undefined,verified=false;
      for(let i=0;i<10;i++){
@@ -115,21 +116,10 @@ export async function POST(req:Request){
       after=next;
      }
      requirePlan(verified,'Không xác minh được luồng trên Fanpage. Hãy tải lại mẫu.');
-    }else if(m){
-     const ad=m.adId?await read(m.adId,'account_id,creative{id,name,effective_object_story_id,object_story_spec}'):null;
-     if(ad)requirePlan(ad.account_id===account&&(ad.creative as {id?:string})?.id===m.id,'Quảng cáo đã đổi nội dung hoặc khác TKQC.');
-     const row=ad?ad.creative:await find('adcreatives','id,name,effective_object_story_id,object_story_spec',m.id);
-     greeting=parseResources([row],'greetings',account,page)[0]?.text||'';
-     requirePlan(greeting,'Không đọc được mẫu của Trang đã chọn.');
-    }else if(b.messagePresetCode){
-     const config=await preset(b.messagePresetCode,'message');
-     requirePlan(!config.pageMetaId||config.pageMetaId===page,'Mẫu thuộc Fanpage khác.');
-     requirePlan(typeof config.greeting==='string'&&config.greeting.trim(),'Mẫu chưa có lời chào.');
-     greeting=JSON.stringify({type:'VISUAL_EDITOR',version:2,landing_screen_type:'welcome_message',media_type:'text',message:{text:config.greeting}});
     }
    }
   }
-  const plan=makePlan(b,account,cap,target,thumbnail,greeting);
+  const plan=makePlan(b,account,cap,target,thumbnail,'');
   if(m?.kind==='flows'&&plan.story&&plan.mode==='messages')plan.flowId=m.id;
   if(b.batch)Object.assign(plan,{batch:chainKeys(b.batch)});
   if(plan.pixel)await find('adspixels','id,name',plan.pixel);

@@ -23,7 +23,7 @@ test('incomplete account metadata preserves last complete snapshot',async()=>{
 import {scopedResources} from '../src/lib/launcher-resources';
 test('account grants and Page permissions are enforced before reading resources',async()=>{
  const t=setup({role:'operator',allowed:false});
- for(const kind of ['audiences','greetings','flows']){
+ for(const kind of ['audiences','flows']){
   assert.equal((await t.req({kind,scopeId:'123',pageId:'456',refresh:true})).status,403);
  }
  assert.equal(t.calls(),0);
@@ -35,21 +35,24 @@ test('audiences are bound to one granted account and omit extra fields',async()=
  assert.deepEqual(scopedResources(b.items,['999'],'',false),[]);
  assert.equal(scopedResources([...b.items,...b.items],['act_123'],'',false).length,1);
 });
-test('old ad greetings require matching account, page and Messenger',async()=>{
- const t=setup({graphResult:{data:['456','567'].map(page_id=>({id:page_id,object_story_spec:{page_id,video_data:{page_welcome_message:'Hello'}}}))}});
- const {items}=await (await t.req({kind:'greetings',scopeId:'123',pageId:'456',refresh:true})).json();
- assert.equal(items.length,1);
- assert.equal(scopedResources(items,['123'],'456',true)[0].text,'Hello');
- assert.deepEqual(scopedResources(items,['123'],'567',true),[]);
- assert.deepEqual(scopedResources(items,['124'],'456',true),[]);
- assert.deepEqual(scopedResources(items,['123'],'456',false),[]);
+test('retired ad greeting sources never query Meta',async()=>{
+ const t=setup();
+ for(const adId of [undefined,'100'])assert.equal((await t.req({kind:'greetings',scopeId:'123',pageId:'456',refresh:true,adId})).status,400);
+ assert.equal(t.calls(),0);
 });
-test('ad ID import requires matching account, creative and page',async()=>{
- const x=setup({graphResult:{account_id:'123',creative:{id:'5',object_story_spec:{page_id:'456',link_data:{page_welcome_message:'Hi'}}}}});
- const input={kind:'greetings',scopeId:'123',pageId:'456',refresh:true,adId:'100'};
- const ok=await (await x.req(input)).json();
- assert.equal(ok.items[0].adId,'100');
- assert.equal((await x.req({...input,scopeId:'321'})).status,404);
- assert.equal((await x.req({...input,pageId:'987'})).status,404);
- assert.equal((await x.req({...input,adId:'me'})).status,400);
+test('page flow selector uses welcome_message_flows and scopes results to the selected page',async()=>{
+ const paths:string[]=[];
+ const fetcher:typeof fetch=async(input)=>{
+  const path=new URL(String(input)).pathname;
+  paths.push(path);
+  return Response.json(path.endsWith('/456')?{id:'456',access_token:'sample'}:{data:[{flow_id:'91',flow_name:'Mẫu Trang'}]});
+ };
+ const reader=await createPageReader('fixture','v24.0',fetcher);
+ const result=await reader.welcomeFlows('456');
+ const {parseResources}=await import('../src/lib/launcher-resources');
+ const rows=parseResources(result.data as unknown[],'flows','','456');
+ assert.ok(paths.at(-1)?.endsWith('/456/welcome_message_flows'));
+ assert.equal(rows[0].id,'91');
+ assert.equal(scopedResources(rows,['123'],'456',true)[0].name,'Mẫu Trang');
+ assert.deepEqual(scopedResources(rows,['123'],'999',true),[]);
 });

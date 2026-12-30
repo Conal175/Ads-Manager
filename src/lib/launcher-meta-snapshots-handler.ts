@@ -17,11 +17,11 @@ export function createLauncherSnapshotsHandler(deps:Deps){
   if(identity.role!=='admin'&&identity.role!=='operator')return reply({error:'Không có quyền.'},403);
   const {data:{user},error}=await client.auth.getUser();if(error||!user)return reply({error:'Vui lòng đăng nhập.'},401);
   const body=await req.json(),kind=body.kind,refresh=body.refresh===true;
-  const resource=['audiences','flows','greetings','videos','pixels'].includes(kind);
-  if(!['accounts','pages','campaigns','posts','audiences','flows','greetings','videos','pixels'].includes(kind)||typeof body.refresh!=='boolean')return reply({error:'Yêu cầu không hợp lệ.'},400);
+  const resource=['audiences','flows','videos','pixels'].includes(kind);
+  if(!['accounts','pages','campaigns','posts','audiences','flows','videos','pixels'].includes(kind)||typeof body.refresh!=='boolean')return reply({error:'Yêu cầu không hợp lệ.'},400);
   const scoped=resource||kind==='campaigns'||kind==='posts',scope=scoped?body.scopeId:'';
   if(scoped&&!validId(scope))return reply({error:'ID không hợp lệ.'},400);
-  const accountAccess=['campaigns','audiences','greetings','videos','pixels'].includes(kind);
+  const accountAccess=['campaigns','audiences','videos','pixels'].includes(kind);
   if(!accountAccess&&identity.role!=='admin')return reply({error:'Chỉ quản trị viên có thể xem danh sách này.'},403);
   if(accountAccess&&identity.role!=='admin'){
    const allowed=await pool.query('select 1 from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,scope]);
@@ -31,29 +31,21 @@ export function createLauncherSnapshotsHandler(deps:Deps){
   const existing=async()=>{const {rows}=await pool.query('select data,refreshed_at from public.launcher_meta_snapshots where kind=$1 and scope_id=$2',[kind,scope]);return rows[0]?{items:rows[0].data,refreshedAt:rows[0].refreshed_at}:null;};
   if(!refresh)return reply({snapshot:await existing()});
   if(resource){
-   if((kind==='greetings'&&!validId(body.pageId)))return reply({error:'Chọn đúng tài khoản và Trang.'},400);
+
    const version=env.META_GRAPH_API_VERSION?.trim()||'v24.0';
    const pageToken=kind==='flows'&&(!env.META_PAGE_ID||env.META_PAGE_ID===scope)?env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
    const token=pageToken||env.META_READ_ACCESS_TOKEN?.trim()||env.META_SYSTEM_USER_TOKEN?.trim();
    if(!token)return reply({error:'Chưa cấu hình kết nối đọc Meta.'},503);
-   if(kind==='greetings'&&body.adId){
-    if(!validId(body.adId))return reply({error:'Nhập ID quảng cáo bằng số.'},400);
-    const ad=await graphAds(token,version,body.adId,{fields:'account_id,creative{id,name,effective_object_story_id,object_story_spec}'});
-    if(ad.account_id!==scope)return reply({error:'Không tìm thấy quảng cáo thuộc tài khoản này.'},404);
-    const items=parseResources([ad.creative],kind,scope,body.pageId).map(x=>({...x,adId:body.adId}));
-    if(!items.length)return reply({error:'Kiểm tra lại Fanpage. Meta không trả mẫu hội thoại phù hợp cho quảng cáo này.'},404);
-    return reply({items});
-   }
    let after=body.after;
    if(after!==undefined&&(typeof after!=='string'||!after||after.length>1500))return reply({error:'Con trỏ trang không hợp lệ.'},400);
-   const pageId=kind==='flows'?scope:kind==='greetings'?body.pageId:'';
+   const pageId=kind==='flows'?scope:'';
    const reader=kind==='flows'?await createPageReader(token,version,fetch,pageToken?(env.META_PAGE_ID?.trim()||scope):undefined):null;
    const found=new Map();
    let truncated=false;
    for(let i=0;i<4;i++){
-    const params:Record<string,string>={limit:'50',fields:kind==='greetings'?'id,name,effective_object_story_id,object_story_spec':kind==='videos'?'id,title':'id,name'};
+    const params:Record<string,string>={limit:'50',fields:kind==='videos'?'id,title':'id,name'};
     if(after)params.after=after;
-    const data=reader?await reader.welcomeFlows(scope,after):await graphAds(token,version,`act_${scope}/${kind==='audiences'?'saved_audiences':kind==='videos'?'advideos':kind==='pixels'?'adspixels':'adcreatives'}`,params);
+    const data=reader?await reader.welcomeFlows(scope,after):await graphAds(token,version,`act_${scope}/${kind==='audiences'?'saved_audiences':kind==='videos'?'advideos':'adspixels'}`,params);
     if(!Array.isArray(data.data))return reply({error:'Meta trả dữ liệu không hợp lệ.'},502);
     for(const item of parseResources(data.data,kind,reader?'':scope,pageId))found.set(item.id,item);
     const paging=data.paging as {next?:unknown;cursors?:{after?:unknown}}|undefined;

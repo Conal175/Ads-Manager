@@ -66,11 +66,11 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     <p>{p.cbo?'Chiến dịch':'Nhóm'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} ₫/ngày · Đấu giá · Không thuộc danh mục đặc biệt</p>
     <p>{p.mode==='sales'?'Doanh số · Website · '+p.pixel+' · '+p.event:'Messenger · Cuộc trò chuyện'}</p>
     <p>{p.story?'Video '+p.postId+' · '+p.link:'Bài viết '+p.pageId+'_'+p.postId+' · Giữ nguyên liên kết, nút và nội dung gốc'}</p>
-    {p.mode==='messages'&&p.story&&<p>{(p.story.video_data as {page_welcome_message?:string}).page_welcome_message?'Đã gắn lời chào Messenger':'Không có lời chào tùy chỉnh'}</p>}
+    {p.mode==='messages'&&p.story&&<p>{p.flowId?'Luồng chào Meta · '+((payload as {metaResources?:{id:string;kind:string;name:string}[]}).metaResources?.find(r=>r.kind==='flows'&&r.id===p.flowId)?.name||p.flowId):'Không sử dụng luồng chào'}</p>}
     {p.tags&&<p>{p.tags}</p>}
-    <p>Nhắm chọn thực tế · Mẫu đã chọn được ưu tiên so với trường nhập tay</p>
-    <pre className="whitespace-pre-wrap break-all rounded bg-slate-50 p-2 text-xs">{JSON.stringify(p.target,null,2)}</pre>
-    {p.story&&<details><summary>Nội dung, nút và mẫu hội thoại gửi đi</summary><pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(p.story,(k,v)=>k==='image_url'?undefined:v,2)}</pre></details>}
+    <details><summary>Chi tiết đối tượng gửi sang Meta</summary>
+    <pre className="whitespace-pre-wrap break-all rounded bg-slate-50 p-2 text-xs">{JSON.stringify(p.target,null,2)}</pre></details>
+    {p.story&&<details><summary>Nội dung và nút hành động</summary><pre className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(p.story,(k,v)=>k==='image_url'?undefined:v,2)}</pre></details>}
     {snapshot!==current&&<p>Đã thay đổi cấu hình. Đóng và rà soát lại.</p>}
    </div>}
    {history.map(x=><p key={x.id} className="my-2 rounded border p-2">{x.status} · {x.stage} {x.error_code?'· Mã Meta '+x.error_code:''}<br/>Chiến dịch {x.campaign_id||'—'} · Nhóm {x.adset_id||'—'} · Quảng cáo {x.ad_id||'—'}</p>)}
