@@ -1,4 +1,6 @@
 "use client";
+import {LaunchBoard} from '@/components/launcher/LaunchBoard';
+import {changeScope,type Entry,type Level} from '@/lib/launcher-board';
 import {generatedName} from '@/lib/report-identity';
 import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 
@@ -48,6 +50,7 @@ function LauncherInner() {
   const [mainTab, setMainTab] = useState<"builder" | "presets" | "drafts">(
     "builder"
   );
+  const [board,setBoard]=useState<Entry[]>([]);
   const [copySaving,setCopySaving]=useState(false);
   const [quick,setQuick]=useState(true);
   const [selectedStep,setSelectedStep]=useState(0);
@@ -209,6 +212,10 @@ function LauncherInner() {
       qFlow === "flow3_video_id"
     ) {
       setFlowType(qFlow);
+    }
+    const video=searchParams.get('sourceVideo');
+    if(video&&/^\d+$/.test(video)&&qAdAccount){
+      setFlowType('flow3_video_id');setAdvancedSettings(x=>({...x,metaVideoId:video,videoAccount:qAdAccount.replace(/^act_/, '')}));setSelectedStep(3);
     }
     if (qPostId) {
       setEffectiveObjectStoryId(qPostId);
@@ -391,12 +398,12 @@ function LauncherInner() {
     generatedAdName,
   ]);
 
-  const autosave = useLauncherAutosave(buildPayload(), editSignal, recoveryState === 'loading' || recoveryState === 'prompt', revision => {
+  const autosave = useLauncherAutosave({...buildPayload(),board}, editSignal, recoveryState === 'loading' || recoveryState === 'prompt', revision => {
     if (revision === editRevision.current) { setDraftDirty(false); setSaveState('saved'); setRecoveryDirty(false); try { sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY); } catch { /* The server copy was saved even if local storage is unavailable. */ } }
   });
 
   // A second, temporary tab-local recovery copy is kept separately.
-  recoveryPayload.current = buildPayload();
+  recoveryPayload.current = {...buildPayload(),board};
   recoveryDirtyRef.current = recoveryDirty;
   useEffect(() => {
     if (recoveryState !== "ready" || !recoveryDirty) return;
@@ -411,10 +418,12 @@ function LauncherInner() {
     const onPageHide = () => { if (recoveryDirtyRef.current) save(); };
     window.addEventListener("pagehide", onPageHide);
     return () => { window.clearTimeout(timer); window.removeEventListener("pagehide", onPageHide); };
-  }, [recoveryState, recoveryDirty, buildPayload]);
+  }, [recoveryState, recoveryDirty, buildPayload,board]);
 
   const applyDraft = (flow: unknown, payload: unknown) => {
     const p = restoreLauncherDraft(flow, payload);
+    const saved=(payload as {board?:Entry[]})?.board;
+    if(Array.isArray(saved))setBoard(saved.filter(x=>x?.p?.advancedSettings&&Array.isArray(x.p.adAccountIds)&&x.p.adAccountIds.length===1&&Array.isArray(x.p.metaResources)&&typeof x.p.primaryText==='string'));
     const value = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>).editorStep : undefined;
     const step=typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 6 ? value : 0;
     const fast=!!payload && typeof payload==='object' && (payload as Record<string,unknown>).editorMode==='quick';
@@ -481,7 +490,7 @@ function LauncherInner() {
     if (savingDraft.current) return;
     savingDraft.current = true;
     const revision = editRevision.current;
-    const payload = buildPayload();
+    const payload = {...buildPayload(),board};
     setSaveState('saving'); setBanner(null);
     try {
       const res = await fetch("/api/launcher", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save_draft",...payload})});
@@ -656,13 +665,17 @@ function LauncherInner() {
       </div>}
       {autosave.state === 'choose' && autosave.remote && <div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm space-y-2">
         <p>Có bản đang soạn ({new Date(autosave.remote.updated_at).toLocaleString('vi-VN')}). Chọn bản để bật tự lưu.</p>
-        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu trên máy chủ?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Tiếp tục bản đang soạn</button>
-        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu trên máy chủ?'))return;autosave.keep();markEdited();}}>Dùng biểu mẫu hiện tại</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Tiếp tục bản đang soạn</button>
+        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu?'))return;autosave.keep();markEdited();}}>Dùng biểu mẫu hiện tại</button></div>
         {recoveryState==='prompt'&&<p>Hãy xử lý bản khôi phục trong tab trước.</p>}
       </div>}
       {(autosave.state==='conflict'||autosave.state==='unknown'||autosave.state==='unavailable') && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p>{autosave.state==='conflict'?'Bản tự lưu đã thay đổi ở tab khác. Tạm dừng lưu để tránh ghi đè.':autosave.state==='unknown'?'Chưa rõ máy chủ đã lưu hay chưa. Không tự gửi lại.':'Không thể tải hoặc lưu bản tự động trên máy chủ.'}</p><button type="button" className="mt-2 rounded border bg-white px-3 py-2" onClick={()=>void autosave.load()}>Đối chiếu bản máy chủ</button><p className="mt-1 text-xs">Bạn vẫn có thể dùng Lưu nháp thủ công; bản khôi phục trong tab chỉ là dự phòng.</p></div>}
       {recoveryState === "unavailable" && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Không thể lưu bản khôi phục trong tab. Hãy dùng nút Lưu nháp; kiểm tra quyền lưu trữ của trình duyệt.</p>}
       {mainTab === "builder" && (
+        <LaunchBoard base={buildPayload()} rows={board} update={rows=>{setBoard(rows);markEdited()}} label={accountLabel} media={creativesList}
+         save={handleSaveDraft} locked={copySaving||loading||saveState==='saving'||autosave.state==='choose'||recoveryState==='prompt'}
+         state={saveState==='saving'?'Đang lưu…':draftDirty?'Đang soạn':saveState==='saved'?'Đã lưu':''}
+         open={(p,step)=>{if(p)applyDraft(p.flowType,{...p,editorMode:'advanced',editorStep:step});else setSelectedStep(0)}}>
         <div>
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -671,7 +684,15 @@ function LauncherInner() {
             <button aria-pressed={!quick} onClick={()=>switchEditor(false,selectedStep)}>Tùy chỉnh</button>
           </div>
           <PersonalTemplates payload={buildPayload()} disabled={loading||copySaving||saveState==='saving'||recoveryState==='prompt'||autosave.state==='choose'} apply={(c,name)=>{
-            applyDraft(c.flowType,c);setTemplateLabel(name);markEdited();setBanner('Đã dùng '+name+'. Kiểm tra lại tài khoản, lịch và nội dung trước khi tạo.');window.scrollTo(0,0);
+            if(c.templateScope&&c.templateScope!=='all'){
+              const current=buildPayload();
+              if(c.productCode!==current.productCode||c.adAccountIds.join(',')!==accounts.join(',')){window.alert('Chọn cùng tài khoản và sản phẩm trước khi dùng mẫu từng cấp.');return}
+              const level=c.templateScope as Level;
+              const source={...current,...c,flowType:current.flowType,creativeId:current.creativeId,advancedSettings:{...c.advancedSettings,metaVideoId:current.advancedSettings.metaVideoId,videoAccount:current.advancedSettings.videoAccount},metaResources:[...c.metaResources.filter(x=>x.kind!=='videos'),...current.metaResources.filter(x=>x.kind==='videos')]};
+              const next=changeScope([{campaign:'current',group:'current',item:'current',p:current}],level,'current',source)[0].p;
+              applyDraft(next.flowType,next);
+            }else applyDraft(c.flowType,c);
+            setTemplateLabel(name);markEdited();setBanner('Đã dùng '+name+'. Kiểm tra lại tài khoản, lịch và nội dung trước khi tạo.');window.scrollTo(0,0);
           }}/>
           {quick&&<nav className="quick-steps" aria-label="Tạo nhanh">{quickSteps.map((step,i)=><button key={step.index} aria-current={step.index===selectedStep?'step':undefined} onClick={()=>switchEditor(true,step.index)}>{i+1}. {step.label}</button>)}</nav>}
         </div>
@@ -816,9 +837,10 @@ function LauncherInner() {
           <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
           {selectedStep<5 && <button type="button" onClick={()=>quick?switchEditor(true,selectedStep===0?3:5):navigateStep(selectedStep===3&&multiAccountIds.length===1?5:Math.min(5,selectedStep+1))} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{selectedStep===4||((quick||multiAccountIds.length===1)&&selectedStep===3)?"Kiểm tra":"Tiếp tục"}</button>}
 
-          {selectedStep===5 && <MetaSubmit scheduled={!!(advancedSettings.startTime||advancedSettings.endTime)} clearSchedule={()=>{markEdited();setAdvancedSettings(s=>({...s,startTime:'',endTime:''}))}} key={campaignLookupAccount} account={campaignLookupAccount} payload={buildPayload()}/>}
+          {board.length===0 && selectedStep===5 && <MetaSubmit scheduled={!!(advancedSettings.startTime||advancedSettings.endTime)} clearSchedule={()=>{markEdited();setAdvancedSettings(s=>({...s,startTime:'',endTime:''}))}} key={campaignLookupAccount} account={campaignLookupAccount} payload={buildPayload()}/>}
         </div>
         </div>
+        </LaunchBoard>
       )}
 
       {mainTab === "presets" && (

@@ -1,3 +1,4 @@
+import {chainKeys,parents} from '@/lib/launcher-chain';
 import {createPageReader} from '@/lib/meta-pages';
 import {prepareDriveVideo} from '@/services/launcher-drive';
 import {NextResponse} from 'next/server';
@@ -37,9 +38,19 @@ export async function POST(req:Request){
    const check=await pool.query("select plan from public.meta_post_ad_requests where id=$1 and actor_id=$2 and account_id=$3 and status='review' and expires_at>now()",[b.id,actor,account]);
    const plan=check.rows[0]?.plan;
    requirePlan(plan&&plan.accountId===account&&['sales','messages'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
-   requirePlan(await claimAdReview(pool,actor,b.id),'Phiên không còn hiệu lực.');
+   const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status='completed' and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
+   const reused=plan.batch?parents(plan,prior):{};
+   if(reused.campaign){
+    const c=await read(reused.campaign,'account_id,status');
+    requirePlan(c.account_id===account&&c.status==='PAUSED','Chiến dịch gốc không còn tạm dừng hoặc sai tài khoản.');
+    if(reused.adset){
+     const g=await read(reused.adset,'campaign_id,status');
+     requirePlan(g.campaign_id===reused.campaign&&g.status==='PAUSED','Kiểm tra lại trạng thái và chiến dịch của nhóm.');
+    }
+   }
+   requirePlan(await claimAdReview(pool,actor,b.id,prior.length),'Phiên không còn hiệu lực. Kiểm tra lại lô.');
    sending=true;
-   const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step));
+   const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step),reused);
    return reply({result,history:await history()});
   }
   requirePlan((b.action==='review'||b.action==='upload')&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
@@ -120,6 +131,7 @@ export async function POST(req:Request){
   }
   const plan=makePlan(b,account,cap,target,thumbnail,greeting);
   if(m?.kind==='flows'&&plan.story&&plan.mode==='messages')plan.flowId=m.id;
+  if(b.batch)Object.assign(plan,{batch:chainKeys(b.batch)});
   if(plan.pixel)await find('adspixels','id,name',plan.pixel);
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);

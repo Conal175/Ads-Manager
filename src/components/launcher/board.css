@@ -1,0 +1,44 @@
+.launchBoard{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.launchBoard .bar,.launchBoard dialog:not(.drawer) label,.launchBoard .treeName{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.launchBoard :is(.bar,.empty,.treeName)>button,.launchBoard form>button:not([class]){padding:8px 13px;font-weight:550;font-size:13px;background:#172538;color:#e1eaf6;border:1px solid #35465b;border-radius:8px}
+.launchBoard button.mint,.launchBoard .bar>button.mint{background:#55dcc0;color:#062c29;border-color:transparent}
+.launchBoard button:disabled{opacity:.55;cursor:default}
+.launchBoard button:enabled:hover{filter:brightness(1.18);cursor:pointer}
+.launchBoard small{font-size:12px;color:#a9bcd3}
+.launchBoard .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.launchBoard .summary>div,.launchBoard .scroll{border:1px solid #293b50;background:#121e2d;border-radius:12px}
+.launchBoard .summary>div{padding:14px 17px}
+.launchBoard .summary b{display:block;font-size:22px;margin-top:5px}
+.launchBoard .summary>div:nth-child(4) b,.launchBoard .ok,.launchBoard .scroll a,.launchBoard .mediaList a{color:#62dfc7}
+.launchBoard .summary>div:last-child b,.launchBoard .warn,.launchBoard p[role=alert]{color:#ffd08a}
+.launchBoard .scroll{overflow:auto;max-height:65vh}
+.launchBoard .scroll table{width:100%;white-space:nowrap;text-align:left;font-size:13px;border-collapse:separate;border-spacing:0}
+.launchBoard .scroll th{position:sticky;top:0;z-index:1;background:#1d2d42;color:#b7c8dc}
+.launchBoard .scroll th>div{resize:horizontal;min-width:80px;overflow:hidden;padding:12px;border-right:1px solid #304159}
+.launchBoard .scroll td{padding:9px 12px;max-width:0;overflow:hidden;text-overflow:ellipsis;border-top:1px solid #26364a}
+.launchBoard .scroll td:first-child,.launchBoard .scroll th:first-child{position:sticky;left:0;background:#162436}
+.launchBoard .scroll th:first-child{z-index:2}
+.launchBoard .scroll .treeName{flex-wrap:nowrap}
+.launchBoard .treeName>button{padding:4px 1px;background:none;border:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.launchBoard .group .treeName>button{color:#68dac4}
+.launchBoard tr.campaign{background:#1a2a3d;font-weight:650}
+.launchBoard .scroll tr:hover{background:#20334a}
+.launchBoard .scroll .bar button{padding:5px 8px}
+.launchBoard img{display:inline-block;border-radius:5px;margin-right:6px;max-height:48px;object-fit:cover}
+.launchBoard .empty{text-align:center;padding:60px 16px}
+.launchBoard .empty strong{font-size:19px}
+.launchBoard .empty p{margin:8px 0 18px;color:#a9bcd3}
+.launchBoard>dialog{margin:auto;width:min(920px,96vw);max-height:90dvh;background:#111c2b;color:#e1ebfa;border:1px solid #374961;border-radius:16px;padding:0 20px 20px;overflow:auto}
+.launchBoard>dialog.drawer{margin:0 0 0 auto;width:min(1260px,96vw);height:100dvh;max-height:100dvh;border-radius:14px 0 0 14px}
+.launchBoard>dialog::backdrop{background:#030914b8}
+.launchBoard .dialogHead{position:sticky;top:0;z-index:30;background:#111c2b;border-bottom:1px solid #314158;padding:15px 0;margin-bottom:15px;font-size:17px}
+.launchBoard>dialog:not(.drawer)>:is(label,p,.bar,small){margin-bottom:12px}
+.launchBoard>dialog:not(.drawer) :is(input:not([type=checkbox]),select,textarea){border:1px solid #34475e;padding:7px 10px}
+.launchBoard>dialog:not(.drawer) input[type=number]{width:76px}
+.launchBoard>dialog:not(.drawer) textarea{width:100%;min-height:95px;margin-bottom:12px}
+.launchBoard .mediaList{max-height:42vh;overflow:auto;margin:10px 0 16px}
+.launchBoard .mediaList>div{border-bottom:1px solid #314158;padding:12px;background:#152335}
+.launchBoard .mediaList small{display:block;margin-top:4px}
+.launchBoard pre{white-space:pre-wrap;word-break:break-word}
+.launchBoard input[type=checkbox]{accent-color:#56d9bd}
+@media(max-width:680px){.launchBoard .scroll :is(td,th):first-child{position:static}.launchBoard>dialog.drawer{width:100vw;max-width:100vw;padding-inline:10px}}

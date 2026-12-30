@@ -7,3 +7,17 @@ test('actor and expiry bind claim; account blocks concurrency',async()=>{const {
 test('journals each id before proceeding and refuses replay',async()=>{const {pg,db}=await fixture();await createAdReview(db,actor,one,plan);await claimAdReview(db,actor,one);const seen:string[]=[];const result=await runClaimedAdReview(db,actor,one,async step=>{const {rows}=await pg.query<{stage:string,status:string}>('select stage,status from public.meta_post_ad_requests where id=$1',[one]);assert.equal(rows[0].stage,step.stage);assert.equal(rows[0].status,'sending');seen.push(step.stage);return {status:'accepted',id:String(100+seen.length)};});assert.deepEqual(result,{status:'completed'});assert.deepEqual(seen,['campaign','adset','creative','ad']);const {rows}=await pg.query<{campaign_id:string;ad_id:string;status:string}>('select campaign_id,ad_id,status from public.meta_post_ad_requests where id=$1',[one]);assert.equal(rows[0].campaign_id,'101');assert.equal(rows[0].ad_id,'104');assert.equal(rows[0].status,'completed');assert.equal((await runClaimedAdReview(db,actor,one,async()=>{throw Error('must not send')})).status,'unknown');await pg.close();});
 test('uncertain and partial failure stop, retain IDs, and block next request',async()=>{const {pg,db}=await fixture();await createAdReview(db,actor,one,plan);await createAdReview(db,other,two,plan);await claimAdReview(db,actor,one);let n=0;const result=await runClaimedAdReview(db,actor,one,async()=>++n===1?{status:'accepted',id:'101'}:{status:'unknown'});assert.deepEqual(result,{status:'unknown',stage:'adset'});assert.equal(n,2);const {rows}=await pg.query<{status:string;campaign_id:string}>('select status,campaign_id from public.meta_post_ad_requests where id=$1',[one]);assert.equal(rows[0].status,'needs_attention');assert.equal(rows[0].campaign_id,'101');await assert.rejects(claimAdReview(db,other,two));await pg.close();});
 test('failed journal write after Meta success stops without sending next step',async()=>{const {pg,db}=await fixture();await createAdReview(db,actor,one,plan);await claimAdReview(db,actor,one);let calls=0;const broken={query:async(sql:string,args:unknown[])=>{if(sql.includes('set campaign_id=$4'))throw Error('database unavailable');return db.query(sql,args);}};await assert.rejects(runClaimedAdReview(broken,actor,one,async()=>{calls++;return {status:'accepted',id:'101'};}));assert.equal(calls,1);const {rows}=await pg.query<{status:string;stage:string;campaign_id:string|null}>('select status,stage,campaign_id from public.meta_post_ad_requests where id=$1',[one]);assert.equal(rows[0].status,'sending');assert.equal(rows[0].stage,'campaign');assert.equal(rows[0].campaign_id,null);await pg.close();});
+test('reused parents are journaled without new campaign or group requests',async()=>{
+ const {pg,db}=await fixture();
+ try{
+  const p={...plan,batch:{campaign:actor,group:other,item:one}};
+  await createAdReview(db,actor,one,p);await claimAdReview(db,actor,one);
+  await runClaimedAdReview(db,actor,one,async()=>({status:'accepted',id:'101'}));
+  await createAdReview(db,actor,two,{...p,batch:{...p.batch,item:two}} as typeof p);
+  assert.equal(await claimAdReview(db,actor,two),null);
+  assert(await claimAdReview(db,actor,two,1));
+  const sent:string[]=[];
+  const result=await runClaimedAdReview(db,actor,two,async step=>{sent.push(step.stage);return {status:'accepted',id:'102'}},{campaign:'101',adset:'101'});
+  assert.equal(result.status,'completed');assert.deepEqual(sent,['creative','ad']);
+ }finally{await pg.close()}
+});

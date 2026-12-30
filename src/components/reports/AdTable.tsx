@@ -152,6 +152,8 @@ export function AdTable({filters,advice,rows,old,video,uid,names,decided,save,fo
  <article><header><h2>{active.name}</h2><button aria-label="Đóng" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
  <p>{active.campaign} / {active.set}</p><small>TK {names[active.account]||active.accountName} · {active.account} · ID {active.id} · {active.currency}</small>
  <PostLink r={active}/>
+ {/^\d+_\d+$/.test(active.postId)&&<a href={'/launcher?'+new URLSearchParams({flow:'flow2_post_id',postId:active.postId,adAccount:active.account,product:active.product||''})}>Tạo từ bài viết này ↗</a>}
+ {active.videoId&&<a href={'/launcher?'+new URLSearchParams({sourceVideo:active.videoId,adAccount:active.account,product:active.product||''})}> Dùng lại video ↗</a>}
  {advice&&<p>{advice(active,2).grade} · {advice(active,2).tip} · {advice(active,2).why}</p>}
  {!advice&&(suggestion(active,previous)||decided(active))&&<aside>
  <b>{suggestion(active,previous)||decided(active)}</b>

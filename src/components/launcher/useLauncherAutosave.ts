@@ -1,4 +1,5 @@
 'use client';
+import {workingCopy} from '@/lib/launcher-device';
 import {useCallback,useEffect,useRef,useState} from 'react';
 
 type Remote={version:number;payload:Record<string,unknown>;updated_at:string};
@@ -8,6 +9,7 @@ export function useLauncherAutosave(payload:Record<string,unknown>,revision:numb
  const [state,setState]=useState<State>('loading');
  const [remote,setRemote]=useState<Remote|null>(null);
  const [tick,setTick]=useState(0);
+ const [owner,setOwner]=useState('');
  const version=useRef(0),savedRevision=useRef(0),inFlight=useRef(false),mounted=useRef(true),loadEpoch=useRef(0);
  const latestPayload=useRef(payload),latestRevision=useRef(revision),savedCallback=useRef(onSaved);
  latestPayload.current=payload;latestRevision.current=revision;savedCallback.current=onSaved;
@@ -20,6 +22,15 @@ export function useLauncherAutosave(payload:Record<string,unknown>,revision:numb
    const draft=body.draft as Remote|null;
    if(draft && (!Number.isSafeInteger(draft.version)||draft.version<1||!draft.payload||typeof draft.payload!=='object'||Array.isArray(draft.payload)))throw new Error();
    version.current=draft?.version??0;setRemote(draft);
+   if(body.owner){
+    setOwner(body.owner);
+    const local=await workingCopy(body.owner).catch(()=>undefined);
+    if(!mounted.current||epoch!==loadEpoch.current)return;
+    if(local&&local.version===version.current&&local.time>Date.parse(draft?.updated_at||'1970-01-01')){
+     setRemote({version:local.version,updated_at:new Date(local.time).toISOString(),payload:local.payload});
+     setState('choose');return;
+    }
+   }
    setState(draft?'choose':'ready');
   }catch{if(mounted.current && epoch===loadEpoch.current)setState('unavailable');}
  },[]);
@@ -43,6 +54,11 @@ export function useLauncherAutosave(payload:Record<string,unknown>,revision:numb
   },800);
   return()=>window.clearTimeout(timer);
  },[revision,state,blocked,tick]);
+ useEffect(()=>{
+  if(!owner||blocked||!revision||revision===savedRevision.current||state==='choose'||state==='conflict')return;
+  const timer=setTimeout(()=>{void workingCopy(owner,{version:version.current,time:Date.now(),payload:latestPayload.current}).catch(()=>{})},250);
+  return ()=>clearTimeout(timer);
+ },[owner,revision,state,blocked]);
  const restore=()=>{if(!remote)return null;savedRevision.current=latestRevision.current;setState('saved');return remote.payload;};
  const keep=()=>{setState('ready');setTick(n=>n+1);};
  return {state,remote,load,restore,keep};

@@ -17,7 +17,7 @@ export function createLauncherAutosaveHandlers(deps:Deps){
  async function GET(){try{
   const auth=await authorize(false);if(auth.error)return auth.error;
   const result=await deps.pool.query('select version,payload,updated_at from public.launcher_working_drafts where user_id=$1',[auth.userId]);
-  return reply({draft:result.rows[0]??null});
+  return reply({owner:auth.userId,draft:result.rows[0]??null});
  }catch{return reply({error:'Không thể tải bản nháp tự lưu.'},503);}}
  async function PUT(req:NextRequest){try{
   const auth=await authorize(true);if(auth.error)return auth.error;
