@@ -47,3 +47,10 @@ test('grouped lead indicator is recognized for legacy caches and new Meta reads'
  const [old]=localLines('2',[{...ad,objective:'onsite_conversion.lead_grouped',conflict:true}],[{started:'a',currency:'',rows:[{account:'2',id:'1',date:'2026-12-28',spend:400,results:4,clicks:null,impressions:90}]}]);
  assert.equal(objectiveOf(old),'Khách tiềm năng');assert.equal(old.leads,4);
 });
+import {historyWarning} from '../src/lib/report-history';
+test('local date warning respects inclusive day 61 and comparison range',()=>{
+ assert.equal(historyWarning('2026-10-31','2026-12-30',false,now),'');
+ assert.match(historyWarning('2026-10-30','2026-12-30',false,now),/61 ngày/);
+ assert.match(historyWarning('2026-10-29','2026-10-30',false,now),/31\/10\/2026/);
+ assert.match(historyWarning('2026-10-31','2026-11-01',true,now),/so sánh/);
+});

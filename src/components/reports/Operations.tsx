@@ -7,7 +7,7 @@ import {normalizeResult,suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
 function sum(rows:Line[],field:keyof Line){return rows.length&&rows.every(r=>typeof r[field]==='number')?rows.reduce((v,r)=>v+Number(r[field]),0):null}
 import {useEffect,useState,useRef} from 'react';
-import {localLines,datesIn,historyWindow} from '@/lib/report-history';
+import {localLines,datesIn,historyWindow,historyWarning} from '@/lib/report-history';
 import {readDays} from '@/lib/report-device';
 import {SavedHistory} from './SavedHistory';
 import {AccountPicker,type Account} from './AccountPicker';
@@ -282,6 +282,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
   }
   return [date(n===1?1:Math.max(0,n-1),zone),date(n===1?1:0,zone)]
  }
+ const dateWarning=historyWarning(from,to,compare);
  const requestPlan={accounts:selection,since:from,until:to};
  const dirty=sync&&(current.since!==from||current.until!==to||JSON.stringify(current.accounts)!==JSON.stringify(selection));
  const control=useDelivery(data?.lines??[],parts,path==='/actions'||path==='/ad-accounts/evaluation',dirty||busy||loadingReports,uid);
@@ -366,10 +367,11 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  })}
  </div>
  <div className="sync-dates"><label>Từ ngày<input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
+ {dateWarning&&<div role="status" className="period-warning">⚠ {dateWarning}</div>}
  <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
  <div className="sync-buttons">
  <button className="sync-meta" disabled={!selection.length||loading||!from||!to||from>to} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={15}/> Đồng bộ Meta</button>
- <button className="pulse-primary" title="Lọc bằng dữ liệu đã có trên máy" disabled={!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Áp dụng</button>
+ <button className="pulse-primary" title="Lọc bằng dữ liệu đã có trên máy" disabled={!!dateWarning||!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Áp dụng</button>
  </div>
  </fieldset>
  {!loadingReports&&!filtered&&missingDays.length>0&&<section>

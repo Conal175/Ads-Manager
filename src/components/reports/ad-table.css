@@ -190,3 +190,4 @@ body .ops .period-presets button[aria-pressed=true],body .ops .period-presets bu
 .period-options{border-top:1px solid #304157;padding-top:12px}
 .period-options>summary{color:#a7bcd4;font-size:13px;cursor:pointer}
 .period-options>*+*{margin-top:12px}
+.ops .period-warning{font-size:12px;line-height:1.5;color:#ffce80;background:#332a20;border-radius:7px;padding:7px 10px}

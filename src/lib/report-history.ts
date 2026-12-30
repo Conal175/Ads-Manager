@@ -54,3 +54,16 @@ export function localLines(account:string,lines:Row[],days:SavedDay[]):Row[]{
    thruplay:null,p25:null,p50:null,p95:null,watched:[null,null,null,null],source:'Tổng hợp theo ngày trên máy'};
  });
 }
+
+export function historyWarning(from:string,to:string,compare:boolean,now=Date.now()){
+ if(!from||!to||from>to)return '';
+ const range=historyWindow(now);
+ const length=(Date.parse(to)-Date.parse(from))/86400000+1;
+ const first=range.since.split('-').reverse().join('/');
+ if(length>historyDays||from<range.since)
+  return 'Máy chỉ lưu '+historyDays+' ngày gần nhất, từ '+first+'. Chọn Đồng bộ Meta để xem kỳ này.';
+ if(to>range.until)return 'Ngày kết thúc vượt quá hôm nay.';
+ if(compare&&Date.parse(from)-length*86400000<Date.parse(range.since))
+  return 'Kỳ so sánh vượt lịch sử '+historyDays+' ngày. Tắt So kỳ trước hoặc chọn Đồng bộ Meta.';
+ return '';
+}
