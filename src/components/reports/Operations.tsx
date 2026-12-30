@@ -1,6 +1,7 @@
 'use client';
 import {useRouter,usePathname} from 'next/navigation';
-import {stats,videoAd} from '@/lib/report-stats';
+import {formatOf} from '@/lib/report-media';
+import {stats} from '@/lib/report-stats';
 import {Panel,Popup,Ranges} from './Panels';
 import {suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
@@ -152,7 +153,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  function mutate(action:string,extra:object){return send({action,since,until,account,...extra})}
  const lines=data?.lines??[];
  const markets=new Map(data?.records.filter(x=>x.kind==='market').map(x=>[x.scope,x.data.market]));
- const filter=(r:Line)=>(!pageAccount||r.account===pageAccount)&&(!format||(format==='video'?videoAd(r):/_IMG$/i.test(r.name)))&&(!delivery||(delivery==='spent'?(r.spend||0)>0:r.delivery===delivery))&&Object.entries(advanced).every(([k,v])=>{
+ const filter=(r:Line)=>(!pageAccount||r.account===pageAccount)&&(!format||(format==='video'?formatOf(r)==='Video':formatOf(r)==='Ảnh'))&&(!delivery||(delivery==='spent'?(r.spend||0)>0:r.delivery===delivery))&&Object.entries(advanced).every(([k,v])=>{
  if(!v)return true;
  const m=stats([r]),value=m[k.slice(1) as keyof typeof m];
  return typeof value==='number'&&(k[0]==='a'?value>=+v:value<=+v)
@@ -169,7 +170,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
 
  const [filters,show]=useState(false);
  const isTable=tab==='Quảng cáo'||tab==='Video';
- const subset=tab==='Video'?rows.filter(r=>r.videoId||r.file||r.views!==null||r.thruplay!==null):rows;
+ const subset=tab==='Video'?rows.filter(r=>formatOf(r)==='Video'):rows;
  const done=(r:Line)=>!!decided(r)&&decided(r)!=='Mở lại';
  const pending=(r:Line)=>!done(r)&&!!suggestion(r,old.get(key(r)));
  const displayed=subset.filter(r=>!review||(review==='pending'?pending(r):done(r)));

@@ -1,5 +1,6 @@
 'use client';
-import {Popup} from './Panels';
+import {mediaUrl,formatOf} from '@/lib/report-media';
+import {Panel,Popup} from './Panels';
 import {useEffect,useRef,useState} from 'react';
 import {groupRows} from '@/lib/report-tree';
 import {suggestion,type Row} from '@/lib/meta-report';
@@ -27,7 +28,7 @@ function short(r:Row,previous?:Row){
  return 'Giá tăng';
 }
 import {stats} from '@/lib/report-stats';
-const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất',grade:'Đánh giá',delivery:'Trạng thái',control:'Thao tác',post:'Liên kết'};
+const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất',grade:'Đánh giá',delivery:'Trạng thái',control:'Thao tác',post:'Nội dung'};
 type Col=keyof typeof labels;
 const presets:Record<string,Col[]>={
  'Tổng hợp':['name','objective','spend','results','value','cpm','ctr','cpc','tip'],
@@ -42,7 +43,9 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const initial:Layout={cols:advice?['name','delivery','objective','spend','results','value','grade','tip','control','post']:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
  useEffect(()=>{try{choose(localStorage.getItem(storage+':level')||'tree')}catch{}},[storage]);
  const [layout,set]=useState<Layout>(()=>{try{return JSON.parse(localStorage.getItem(storage)||'null')||initial}catch{return initial}});
- const {cols,widths,pin,sets}=layout;
+ const {widths,pin,sets}=layout;
+ const cols:Col[]=['name','post',...layout.cols.filter(c=>c!=='name'&&c!=='post')];
+ const [preview,viewAd]=useState<Row|null>(null);
  useEffect(()=>{const timer=setTimeout(()=>{try{localStorage.setItem(storage,JSON.stringify(layout))}catch{}},100);return()=>clearTimeout(timer)},[layout,storage]);
  const [sort,order]=useState<{field:Col;dir:number}>({field:'spend',dir:-1});
  const [expanded,expand]=useState(new Set<string>());
@@ -70,7 +73,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const width=(c:Col)=>widths[c]??(c==='control'||c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
  function resize(c:Col,n:number){set(l=>({...l,widths:{...l.widths,[c]:Math.max(82,Math.min(900,n))}}))}
  function move(c:Col,to:Col){
-  if(c===to||!cols.includes(c)||c==='name'||to==='name')return;
+  if(c==='post'||to==='post'||c===to||!cols.includes(c)||c==='name'||to==='name')return;
   const next=cols.filter(k=>k!==c);next.splice(cols.indexOf(to),0,c);set({...layout,cols:next});
  }
  function render(n:Node,depth:number):React.ReactNode{
@@ -83,7 +86,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
   return [<tr key={id} className={depth===0?'campaign-row':depth===1?'set-row':'leaf-row'} onClick={click}>
    {cols.map(c=><td key={c} title={String(cells[c]??'—')}>{c==='name'?<button className="ad-title" aria-expanded={can?open:undefined}>{can?open?'▾ ':'▸ ':''}{cells.name}</button>:
     c==='control'?<span onClick={e=>e.stopPropagation()}>{n.rec?.control}</span>:
-    c==='post'?(!group&&<PostLink r={items[0]}/>):
+    c==='post'?(!group&&<Mini r={items[0]} open={()=>viewAd(items[0])}/>):
     c==='grade'?<button className={'grade'+['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'].indexOf(cells.grade)} onClick={e=>{if(n.rec?.detail){e.stopPropagation();n.rec.detail()}}}>{cells.grade}</button>:
     c==='spend'?fmt(cells.spend)+' '+items[0].currency:fmt(cells[c])}</td>)}</tr>,
    open&&can&&(depth===0?groups(items,1):leaves(items)).map(x=>render(x,depth+1))];
@@ -96,7 +99,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
  <label><input type="checkbox" checked={pin} onChange={()=>set({...layout,pin:!pin})}/> Ghim tên</label>
- {(Object.keys(labels) as Col[]).slice(1).filter(c=>advice||!['grade','control','delivery'].includes(c)).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
+ {(Object.keys(labels) as Col[]).slice(1).filter(c=>c!=='post'&&(advice||!['grade','control','delivery'].includes(c))).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
  <button onClick={()=>{const name=prompt('Tên bộ cột')?.trim();if(name&&!Object.hasOwn(presets,name))set({...layout,sets:{...sets,[name]:cols}})}}>Lưu bộ cột</button>
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
@@ -104,7 +107,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <div className="ad-scroll"><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
  <colgroup>{cols.map(c=><col key={c} style={{width:width(c)}}/>)}</colgroup>
  <thead><tr>{cols.map(c=><th key={c} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain') as Col,c)}}>
- <button draggable={c!=='name'} onDragStart={e=>e.dataTransfer.setData('text/plain',c)} onClick={()=>{order({field:c,dir:c===sort.field?-sort.dir:-1});go(0)}}>{labels[c]}{sort.field===c?sort.dir===1?' ↑':' ↓':''}</button>
+ <button draggable={c!=='name'&&c!=='post'} onDragStart={e=>e.dataTransfer.setData('text/plain',c)} onClick={()=>{order({field:c,dir:c===sort.field?-sort.dir:-1});go(0)}}>{labels[c]}{sort.field===c?sort.dir===1?' ↑':' ↓':''}</button>
  <span className="resizer" title="Kéo để đổi độ rộng · Nhấn đúp để tự căn" onDoubleClick={()=>resize(c,Math.max(labels[c].length,...roots.map(r=>String(r.cells[c]??'').length))*9+62)}
  onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{handle.onpointermove=null}}}/></th>)}</tr></thead>
  <tbody>{roots.slice(index*25,index*25+25).map(n=>render(n,view==='ads'?2:view==='sets'?1:0))}</tbody>
@@ -112,6 +115,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <footer><span>{index*25+1}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
  <button aria-label="Trang trước" disabled={!index} onClick={()=>go(index-1)}><ChevronLeft size={17}/></button>
  <button aria-label="Trang sau" disabled={index===last} onClick={()=>go(index+1)}><ChevronRight size={17}/></button></footer>
+ {preview&&<Preview r={preview} close={()=>viewAd(null)}/>}
  {active&&<dialog ref={dialog} aria-label="Chi tiết quảng cáo" onClose={()=>select('')} onClick={e=>{if(e.target===dialog.current)dialog.current.close()}}>
  <article><header><h2>{active.name}</h2><button aria-label="Đóng" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
  <p>{active.campaign} / {active.set}</p><small>TK {names[active.account]||active.accountName} · {active.account} · ID {active.id} · {active.currency}</small>
@@ -129,4 +133,31 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <details><summary>Thiết lập Meta</summary>{[active.campaignGoal,active.opt,active.event].filter(Boolean).join(' / ')||'—'}</details>
  </article></dialog>}
  </section>;
+}
+
+function Mini({r,open}:{r:Row;open:()=>void}){
+ const [broken,fail]=useState(false),url=mediaUrl(r.thumbnail);
+ return <div className="media-cell" onClick={e=>e.stopPropagation()}>
+ <button type="button" aria-label={'Xem trước '+r.name} title="Xem trước nội dung" onClick={open}>
+ {url&&!broken?<img src={url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={()=>fail(true)}/>:<span>▧</span>}
+ {formatOf(r)==='Video'&&<b>▶</b>}</button><PostLink r={r}/></div>
+}
+function Preview({r,close}:{r:Row;close:()=>void}){
+ const [data,set]=useState<{image:string;thumbnail:string;source:string;text:string;postId:string;mediaType:string}|null>(null);
+ const [error,note]=useState(''),[broken,fail]=useState(false);
+ useEffect(()=>{
+  const ctrl=new AbortController();
+  fetch('/api/meta/ad-management',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'previewAd',adId:r.id,accountId:r.account})}).then(async res=>{
+   const result=await res.json();if(!res.ok)throw Error();set(result)
+  }).catch(()=>{if(!ctrl.signal.aborted)note('Chưa tải được nội dung từ Meta. Mở liên kết bên dưới để xem.')});
+  return()=>ctrl.abort()
+ },[r.account,r.id]);
+ const src=mediaUrl(data?.source),image=mediaUrl(data?.image)||mediaUrl(data?.thumbnail)||mediaUrl(r.thumbnail);
+ return <Panel title={r.name||'Xem trước quảng cáo'} close={close}>
+ <small>{r.campaign} · {r.set}</small>
+ {data?.text&&<p style={{whiteSpace:'pre-wrap'}}>{data.text}</p>}
+ {src&&!broken?<video className="preview-art" controls playsInline preload="metadata" poster={image||undefined} src={src} onError={()=>fail(true)}/>:image?<img className="preview-art" src={image} alt="Ảnh quảng cáo" referrerPolicy="no-referrer" onError={()=>note('Ảnh đã hết hạn hoặc không khả dụng.')}/>:null}
+ <small role="status">{error||(!data?'Đang tải nội dung…':(!src||broken)&&(data.mediaType==='Video'||formatOf(r)==='Video')?'Không phát được video tại đây. Mở liên kết để xem.':!image&&!src?'Meta chưa trả tệp xem trước.':data.mediaType==='Hỗn hợp'?'Bản xem trước chỉ hiển thị một nội dung.':'')}</small>
+ <PostLink r={data?.postId?{...r,postId:data.postId}:r}/>
+ </Panel>
 }

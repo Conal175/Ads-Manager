@@ -1,3 +1,4 @@
+import {creativeMedia,mediaUrl} from './report-media';
 import {NextRequest,NextResponse} from 'next/server';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AppRole} from '@/lib/auth/policy';
@@ -42,6 +43,16 @@ export function createAdManagementHandler(deps:Dependencies) {
   if(identity.role!=='admin') {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); if(!rows.length || (['setStatus','pauseAd'].includes(body.action) && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
   const token=process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   if(!token || !/^v\d{2}\.0$/.test(version)) return reply({error:'Kết nối Meta chưa được cấu hình hợp lệ trên máy chủ.'},503);
+  if(body.action==='previewAd'){
+   if(!validId(body.adId))return reply({error:'ID quảng cáo không hợp lệ.'},400);
+   const ad=await graphAds(token,version,body.adId,{fields:'id,account_id,adset_id,creative{id,body,thumbnail_url,image_url,object_type,video_id,effective_object_story_id,object_story_spec,asset_feed_spec}'});
+   if(ad.id!==body.adId||!validId(ad.adset_id)||String(ad.account_id).replace(/^act_/,'')!==body.accountId)return reply({error:'Quảng cáo không thuộc tài khoản đã chọn.'},403);
+   const media=creativeMedia(ad.creative);
+   const post=String((ad.creative as {effective_object_story_id?:string})?.effective_object_story_id||'');
+   let source='';
+   if(media.videoId)try{source=mediaUrl((await graphAds(token,version,media.videoId,{fields:'source'})).source)}catch{}
+   return reply({...media,source,postId:/^\d+_\d+$/.test(post)?post:''});
+  }
   if(body.action==='campaignStates'){
    const ids=body.ids;
    if(!Array.isArray(ids)||!ids.length||ids.length>100||!ids.every(validId))return reply({error:'Kiểm tra chiến dịch.'},400);

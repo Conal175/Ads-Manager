@@ -115,3 +115,12 @@ test('pauseAd only writes to a verified leaf, requires management and verifies a
  assert.equal(f.calls.at(-1)?.path,'987');
  assert.equal((await f.post(b)).status,409);
 });
+test('preview requires account grant and checks ownership before returning media',async()=>{
+ const b={action:'previewAd',accountId:'123',adId:'987'};
+ const denied=fixture();
+ assert.equal((await denied.post(b)).status,403);assert.equal(denied.calls.length,0);
+ const f=fixture({grant:true});
+ assert.equal((await f.post({...b,accountId:'999'})).status,403);
+ assert.equal((await f.post(b)).status,200);
+ assert.ok(f.calls.every(c=>c.method!=='POST'));
+});
