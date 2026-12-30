@@ -124,7 +124,6 @@ export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save
  {objective&&!options.includes(objective)&&<option value={objective}>{objective} (0)</option>}
  {options.map(name=><option key={name} value={name}>{name}</option>)}
  </select>
- {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[],accountNames)}
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
@@ -132,6 +131,9 @@ export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save
  {(Object.keys(labels) as Col[]).slice(1).filter(c=>!['post','control','delivery'].includes(c)&&(advice||c!=='grade')).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
  <button onClick={()=>{const name=prompt('Tên bộ cột')?.trim();if(name&&!Object.hasOwn(presets,name))set({...layout,sets:{...sets,[name]:cols}})}}>Lưu bộ cột</button>
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
+ <div className="pulse-tools bulk-actions">
+  {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[],accountNames)}
+ </div>
  </div>
  {new Set(rows.map(r=>r.currency)).size>1&&<p className="px-3 pb-2">Nhiều đơn vị tiền · Lọc theo tài khoản để xem tổng chi phí.</p>}
  {!rows.length&&objective&&<p className="px-3 pb-2">Không có bài phù hợp. <button onClick={()=>{switches.clear();setObjective('');go(0)}}>Xóa lọc loại kết quả</button></p>}
