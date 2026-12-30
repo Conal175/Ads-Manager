@@ -2,11 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=(path)=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
-test('account selection does not itself load account data',()=>{
- const src=read('src/app/ad-accounts/page.tsx');
- assert.match(src,/onSelect=\{id=>\{setAccountId\(id\);setData\(null\);/);
- assert.doesNotMatch(src,/void load\(saved\)/);
- assert.match(src,/onClick=\{\(\)=>load\(\)\}/);
+test('management redirects to the campaign recommendations tab',()=>{
+ assert.match(read('src/app/ad-accounts/page.tsx'),/redirect.*actions/);
+ assert.match(read('src/components/reports/Recommendations.tsx'),/window.confirm/);
 });
 test('global rules table needs no account and evaluation sync stays manual',()=>{
  const ui=read('src/components/reports/ProductRules.tsx');
@@ -62,23 +60,18 @@ test('legacy rules respect access and require confirmation before changes',()=>{
  assert.match(ui,/function applyLegacy[\s\S]*window.confirm/);
  assert.match(ui,/async function deleteLegacy[\s\S]*window.confirm/);
 });
-test('account search filters loaded names and IDs without pulling data',()=>{
- const src=read('src/app/ad-accounts/page.tsx');
- assert.match(src,/<ResourceSelect label="Tài khoản quảng cáo"/);
- assert.match(src,/manual=\{admin\}/);
- assert.doesNotMatch(src,/manualId|setAccountSearch/);
- const picker=read('src/components/ui/ResourceSelect.tsx');
- assert.match(picker,/onChange=\{e=>\{setQuery/);
- assert.doesNotMatch(picker,/fetch\(/);
+test('campaign search filters loaded data without a status mutation',()=>{
+ const src=read('src/components/reports/Recommendations.tsx');
+ assert.match(src,/onChange=.e=>search/);
+ assert.match(src,/expectedStatus:state.status/);
 });
-
 test('navigation restores memory only after identity and account grants are checked',()=>{
  const a=read('src/app/ad-accounts/page.tsx');const e=read('src/components/reports/EvaluationWorkspace.tsx');const m=read('src/lib/meta-workspace-memory.ts');
- assert.match(a,/cached\?\.userId===uid&&\(d.admin\|\|!!grant\)/);
+ assert.match(read('src/app/api/operations/route.ts'),/scope=any.*admin,all/);
  assert.match(e,/cached.userId===uid&&\(d.admin\|\|list.some/);
  assert.match(e,/action:'rules'/);assert.match(e,/evaluateMedia/);
  assert.doesNotMatch(m,/sessionStorage|localStorage/);
- assert.match(a,/metaWorkspaceMemory.setAccount\(null\)/);
+ assert.match(a,/redirect/);
  assert.match(e,/metaWorkspaceMemory.setEvaluation\(null\)/);
  const detail=read('src/components/reports/MetaInsights.tsx');assert.match(detail,/metaInsightsMemory.get/);assert.match(detail,/skipInitial/);
 });

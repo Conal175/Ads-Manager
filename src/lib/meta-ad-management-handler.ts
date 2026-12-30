@@ -42,6 +42,13 @@ export function createAdManagementHandler(deps:Dependencies) {
   if(identity.role!=='admin') {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); if(!rows.length || (body.action==='setStatus' && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
   const token=process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   if(!token || !/^v\d{2}\.0$/.test(version)) return reply({error:'Kết nối Meta chưa được cấu hình hợp lệ trên máy chủ.'},503);
+  if(body.action==='campaignStates'){
+   const ids=body.ids;
+   if(!Array.isArray(ids)||!ids.length||ids.length>100||!ids.every(validId))return reply({error:'Kiểm tra chiến dịch.'},400);
+   const result=await graphAds(token,version,'act_'+body.accountId+'/campaigns',{fields:'id,name,status,effective_status',limit:'100',filtering:JSON.stringify([{field:'campaign.id',operator:'IN',value:ids}])});
+   const canManage=identity.role==='admin'||!!(await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId])).rows[0]?.can_manage;
+   return reply({campaigns:parseCampaigns(result).campaigns.filter(c=>ids.includes(c.id)),canManage});
+  }
   if(body.action==='history') {
    const {rows}=await pool.query(`select l.id::text,l.campaign_id,l.campaign_name,l.from_status,l.to_status,l.outcome,l.created_at,
     case when $3::boolean then coalesce(u.email,'Người dùng đã xóa') when l.actor_id=$2 then 'Bạn' else 'Người dùng khác' end as actor

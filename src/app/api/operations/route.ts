@@ -1,3 +1,4 @@
+import {validRule} from '@/lib/campaign-advice';
 import {extraGoals} from '@/lib/report-identity';
 import {validSale} from '@/lib/ops-sales';
 import {authClient,sameOrigin} from '@/lib/auth/server';
@@ -17,9 +18,18 @@ export async function POST(req:Request){
   const admin=who.role==='admin';
   if(!user||!who.authenticated||(!admin&&who.role!=='operator'))return fail('Bạn chưa có quyền.');
   const started=new Date().toISOString();
-  const {revision,selected,action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
+  const {rule,ruleKey,revision,selected,action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
   const available=await pool.query('select distinct account_id from public.meta_ad_account_grants where $1::boolean or user_id=$2',[admin,user.id]);
   const all=available.rows.map(x=>String(x.account_id));
+  if(action==='adviceRules'){
+   const saved=await pool.query("select ref,data from public.ops_records where kind='advice_rule' and scope=$1",[user.id]);
+   return Response.json({rules:Object.fromEntries(saved.rows.map(x=>[x.ref,x.data]))});
+  }
+  if(action==='adviceSave'){
+   if(typeof ruleKey!=='string'||ruleKey.length>300||!validRule(rule))return fail('Kiểm tra ngưỡng đã nhập.');
+   await saveRecord('advice_rule',user.id,ruleKey,rule);
+   return Response.json({ok:true});
+  }
   if(action==='bootstrap'||action==='list'){
    const last=await pool.query(`select scope,data->>'since' as since,data->>'until' as until,data->>'name' as name from public.ops_records where kind='report_latest' and ref=$1 and ($2 or scope=any($3)) order by updated_at desc`,[user.id,admin,all]);
    const prefs=await pool.query("select data from public.ops_records where kind='report_prefs' and scope=$1 and ref='current'",[user.id]);

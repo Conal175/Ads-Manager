@@ -71,3 +71,8 @@ body .viz-panels select{font-size:12px;min-height:32px;padding:6px}
 .rank-line i{background:linear-gradient(90deg,#19877e,#6ce0c4);height:10px;border-radius:3px}
 .rank-line:hover{color:#6ce0c4}
 @media(max-width:980px){.viz-panels{grid-template-columns:1fr}.ad-grid .pinned td:first-child,.ad-grid .pinned th:first-child{position:static!important}}
+.advice .camp-detail{padding:16px;white-space:normal;text-align:left;line-height:1.8;max-width:85vw}
+.advice .camp-detail p{padding:6px;border-bottom:1px solid #304257}
+.advice .switch-camp{border:1px solid #368979;border-radius:6px;padding:5px 12px;color:#80e9d6}
+.advice .ad-grid td{vertical-align:middle!important}
+.advice summary{margin-bottom:12px}

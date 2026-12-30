@@ -26,7 +26,9 @@ const key=(r:Line)=>r.account+':'+r.id;
 import {ReportCharts} from './ReportCharts';
 import {AdTable} from './AdTable';
 import {ConnectionOverview} from './ConnectionOverview';
-export function Operations(){
+import {Recommendations} from './Recommendations';
+import {AccountGrants} from './AccountGrants';
+export function Operations({recommendations=false}:{recommendations?:boolean}){
  const [review,setReview]=useState('');
  const [salesReady,setSalesReady]=useState(false);
  const [market,setMarket]=useState('');
@@ -175,10 +177,10 @@ export function Operations(){
  const requestPlan={accounts:selection,since:from,until:to};
  const dirty=JSON.stringify(current)!==JSON.stringify(requestPlan);
  return <div className={'ops monitor space-y-4 '+(full?'report-full':'')}>
- <header className="monitor-head"><h1>Báo cáo quảng cáo</h1>
+ <header className="monitor-head"><h1>{recommendations?'Đề xuất chiến dịch':'Báo cáo quảng cáo'}</h1>
  <div className="pulse-tools">
  <button onClick={()=>fullscreen(!full)}>{full?'Thoát toàn màn hình':'Toàn màn hình'}</button>
- {isTable&&<select aria-label="Xuất bảng" value="" disabled={!displayed.length||busy} onChange={e=>download(e.target.value==='xlsx')}><option value="" disabled>Xuất bảng</option><option value="xlsx">Excel</option><option value="csv">CSV</option></select>}
+ {!recommendations&&isTable&&<select aria-label="Xuất bảng" value="" disabled={!displayed.length||busy} onChange={e=>download(e.target.value==='xlsx')}><option value="" disabled>Xuất bảng</option><option value="xlsx">Excel</option><option value="csv">CSV</option></select>}
 
  </div></header>
  <fieldset disabled={busy||loadingReports||!uid} className="space-y-3">
@@ -195,9 +197,11 @@ export function Operations(){
  {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}</span>{!loadingReports&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại</button>}</div>)}</details>}
  {notice&&<p role="status">{notice}</p>}
  {!data&&!loadingReports&&!notice&&<div className="pulse-panel">{uid?'Chọn một hoặc nhiều tài khoản rồi nhấn Lấy dữ liệu.':'Đang đọc bản gần nhất…'}</div>}
+ {recommendations&&admin&&<AccountGrants/>}
  {data&&<div className="space-y-3">
  {parts.some(x=>x.daily===null)&&<small>Biểu đồ ngày chưa có đủ dữ liệu của các tài khoản.</small>}
  <small>Đang xem {since} → {until} · {parts.length}/{accounts.length} tài khoản · Cập nhật từ {new Date(data.loaded.map(x=>x.time).sort()[0]).toLocaleString('vi-VN')} {dirty?'· Lựa chọn mới chưa áp dụng':''}</small>
+ {recommendations?<Recommendations key={JSON.stringify([accounts,since,until,data.loaded])} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/>:<>
  <div className="pulse-tools">
  {isTable&&<input aria-label="Tìm quảng cáo" type="search" placeholder="Tên hoặc ID quảng cáo" value={search} onChange={e=>setSearch(e.target.value)}/>}
  <button aria-expanded={filters} onClick={()=>show(!filters)}>{[product,goal,market].filter(Boolean).join(' · ')||'Bộ lọc'}</button>
@@ -245,5 +249,5 @@ export function Operations(){
    }catch{setNotice('Chưa lưu được quyết định.')}
   }}/></>}
  {isTable&&<small>{data.loaded.length}/{account?1:data.accounts.length} tài khoản có dữ liệu · — thiếu số liệu {previous&&' · So với '+data.previousRef.replace('_',' → ')}</small>}
- </fieldset></div>}</div>
+ </fieldset></>}</div>}</div>
 }

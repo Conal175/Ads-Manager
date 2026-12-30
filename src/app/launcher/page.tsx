@@ -597,7 +597,7 @@ function LauncherInner() {
     <div className="launcher-workspace space-y-3 px-2 pb-3 sm:px-4 xl:px-6 [overflow-wrap:anywhere] [&_[id]]:scroll-mt-44 sm:[&_[id]]:scroll-mt-36 lg:[&_[id]]:scroll-mt-20 [&_:focus]:scroll-mb-32">
       <header className="sticky top-14 lg:top-0 z-20 -mx-2 flex min-h-14 flex-col justify-between gap-1 border-b bg-white px-2 py-2 sm:-mx-4 sm:flex-row sm:items-center sm:px-4 xl:-mx-6 xl:px-6">
         <div className="flex items-center gap-3">
-          <Link href="/ad-accounts" onClick={e=>{if ((draftDirty || saveState==="saving") && !window.confirm("Bản soạn chưa lưu xong. Vẫn rời trang?")) e.preventDefault();}} className="text-sm font-medium text-blue-700 hover:underline">← Quảng cáo</Link>
+          <Link href="/ad-accounts/evaluation" onClick={e=>{if ((draftDirty || saveState==="saving") && !window.confirm("Bản soạn chưa lưu xong. Vẫn rời trang?")) e.preventDefault();}} className="text-sm font-medium text-blue-700 hover:underline">← Quảng cáo</Link>
           <h1 className="border-l pl-3 text-base font-bold text-slate-900">Tạo quảng cáo</h1>
         </div>
         <div className="inline-flex justify-center rounded-lg bg-slate-200/70 p-1 [&>button]:max-sm:flex-1 [&>button]:max-sm:px-1">

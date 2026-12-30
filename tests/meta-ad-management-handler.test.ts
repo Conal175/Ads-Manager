@@ -86,3 +86,17 @@ test('campaign management does not request reporting data',async()=>{
  assert.equal((await f.post({action:'load',accountId:'123'})).status,200);
  assert.deepEqual(f.calls.map(c=>c.path),['act_123','act_123/campaigns']);
 });
+test('recommendation status reads are scoped, bounded and read-only',async()=>{
+ const body={action:'campaignStates',accountId:'123',ids:['456']};
+ const denied=fixture();
+ assert.equal((await denied.post(body)).status,403);
+ assert.equal(denied.calls.length,0);
+ const f=fixture({grant:true});
+ assert.equal((await f.post({...body,ids:Array(101).fill('456')})).status,400);
+ const response=await f.post(body);
+ assert.equal(response.status,200);
+ assert.equal(response.body.canManage,false);
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].path,'act_123/campaigns');
+ assert.notEqual(f.calls[0].method,'POST');
+});

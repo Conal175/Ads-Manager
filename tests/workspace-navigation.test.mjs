@@ -23,7 +23,7 @@ test('launcher uses the shared sidebar while preserving operator access',()=>{
  assert.match(read('src/app/launcher/page.tsx'),/addEventListener\('launcher:leave'/);
  assert.match(shell,/visibleGroups\(role\)/);
  assert.match(read('src/app/launcher/page.tsx'),/aria-label="Tạo nhanh"/);
- assert.match(read('src/app/actions/page.tsx'),/review.*pending/);
+ assert.match(read('src/app/actions/page.tsx'),/Operations recommendations/);
  assert.match(read('src/app/page.tsx'),/redirect.*evaluation/);
  assert.doesNotMatch(read('src/app/page.tsx'),/ActionCenter/);
 
