@@ -18,6 +18,7 @@ function PostLink({r}:{r:Row}){
  return <a href={href} target="_blank" rel="noopener noreferrer" title={match?'Mở bài viết Facebook':'Meta chưa trả ID bài viết. Mở quảng cáo trong Ads Manager'} onClick={e=>e.stopPropagation()} className="text-teal-300">{match?'Bài viết':'Ads Manager'} ↗</a>
 }
 type Props={
+ filters:React.ReactNode;
  advice?:(r:Row,level:number)=>{grade:string;tip:string;why:string;detail?:()=>void};
 
  rows:Row[]; old:Map<string,Row>; video:boolean; uid:string;focused:string;focus:(id:string)=>void; names:Record<string,string>;
@@ -40,14 +41,10 @@ const presets:Record<string,Col[]>={
  'Video':['name','spend','views','hook','p25','p50','p75','p95','thruplay','retention'],
  'Phân phối':['name','spend','reach','impressions','frequency','cpm']};
 type Layout={cols:Col[];widths:Partial<Record<Col,number>>;pin:boolean;sets:Record<string,Col[]>};
-export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
+export function AdTable({filters,advice,rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
  const switches=useSwitches();
- const [objective,setObjective]=useState('');
- const resultType=(r:Row)=>r.objective||'Chưa xác định';
- const options=[...new Set(sourceRows.map(resultType))].sort((a,b)=>a.localeCompare(b,'vi'));
- const rows=objective?sourceRows.filter(r=>resultType(r)===objective):sourceRows;
  const accountNames={...names};
- for(const row of sourceRows)if(row.accountName&&row.accountName!==row.account)accountNames[row.account]=row.accountName;
+ for(const row of rows)if(row.accountName&&row.accountName!==row.account)accountNames[row.account]=row.accountName;
  const [reason,explain]=useState<{name:string;grade:string;why:string}|null>(null);
  const [page,go]=useState(0),[view,choose]=useState('tree');
  const storage=(advice?'advice-layout-1:':'report-layout-2:')+uid+':'+video;
@@ -119,11 +116,7 @@ export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save
  {reason&&<Panel title={reason.name} close={()=>explain(null)}><strong className={'grade'+grades.indexOf(reason.grade)}>{reason.grade}</strong><p>{reason.why}</p></Panel>}
  <div className="pulse-tools table-actions p-3">
  <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{preference(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
- <select aria-label="Loại kết quả" value={objective} onChange={e=>{switches.clear();setObjective(e.target.value);go(0);select('');expand(new Set())}}>
- <option value="">Tất cả loại kết quả</option>
- {objective&&!options.includes(objective)&&<option value={objective}>{objective} (0)</option>}
- {options.map(name=><option key={name} value={name}>{name}</option>)}
- </select>
+ {filters}
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
@@ -136,7 +129,7 @@ export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save
  </div>
  </div>
  {new Set(rows.map(r=>r.currency)).size>1&&<p className="px-3 pb-2">Nhiều đơn vị tiền · Lọc theo tài khoản để xem tổng chi phí.</p>}
- {!rows.length&&objective&&<p className="px-3 pb-2">Không có bài phù hợp. <button onClick={()=>{switches.clear();setObjective('');go(0)}}>Xóa lọc loại kết quả</button></p>}
+ {!rows.length&&<p className="px-3 pb-2">Không có dữ liệu phù hợp. Hãy đổi hoặc xóa bộ lọc.</p>}
  <div className="ad-scroll" ref={scroll} onScroll={e=>{try{sessionStorage.setItem(storage+':scroll',JSON.stringify([e.currentTarget.scrollLeft,e.currentTarget.scrollTop]))}catch{}}}><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
  <colgroup>{cols.map(c=><col key={c} style={{width:width(c)}}/>)}</colgroup>
  <thead><tr>{cols.map(c=><th key={c} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain') as Col,c)}}>
@@ -151,7 +144,7 @@ export function AdTable({advice,rows:sourceRows,old,video,uid,names,decided,save
  {t.indicator&&<small>{t.indicator}</small>}</section>)}
  {totals.some(t=>t.partial)&&<small>* {partialHint}</small>}</Popup>:
  <span title={totals[0]?.partial?partialHint:undefined}>{fmt(total[c])}{totals[0]?.partial&&(c==='results'||c==='value')&&total[c]!=null?'*':''}</span>}</td>)}</tr></tfoot></table></div>
- <footer><span>{index*25+1}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
+ <footer><span>{rows.length?index*25+1:0}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
  <button aria-label="Trang trước" disabled={!index} onClick={()=>go(index-1)}><ChevronLeft size={17}/></button>
  <button aria-label="Trang sau" disabled={index===last} onClick={()=>go(index+1)}><ChevronRight size={17}/></button></footer>
  {preview&&<Preview r={preview} close={()=>viewAd(null)}/>}

@@ -58,5 +58,5 @@ export function Rules({rows,names,rules,save,close}:{rows:Row[];names:Record<str
  </Panel>
 }
 export function Ranges({values,change}:{values:Record<string,string>;change:(v:Record<string,string>)=>void}){
- return <>{Object.entries({spend:'Chi tiêu',results:'Kết quả',value:'Giá/KQ',ctr:'CTR (%)',cpc:'CPC',cpm:'CPM'}).map(([k,label])=><label key={k}>{label}<span className="grid grid-cols-2 gap-2">{['a','b'].map((p,i)=><input key={p} type="number" min={0} placeholder={i?'Đến':'Từ'} value={values[p+k]||''} onChange={e=>change({...values,[p+k]:e.target.value})}/>)}</span></label>)}</>
+ return <>{Object.entries({spend:'Chi tiêu',results:'Kết quả',value:'Giá/KQ'}).map(([k,label])=><label key={k}>{label}<span className="grid grid-cols-2 gap-2">{['a','b'].map((p,i)=><input key={p} type="number" min={0} placeholder={i?'Đến':'Từ'} value={values[p+k]||''} onChange={e=>change({...values,[p+k]:e.target.value})}/>)}</span></label>)}</>
 }

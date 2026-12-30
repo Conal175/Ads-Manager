@@ -62,7 +62,7 @@ test('legacy rules respect access and require confirmation before changes',()=>{
 });
 test('campaign search filters loaded data without a status mutation',()=>{
  const src=read('src/components/reports/Recommendations.tsx');
- assert.match(src,/onChange=.e=>search/);
+ assert.match(read('src/components/reports/Operations.tsx'),/value={query} onChange={e=>searchAdvice\(e.target.value\)}/);
  assert.doesNotMatch(src,/changeDelivery/);
  assert.match(read('src/lib/live-delivery.ts'),/expectedStatus:\[r.configured,r.setStatus,r.adStatus\]/);
  assert.match(read('src/lib/meta-ad-management-handler.ts'),/live.state.status!==expectedStatus/);

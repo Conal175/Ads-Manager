@@ -1,5 +1,6 @@
 'use client';
-import {Ranges,Panel,Rules,Popup} from './Panels';
+import {QuickFilters} from './QuickFilters';
+import {Panel,Rules} from './Panels';
 import {groupRows} from '@/lib/report-tree';
 import type {Day} from '@/lib/report-stats';
 import {AdTable} from './AdTable';
@@ -17,29 +18,28 @@ async function call(action:string,body:object={}){
 }
 const unique=(a:string[])=>[...new Set(a)];
 type History={campaign_name:string;to_status:string;created_at:string;outcome:string;actor:string};
-export function Recommendations({rows,names,period,locked,daily,report,uid}:{uid:string;daily:Day[];report:(id:string,account:string)=>void;rows:Row[];names:Record<string,string>;period:string;locked:boolean}){
+export function Recommendations({query,clearQuery,editing,edit,rows,names,period,locked,daily,report,uid}:{query:string;clearQuery:()=>void;editing:boolean;edit:(v:boolean)=>void;uid:string;daily:Day[];report:(id:string,account:string)=>void;rows:Row[];names:Record<string,string>;period:string;locked:boolean}){
  const control=useContext(DeliveryContext);
  const [rules,setRules]=useState<Record<string,Rule>>({}),[ready,setReady]=useState(false);
- const [msg,note]=useState(''),[busy,setBusy]=useState(false),[query,search]=useState('');
+ const [msg,note]=useState(''),[busy,setBusy]=useState(false);
  const [account,pick]=useState(''),[goal,choose]=useState(''),[filter,show]=useState(''),[open,expand]=useState('');
  const [history,log]=useState<History[]>([]);
  useEffect(()=>{log([])},[control?.revision]);
  const all=campaignsFor(rows),accounts=unique(rows.map(r=>r.account));
- const options=unique(all.filter(g=>g.objective&&g.currency&&g.objective!=='Nhiều loại').map(ruleId));
  const adGroups=rows.flatMap(r=>campaignsFor([r])).map(g=>({...g,id:g.items[0].account+':'+g.items[0].id}));
- const [editing,edit]=useState(false),[grade,rate]=useState('');
+ const [grade,rate]=useState('');
  const until=period.split(' → ')[1];
  const [product,sku]=useState('');
  const [range,setRange]=useState<Record<string,string>>({});
  const [delivery,setDelivery]=useState('');
  const disabled=busy||locked;
  useEffect(()=>{call('adviceRules').then(d=>{setRules(d.rules);setReady(true)}).catch(e=>note(e.message))},[]);
- const visible=all.filter(g=>(!account||g.items[0].account===account)&&[g.name,g.items[0].campaignId,...g.items.map(r=>r.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=all.filter(g=>(!account||g.items[0].account===account)&&[g.name,g.items[0].campaignId,...g.items.flatMap(r=>[r.name,r.id,r.set,r.setId])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const assessed=visible.map(g=>{
  const id=campaignKey(g),a=g.items[0],state=a.delivery?{name:g.name,status:a.configured,effectiveStatus:a.delivery,canManage:false}:undefined;
   return {g,id,state,...testGroup(g,all,resolveRule(g,rules),state,until)};
  }).sort((a,b)=>(a.g.value??Infinity)-(b.g.value??Infinity));
- const filtered=assessed.filter(x=>(!goal||ruleId(x.g)===goal)&&(!filter||x.label===filter)&&(!delivery||x.state?.effectiveStatus===delivery)&&(!product||x.g.items.some(r=>r.product===product))&&Object.entries(range).every(([key,v])=>{
+ const filtered=assessed.filter(x=>(!goal||(x.g.objective||'Chưa xác định')===goal)&&(!filter||x.label===filter)&&(!delivery||x.state?.status===delivery)&&(!product||x.g.items.some(r=>r.product===product))&&Object.entries(range).every(([key,v])=>{
  const value=x.m[key.slice(1) as keyof typeof x.m];return !v||typeof value==='number'&&(key.startsWith('a')?value>=+v:value<=+v)
  }));
  const matches=filtered.filter(x=>!grade||grade===x.grade);
@@ -63,30 +63,21 @@ export function Recommendations({rows,names,period,locked,daily,report,uid}:{uid
   try{await fn()}catch(e){note(e instanceof Error?e.message:'Kiểm tra kết nối.')}finally{setBusy(false)}
  }
  return <section className="space-y-3 advice">
- <div className="pulse-tools">
- <input type="search" placeholder="Tìm chiến dịch, ID, bài" value={query} onChange={e=>search(e.target.value)}/>
- <Popup title="Lọc chiến dịch" label="Bộ lọc">
-  <select aria-label="Lọc tài khoản" value={account} onChange={e=>{pick(e.target.value);log([])}}><option value="">Mọi tài khoản đã tải</option>{accounts.map(id=><option key={id} value={id}>{names[id]||id}</option>)}</select> <select aria-label="Mục tiêu" value={goal} onChange={e=>choose(e.target.value)}><option value="">Mọi mục tiêu</option>{options.map(k=><option key={k} value={k}>{JSON.parse(k).join(' · ')}</option>)}</select>
- <select value={product} onChange={e=>sku(e.target.value)}><option value="">Mọi sản phẩm</option>{unique(rows.map(r=>r.product)).filter(Boolean).map(p=><option key={p}>{p}</option>)}</select>
- <select value={delivery} onChange={e=>setDelivery(e.target.value)}><option value="">Mọi trạng thái</option><option value="ACTIVE">Đang bật</option><option value="PAUSED">Tạm dừng</option></select>
- <select value={filter} onChange={e=>show(e.target.value)}><option value="">Mọi đề xuất</option>{unique(assessed.map(x=>x.label)).map(x=><option key={x}>{x}</option>)}</select>
- <Ranges values={range} change={setRange}/>
- <button onClick={()=>{preference('advice-filter:'+uid,JSON.stringify({account,goal,filter,delivery,range,product}));note('Đã lưu bộ lọc.')}}>Lưu bộ lọc</button>
- <button onClick={()=>{const raw=localStorage.getItem('advice-filter:'+uid);if(raw){const v=JSON.parse(raw);pick(accounts.includes(v.account)?v.account:'');choose(options.includes(v.goal)?v.goal:'');show(v.filter);setDelivery(v.delivery);setRange(v.range);sku(v.product);log([])}}}>Dùng bộ đã lưu</button>
- <button onClick={()=>{pick('');choose('');sku('');show('');rate('');setRange({});setDelivery('');search('');log([])}}>Xóa lọc</button></Popup>
- <button disabled={!ready} onClick={()=>edit(true)}>Quản lý quy tắc</button>
- </div>
  {msg&&<p role="status">{msg}</p>}
- {editing&&<Rules rows={rows} names={names} rules={rules} close={()=>edit(false)} save={async(k,r)=>{
+ {editing&&ready&&<Rules rows={rows} names={names} rules={rules} close={()=>edit(false)} save={async(k,r)=>{
  await call(r?'adviceSave':'adviceDelete',{ruleKey:k,rule:r});setRules(prev=>{const v={...prev};if(r)v[k]=r;else delete v[k];return v})
  }}/>}
- {(account||goal||product||delivery||filter||grade||Object.values(range).some(Boolean))&&<div className="pulse-tools"><small>{[names[account],goal&&JSON.parse(goal)[0],product,delivery,filter,grade,...Object.entries(range).filter(x=>x[1]).map(([k,v])=>k.slice(1)+(k[0]==='a'?' ≥ ':' ≤ ')+v)].filter(Boolean).join(' · ')}</small><button onClick={()=>{pick('');log([]);choose('');sku('');show('');rate('');setRange({});setDelivery('')}}>Xóa lọc</button></div>}
  <div className="ratings">{grades.map((name,i)=>{
  const subset=filtered.filter(x=>x.grade===name),units=unique(subset.map(x=>x.g.currency));
  return <button key={name} className={'grade'+i} aria-pressed={grade===name} onClick={()=>rate(grade===name?'':name)}>{name}<strong>{subset.length}</strong>
  <small>{units.length===1&&units[0]&&subset.every(x=>x.g.spend!=null)?fmt(subset.reduce((s,x)=>s+x.g.spend!,0))+' '+units[0]:'—'}</small></button>
  })}</div>
- {ready&&matches.length>0&&<AdTable rows={matches.flatMap(x=>x.g.items)} advice={advice} uid={uid} video={false} old={new Map()} names={names} focused={selected} focus={select} decided={()=>undefined} save={()=>{}}/>}
+  {ready&&<AdTable key={JSON.stringify([account,goal,delivery,filter,product,range,grade,query,period])}
+ filters={<QuickFilters rows={rows} names={names} account={account} pick={id=>{pick(id);log([])}} goal={goal} choose={choose}
+ delivery={delivery} status={setDelivery} action={filter} actions={['Giữ chạy','Cải thiện','Cân nhắc bật','Cân nhắc tắt','Theo dõi','Kiểm tra','Hiệu quả']} suggest={show}
+ product={product} range={range} apply={(v,r)=>{sku(v);setRange(r)}} extra={!!(grade||query)}
+ reset={()=>{pick('');choose('');sku('');show('');rate('');setRange({});setDelivery('');clearQuery();log([])}}/>}
+ rows={matches.flatMap(x=>x.g.items)} advice={advice} uid={uid} video={false} old={new Map()} names={names} focused={selected} focus={select} decided={()=>undefined} save={()=>{}}/>}
  {detail&&<Panel title={detail.g.name} close={()=>expand('')}>
  <strong className={'grade'+grades.indexOf(detail.grade)}>{detail.grade} · {detail.label}</strong>
  <small>{names[detail.g.items[0].account]} · {detail.g.items[0].campaignId} · {period}</small><p>{detail.why}</p>
@@ -105,7 +96,6 @@ export function Recommendations({rows,names,period,locked,daily,report,uid}:{uid
  const result=testGroup(one,adGroups,resolveRule(one,rules),undefined,until);
  return <p key={r.id}><b>{r.name} · {r.objective}</b> · {fmt(r.results)} KQ · Giá {fmt(r.value)} · {result.grade} · {result.why}</p>
  })}</section>})}</Panel>}
-  {!matches.length&&<p>Không có chiến dịch khớp bộ lọc.</p>}
  <div className="pulse-tools"><button disabled={disabled||(!account&&accounts.length!==1)} onClick={()=>run(async()=>log((await call('history',{accountId:account||accounts[0]})).history))}>Lịch sử bật/tắt của một tài khoản</button></div>
  {history.map((h,i)=><p key={i}>{new Date(h.created_at).toLocaleString('vi-VN')} · {h.campaign_name} · {h.to_status} · {h.outcome} · {h.actor}</p>)}
  </section>;
@@ -116,5 +106,3 @@ function Trend({rows,daily}:{rows:Row[];daily:Day[]}){
  const max=Math.max(1,...values.map(x=>x.spend||0));
  return values.length?<section>Chi tiêu theo ngày<div className="spendbars">{values.map(x=><i key={x.date} title={x.date+' · '+fmt(x.spend)} style={{height:100*(x.spend||0)/max+'%'}}/>)}</div></section>:null
 }
-
-import {preference} from "@/lib/report-device";

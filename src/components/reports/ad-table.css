@@ -212,3 +212,8 @@ body .ops .bulk-actions>button[aria-expanded=true]{color:#75e4ca;border-color:#3
 body .ops .bulk-scope select{width:100%}
 @media(max-width:1150px){.ops .bulk-scope{grid-template-columns:repeat(2,minmax(0,1fr))}.ops .bulk-scope strong{grid-column:1/-1}}
 @media(max-width:680px){.ops .bulk-scope{grid-template-columns:minmax(0,1fr)}body .ops .table-actions>:is(button,select){flex:1 1 45%;justify-content:center}}
+body .ops .sidepanel[aria-label="Bộ lọc nâng cao"]{inset:0;margin:auto;width:min(460px,96vw);height:fit-content;max-height:92dvh;border:1px solid #34465d;border-radius:16px}
+body .ops .table-actions>select{flex:1 1 128px;max-width:205px}
+body .ops .table-actions>select[aria-label="Tài khoản"]{flex-basis:170px;max-width:245px}
+.ops .report-actions .period-button{order:-1}
+@media(max-width:680px){body .ops .table-actions>select,body .ops .table-actions>select[aria-label="Tài khoản"]{flex:1 1 44%;max-width:none}}
