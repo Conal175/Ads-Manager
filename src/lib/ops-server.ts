@@ -11,8 +11,9 @@ export async function fetchPeriod(account:string,since:string,until:string,dimen
  if(!validId(account)||!validInsightRequest('ad',since,until))throw Error();
  const rows:Raw[]=[],seen=new Set<string>();
  let after='',native=true;
- for(let i=0;i<20;i++){
-  const args:Record<string,string>={fields:dimension?'account_id,account_currency,spend,impressions,inline_link_clicks,date_start,date_stop':INSIGHT_FIELDS+',action_values,objective,optimization_goal,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions',level:dimension?'account':level,time_range:JSON.stringify({since,until}),limit:'100'};
+ const pageSize=dimension==='series'?300:100;
+ for(let i=0;i<(dimension==='series'?100:20);i++){
+  const args:Record<string,string>={fields:dimension?'account_id,account_currency,spend,impressions,inline_link_clicks,date_start,date_stop':INSIGHT_FIELDS+',action_values,objective,optimization_goal,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions',level:dimension?'account':level,time_range:JSON.stringify({since,until}),limit:String(pageSize)};
   if(level!=='ad')args.fields='account_id,account_currency,campaign_id,spend,reach,date_start,date_stop'+(level==='adset'?',adset_id':'');
   if(dimension==='series'){
    args.time_increment='1';args.level='ad';args.use_unified_attribution_setting='true';
@@ -32,7 +33,7 @@ export async function fetchPeriod(account:string,since:string,until:string,dimen
    if(level!=='ad'||(dimension&&dimension!=='series')||i||!(error instanceof MetaAdsError)||error.code!==100)throw error;
    native=false;args.fields=base.replace(',results','');raw=await read();
   }
-  const page=cleanInsightRows(raw);
+  const page=cleanInsightRows(raw,pageSize);
   if(!Array.isArray(raw.data)||page.rows.length!==raw.data.length)throw Error();
   for(const r of page.rows){
    if(r.account_id!==account||(dimension==='daily'||dimension==='series'?typeof r.date_start!=='string'||r.date_start<since||r.date_start>until||r.date_start!==r.date_stop:r.date_start!==since||r.date_stop!==until))throw Error();
@@ -92,6 +93,13 @@ export async function dailyReport(account:string,since:string,until:string,lines
  if(!lines.length)return [];
  const byId=new Map(lines.map(line=>[line.id,line]));
  const data=await fetchPeriod(account,since,until,'series');
+ const seen=new Set<string>();
+ for(const row of data){
+  const key=row.ad_id+':'+row.date_start;
+  if(!byId.has(String(row.ad_id))||seen.has(key))throw Error('Invalid daily coverage');
+  seen.add(key);
+ }
+ if(!data.length&&lines.some(r=>r.spend))throw Error('Missing daily data');
  return data.flatMap(raw=>{
   const ad=byId.get(String(raw.ad_id));if(!ad)return [];
   const row=reportLine({...raw,optimization_goal:ad.opt,custom_event_type:ad.event});

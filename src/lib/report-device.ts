@@ -37,17 +37,17 @@ function transaction<T>(fn:(store:IDBObjectStore,done:(v:T)=>void)=>void){
   }
  })
 }
-export function cachedReports(uid:string,allowed:string[],ids:string[]){
+export function cachedReports(uid:string,allowed:string[],ids:string[],prune=true){
  return transaction<Record<string,any>>((s,done)=>{
   const map:Record<string,any>={};
   const keys=s.getAllKeys();
   keys.onsuccess=()=>{
    const range=historyWindow();
-   for(const key of keys.result){
+   if(prune)for(const key of keys.result){
     const [owner,id,date]=String(key).split(':');
     if(owner!==uid||!allowed.includes(id)||(date&&(date<range.since||date>range.until)))s.delete(key);
    }
-   for(const id of ids){
+   for(const id of ids.filter(id=>allowed.includes(id))){
     const q=s.get(uid+':'+id);
     q.onsuccess=()=>{const e:Entry=q.result;if(e?.uid===uid&&Array.isArray(e.part?.lines)&&Array.isArray(e.part.loaded)&&e.part.version)map[id]=e.part}
    }

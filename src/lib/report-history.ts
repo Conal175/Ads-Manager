@@ -25,3 +25,29 @@ export function summarizeDays(days:SavedDay[]){
  const spend=total('spend'),clicks=total('clicks'),impressions=total('impressions');
  return {spend,clicks,impressions,ctr:impressions&&clicks!=null?100*clicks/impressions:null,cpc:clicks&&spend!=null?spend/clicks:null};
 }
+
+import type {Row} from './meta-report';
+export function localLines(account:string,lines:Row[],days:SavedDay[]):Row[]{
+ const indexed=new Map(lines.map(r=>[r.id,r]));
+ const groups=new Map<string,Day[]>();
+ for(const day of days)for(const d of day.rows){
+  const base=indexed.get(d.id);
+  if(!base||base.account!==account||d.account!==account||(day.currency&&day.currency!==base.currency))
+   throw Error('Thiếu thông tin quảng cáo hoặc khác tiền tệ. Hãy tải báo cáo đúng kỳ.');
+  const items=groups.get(d.id)||[];
+  items.push(d);groups.set(d.id,items);
+ }
+ return Array.from(groups,([id,rows])=>{
+  const r=indexed.get(id)!;
+  const {spend,impressions,clicks,ctr,cpc}=summarizeDays([{started:'',currency:r.currency,rows}]);
+  const unique=['Tiếp cận','estimated_ad_recallers','Ghi nhớ ước tính'].includes(r.objective);
+  const results=(unique&&days.length>1)||rows.some(d=>d.results==null)?null:rows.reduce((n,d)=>n+d.results!,0);
+  return {...r,spend,impressions,linkClicks:clicks,linkCtr:ctr,linkCpc:cpc,results,
+   value:results&&spend!=null?spend/results:null,cpm:spend!=null&&impressions?spend*1000/impressions:null,
+   campaignTotal:undefined,setTotal:undefined,reach:r.objective==='Tiếp cận'?results:null,frequency:null,
+   messages:r.objective==='Hội thoại'?results:null,registrations:r.objective==='Đăng ký'?results:null,
+   purchases:r.objective==='Mua hàng'?results:null,leads:r.objective==='Khách tiềm năng'?results:null,
+   landing:r.objective==='Xem trang đích'?results:null,engagement:null,revenue:null,views:null,
+   thruplay:null,p25:null,p50:null,p95:null,watched:[null,null,null,null],source:'Tổng hợp theo ngày trên máy'};
+ });
+}

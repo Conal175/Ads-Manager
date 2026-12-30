@@ -8,10 +8,10 @@ export function validInsightRequest(level:unknown,since:unknown,until:unknown): 
  const today=new Date().toISOString().slice(0,10);
  return days<=365 && until<=today;
 }
-export function cleanInsightRows(data:Record<string,unknown>) {
+export function cleanInsightRows(data:Record<string,unknown>,limit=100) {
  if(!Array.isArray(data.data))throw new Error('Danh sách báo cáo không hợp lệ.');
  const fields=[...INSIGHT_FIELDS.split(','),'objective','optimization_goal','action_values','video_thruplay_watched_actions','age','gender','country','region','publisher_platform','platform_position',...[25,50,75,95].map(n=>'video_p'+n+'_watched_actions')];
- const rows=data.data.slice(0,100).filter((r:unknown)=>r&&typeof r==='object'&&!Array.isArray(r)).map((r:Record<string,unknown>)=>{
+ const rows=data.data.slice(0,limit).filter((r:unknown)=>r&&typeof r==='object'&&!Array.isArray(r)).map((r:Record<string,unknown>)=>{
   const result:Record<string,unknown>={};
   for(const key of fields){const value=r[key];if(key.startsWith('video_')||key==='actions'||key==='action_values'||key==='cost_per_action_type') {if(Array.isArray(value)) result[key]=value.slice(0,100).filter(v=>v&&typeof v.action_type==='string'&&typeof v.value==='string').map(v=>({action_type:v.action_type,value:v.value}));}else if(typeof value==='string')result[key]=value;}
   if(Array.isArray(r.results))result.results=r.results.slice(0,10).map((v:any)=>({
@@ -23,7 +23,7 @@ export function cleanInsightRows(data:Record<string,unknown>) {
  const paging=data.paging as {next?:unknown;cursors?:{after?:unknown}}|undefined;
  const after=paging?.cursors?.after;
  const nextCursor=Boolean(paging?.next)&&validCursor(after)?after:null;
- return {rows,more:Boolean(paging?.next)||data.data.length>100,nextCursor};
+ return {rows,more:Boolean(paging?.next)||data.data.length>limit,nextCursor};
 }
 
 export function validCursor(v:unknown): v is string {return typeof v==='string' && /^[A-Za-z0-9_=-]{1,1024}$/.test(v);}

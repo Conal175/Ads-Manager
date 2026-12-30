@@ -7,6 +7,8 @@ import {suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
 function sum(rows:Line[],field:keyof Line){return rows.length&&rows.every(r=>typeof r[field]==='number')?rows.reduce((v,r)=>v+Number(r[field]),0):null}
 import {useEffect,useState,useRef} from 'react';
+import {localLines,datesIn,historyWindow} from '@/lib/report-history';
+import {readDays} from '@/lib/report-device';
 import {SavedHistory} from './SavedHistory';
 import {AccountPicker,type Account} from './AccountPicker';
 import type {Day} from '@/lib/report-stats';
@@ -73,7 +75,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  }
  function cancel(){
   ctrl.current?.abort();working(false);
-  status(p=>Object.fromEntries(Object.entries(p).map(([id,s])=>[id,['Chờ','Đang tải','Đang so sánh','Đang tải biểu đồ'].includes(s)?'Đã hủy':s])));
+  status(p=>Object.fromEntries(Object.entries(p).map(([id,s])=>[id,['Chờ','Đang tải','Đang so sánh','Đang tải số liệu theo ngày'].includes(s)?'Đã hủy':s])));
  }
  async function load(...args:Parameters<typeof perform>){
   const [request,restore,retry,compare,owner]=args;
@@ -101,8 +103,8 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
   const publish=(id:string,part:Data&{daily:Day[]|null;since:string;until:string})=>{
    if(signal.aborted)return;
    if(!started){
-    started=true;
-    if(!same)store({});
+    started=true;setFiltered(false);
+    if(!same||filtered)store({});
     else if(!retry&&!restore)store(p=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,{...v,previous:{lines:[],loaded:[]}}])));
     setCurrent(request);focus('');
    }
@@ -133,7 +135,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
     }
     if(signal.aborted)return;
     if(Object.keys(next).length){
-     store(next);setCurrent(request);focus('');
+     setFiltered(false);store(next);setCurrent(request);focus('');
      if(Object.keys(next).length<queue.length)setNotice('Một số tài khoản thiếu bản lưu cùng kỳ. Xem chi tiết trong Đồng bộ.');
      else if(sync)setNotice(changed?'Đã cập nhật '+changed+' tài khoản.':'Bạn đang sử dụng bản báo cáo mới nhất.');
     }else setNotice('Chưa có bản lưu đúng kỳ. Chọn Đồng bộ Meta để lấy báo cáo.');
@@ -154,7 +156,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
      part.previous={lines:[],loaded:[]};
      publish(id,{...part});completed=true;await saveReport(owner,id,part).catch(cacheFail);
      if(!restore&&part.daily===null){
-      mark(id,'Đang tải biểu đồ');
+      mark(id,'Đang tải số liệu theo ngày');
       const extra=await send({action:'dailySeries',owner,account:id,revision:part.started,...params},signal).catch(()=>null);
       if(signal.aborted)return;
       if(extra){part.daily=extra.daily;part.version=extra.version;publish(id,{...part});await saveReport(owner,id,part).catch(cacheFail)}
@@ -165,7 +167,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
       const prior=await send({action:'compare',owner,account:id,since:s,until:u},signal);
       publish(id,{...part,previous:prior});
      }
-     mark(id,part.daily===null?'Thiếu biểu đồ ngày':restore?'Đã khôi phục':'Hoàn thành');
+     mark(id,part.daily===null?'Thiếu số liệu theo ngày':restore?'Đã khôi phục':'Hoàn thành');
     }catch{mark(id,completed?'Lỗi kỳ trước':'Lỗi tải')}
    }
   }
@@ -204,6 +206,61 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
   try{await fn();await load(current,true);setNotice(msg)}catch(e){setNotice(e instanceof Error?e.message:'Không thể cập nhật.')}finally{setBusy(false)}
  }
  function mutate(action:string,extra:object){return send({action,since,until,account,...extra})}
+ const [filtered,setFiltered]=useState(false);
+ const missingDays=accounts.filter(id=>tasks[id]?.daily===null);
+ async function repair(){
+  const controller=new AbortController();ctrl.current=controller;
+  working(true);setNotice('');remember(current);
+  let failures=0;
+  try{
+   for(const id of missingDays){
+    if(controller.signal.aborted)return;
+    const part=tasks[id];
+    status(p=>({...p,[id]:'Đang tải số liệu theo ngày'}));
+    try{
+     const result=await send({action:'dailySeries',owner:uid,account:id,revision:part.started,since,until},controller.signal);
+     if(controller.signal.aborted)return;
+     const next={...part,daily:result.daily,version:result.version};
+     await saveReport(uid,id,next).catch(cacheFail);
+     if(controller.signal.aborted)return;
+     store(p=>({...p,[id]:next}));status(p=>({...p,[id]:'Hoàn thành'}));
+    }catch{
+     if(controller.signal.aborted)return;
+     failures++;status(p=>({...p,[id]:'Thiếu số liệu theo ngày'}))
+    }
+   }
+   setNotice(failures?'Chưa tải đủ dữ liệu ngày. Thử đồng bộ khoảng ngắn hơn.':'Đã bổ sung số liệu theo ngày.');
+  }finally{if(!controller.signal.aborted)working(false)}
+ }
+ async function filterDevice(){
+  const range=historyWindow();
+  const dates=from>=range.since&&to<=range.until?datesIn(from,to):[];
+  if(!dates.length||from<range.since||to>range.until){setNotice('Chọn ngày trong 61 ngày gần nhất.');return}
+  const startMs=Date.parse(from)-dates.length*86400000;
+  const prior=compare?dates.map((_,i)=>new Date(startMs+i*86400000).toISOString().slice(0,10)):[];
+  if(compare&&prior[0]<range.since){setNotice('Kỳ so sánh vượt lịch sử 61 ngày. Tắt So kỳ trước để lọc.');return}
+  setBusy(true);setNotice('');
+  try{
+   const snapshots=await cachedReports(uid,directory.map(a=>a.id),selection,false);
+   const archive=await readDays(uid,selection,[...prior,...dates]);
+   const next:typeof tasks={},errors:string[]=[];
+   for(const id of selection){
+    const saved=snapshots[id]||tasks[id];
+    if(!saved){errors.push((names[id]||id)+' thiếu bản quảng cáo');continue}
+    const exact=saved.since===from&&saved.until===to;
+    const days=dates.map(date=>archive[id+':'+date]);
+    const missing=[...prior,...(exact?[]:dates)].filter(date=>!archive[id+':'+date]);
+    if(missing.length){errors.push((names[id]||id)+' thiếu '+missing.length+' ngày ('+missing.slice(0,3).join(', ')+(missing.length>3?'…':'')+')');continue}
+    const previous={loaded:compare?[{account:id,time:saved.started}]:[],lines:compare?localLines(id,saved.lines,prior.map(date=>archive[id+':'+date])):[]};
+    const base={...saved,previous,canManage:tasks[id]?.canManage,records:tasks[id]?.records.filter(r=>r.kind==='market'||r.kind==='schedule')||[]};
+    next[id]=exact?base:{...base,lines:localLines(id,saved.lines,days),since:from,until:to,
+     daily:days.flatMap(d=>d.rows),loaded:[{account:id,time:days.map(d=>d.started).sort()[0]}]};
+   }
+   if(errors.length){setNotice(errors.join(' · ')+'. Chưa đổi báo cáo. Xem Lịch sử 61 ngày để lấy bản lưu từ máy chủ.');return}
+   setFiltered(true);store(next);setCurrent(requestPlan);setSegments([]);focus('');reset();setTab('Quảng cáo');popup(false);status({});
+  }catch(e){setNotice(e instanceof Error?e.message:'Không đọc được dữ liệu trên máy.')}
+  finally{setBusy(false)}
+ }
  async function latest(){
   if(dirty)return load(requestPlan,true);
   working(true);
@@ -298,15 +355,21 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  <div className="sync-dates"><label>Từ ngày<input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
  <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
  </section>
+ <button className="pulse-primary w-full justify-center" disabled={!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Lọc trên máy</button>
  <div className="sync-buttons">
  <button disabled={!selection.length||loading} onClick={latest}>Tải bản mới nhất</button>
- <button disabled={!selection.length||loading} className="pulse-primary" onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={16}/> Đồng bộ Meta</button>
+ <button disabled={!selection.length||loading} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={16}/> Đồng bộ Meta</button>
  </div>
- <small>{dirty?'Tải bản lưu đúng kỳ đã chọn.':'Tải bản mới nhất dùng tài khoản và kỳ lưu gần nhất trên máy chủ.'} So sánh kỳ trước cần đồng bộ Meta.</small>
+ <small>{dirty?'Tải bản lưu đúng kỳ đã chọn.':'Tải bản mới nhất dùng tài khoản và kỳ lưu gần nhất trên máy chủ.'} Lọc trên máy dùng dữ liệu đã lưu, gồm cả kỳ so sánh nếu có.</small>
  </fieldset>
+ {!loadingReports&&!filtered&&missingDays.length>0&&<section>
+ <b>{missingDays.length} tài khoản thiếu số liệu theo ngày</b>
+ <p>Đã có tổng kỳ. Biểu đồ xu hướng và lọc ngày cần số liệu riêng từng ngày.</p>
+ <button disabled={busy||control.saving} onClick={repair}>Tải lại dữ liệu ngày từ Meta · {since} → {until}</button>
+ </section>}
   {loadingReports&&<button onClick={cancel}>Hủy tải</button>}
  {Object.keys(progress).length>0&&<details open><summary>Tiến độ · {Object.values(progress).filter(s=>/Hoàn thành|khôi phục/.test(s)).length}/{Object.keys(progress).length}</summary>
- {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}{tasks[id]?.loaded[0]?' · '+new Date(tasks[id].loaded[0].time).toLocaleString('vi-VN'):''}</span>{!loadingReports&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại từ Meta</button>}</div>)}</details>}
+ {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}{tasks[id]?.loaded[0]?' · '+new Date(tasks[id].loaded[0].time).toLocaleString('vi-VN'):''}</span>{!loadingReports&&tasks[id]?.daily!==null&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại từ Meta</button>}</div>)}</details>}
 
  {notice&&<p role="status">{notice}</p>}
  <SavedHistory key={JSON.stringify([requestPlan,loadingReports])} uid={uid} ids={selection} names={names} since={from} until={to} disabled={loadingReports||loading||busy}/>
@@ -318,9 +381,11 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
 
  {!data&&uid&&recommendations&&<Recommendations rows={[]} uid={uid} names={names} daily={[]} report={()=>{}} period="" locked/>}
  {data&&<div className="space-y-3">
+ {filtered&&<small>Lọc trên máy · {since} → {until} · Chỉ số thiếu dữ liệu hoặc không thể cộng theo ngày hiển thị —.</small>}
  {control.tools}
+ {!loadingReports&&missingDays.length>0&&<small>Xu hướng ngày thiếu {missingDays.length} tài khoản. Mở Đồng bộ để tải riêng số liệu ngày.</small>}
 
- {(visited||recommendations)&&<div hidden={!recommendations}><Recommendations uid={uid} daily={daily} report={(id,adAccount)=>{reset();restrict(adAccount);setTab('Quảng cáo');setSearch(id);router.push('/ad-accounts/evaluation')}} key={JSON.stringify([accounts,since,until,data.loaded])} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/></div>}<div hidden={recommendations} className="space-y-3">
+ {(visited||recommendations)&&<div hidden={!recommendations}><Recommendations uid={uid} daily={daily} report={(id,adAccount)=>{reset();restrict(adAccount);setTab('Quảng cáo');setSearch(id);router.push('/ad-accounts/evaluation')}} key={uid} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/></div>}<div hidden={recommendations} className="space-y-3">
  <div className="pulse-tools">
  {[names[pageAccount],goal,product,delivery,format,review,market,...Object.entries(advanced).filter(x=>x[1]).map(([k,v])=>k.slice(1)+(k[0]==='a'?' ≥ ':' ≤ ')+v)].filter(Boolean).map((v,i)=><small key={i}>{v}</small>)}
  {(pageAccount||Object.values(advanced).some(Boolean)||delivery||format||goal||product||market||search||review)&&<button onClick={reset}>Xóa lọc</button>}
@@ -370,7 +435,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {segments.map((s,i)=><div key={i}>{s[dim]} · {s.spend} {s.account_currency} · CTR {pct(Number(s.inline_link_clicks),Number(s.impressions))}</div>)}</section>:
 
  !displayed.length?<section className="pulse-panel">{!data.loaded.length?'Chưa tải được dữ liệu Meta.':!lines.length?'Không có quảng cáo trong kỳ.':review==='pending'?'Không có đề xuất phù hợp. Bật So kỳ trước rồi lấy dữ liệu để so sánh.':'Không có quảng cáo phù hợp.'}</section>:
- <><ReportCharts refreshMedia={refreshMedia} locked={busy||dirty||loadingReports} uid={uid} rows={displayed} names={names} daily={daily} old={old} open={focus}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} focused={focused} focus={focus} uid={uid} names={names} video={tab==='Video'} decided={decided} save={async(r,decision)=>{
+ <><ReportCharts refreshMedia={refreshMedia} locked={filtered||busy||dirty||loadingReports} uid={uid} rows={displayed} names={names} daily={daily} old={old} open={focus}/><AdTable key={JSON.stringify([search,product,goal,review,tab])} rows={displayed} old={old} focused={focused} focus={focus} uid={uid} names={names} video={tab==='Video'} decided={decided} save={async(r,decision)=>{
    try{
     await mutate('decision',{account:r.account,id:r.id,decision});
     store(cache=>{
