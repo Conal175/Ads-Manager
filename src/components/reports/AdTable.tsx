@@ -4,6 +4,7 @@ import {deliveryLabel,target} from '@/lib/live-delivery';
 import {useSwitches} from './LiveControls';
 import {Panel,Popup} from './Panels';
 import {useEffect,useRef,useState} from 'react';
+import {grades} from '@/lib/campaign-advice';
 import {groupRows,resultTotals} from '@/lib/report-tree';
 import {suggestion,type Row} from '@/lib/meta-report';
 import {ChevronLeft,ChevronRight,X} from 'lucide-react';
@@ -17,7 +18,7 @@ function PostLink({r}:{r:Row}){
  return <a href={href} target="_blank" rel="noopener noreferrer" title={match?'Mở bài viết Facebook':'Meta chưa trả ID bài viết. Mở quảng cáo trong Ads Manager'} onClick={e=>e.stopPropagation()} className="text-teal-300">{match?'Bài viết':'Ads Manager'} ↗</a>
 }
 type Props={
- advice?:(r:Row,level:number)=>{grade:string;tip:string;detail?:()=>void};
+ advice?:(r:Row,level:number)=>{grade:string;tip:string;why:string;detail?:()=>void};
 
  rows:Row[]; old:Map<string,Row>; video:boolean; uid:string;focused:string;focus:(id:string)=>void; names:Record<string,string>;
  decided:(r:Row)=>string|undefined; save:(r:Row,decision:string)=>void;
@@ -41,6 +42,7 @@ const presets:Record<string,Col[]>={
 type Layout={cols:Col[];widths:Partial<Record<Col,number>>;pin:boolean;sets:Record<string,Col[]>};
 export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
  const switches=useSwitches();
+ const [reason,explain]=useState<{name:string;grade:string;why:string}|null>(null);
  const [page,go]=useState(0),[view,choose]=useState('tree');
  const storage=(advice?'advice-layout-1:':'report-layout-2:')+uid+':'+video;
  const initial:Layout={cols:advice?['name','delivery','objective','spend','results','value','grade','tip','control','post']:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
@@ -98,7 +100,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
    {cols.map(c=><td key={c} title={String(cells[c]??'—')}>{c==='name'?<button className="ad-title" aria-expanded={can?open:undefined}>{can?open?'▾ ':'▸ ':''}{cells.name}</button>:
     c==='control'?switches.cell(n.target):
     c==='post'?(!group&&<Mini r={items[0]} open={()=>viewAd(items[0])}/>):
-    c==='grade'?<button className={'grade'+['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'].indexOf(cells.grade)} onClick={e=>{if(n.rec?.detail){e.stopPropagation();n.rec.detail()}}}>{cells.grade}</button>:
+    c==='grade'&&n.rec?<button className={'grade'+grades.indexOf(cells.grade)} title={n.rec.why} aria-label={cells.grade+' · '+n.rec.why} onClick={e=>{e.stopPropagation();if(n.rec?.detail)n.rec.detail();else if(n.rec)explain({name:cells.name,grade:cells.grade,why:n.rec.why})}}>{cells.grade}</button>:
     partial&&(c==='results'||c==='value')&&cells[c]!=null?<span title={partialHint}>{fmt(cells[c])}*</span>:
     c==='spend'?fmt(cells.spend)+' '+items[0].currency:fmt(cells[c])}</td>)}</tr>,
    open&&can&&(depth===0?groups(items,1):leaves(items)).map(x=>render(x,depth+1))];
@@ -108,6 +110,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const multiple=totals.length>1;
  const total={...stats(rows),...(multiple?{results:null,value:null}:{results:totals[0]?.results??null,value:totals[0]?.value??null}),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
+ {reason&&<Panel title={reason.name} close={()=>explain(null)}><strong className={'grade'+grades.indexOf(reason.grade)}>{reason.grade}</strong><p>{reason.why}</p></Panel>}
  <div className="pulse-tools p-3">
  <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{preference(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
  {switches.toolbar(roots.map(n=>n.target),roots.filter(n=>n.rec?.grade==='Kém hiệu quả').map(n=>n.target),view==='tree'?rows:[])}
@@ -142,7 +145,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <article><header><h2>{active.name}</h2><button aria-label="Đóng" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
  <p>{active.campaign} / {active.set}</p><small>TK {names[active.account]||active.accountName} · {active.account} · ID {active.id} · {active.currency}</small>
  <PostLink r={active}/>
- {advice&&<p>{advice(active,2).grade} · {advice(active,2).tip}</p>}
+ {advice&&<p>{advice(active,2).grade} · {advice(active,2).tip} · {advice(active,2).why}</p>}
  {!advice&&(suggestion(active,previous)||decided(active))&&<aside>
  <b>{suggestion(active,previous)||decided(active)}</b>
  {previous&&previous.currency===active.currency&&previous.objective===active.objective&&previous.value!==null&&<p>Giá / KQ kỳ trước → hiện tại · {fmt(previous.value)} → {fmt(active.value)}</p>}

@@ -27,14 +27,14 @@ test('grade edges and zero vs missing results',()=>{
  assert.equal(testGroup(make('1',650),[],rule).grade,'Bình thường');
  assert.equal(testGroup(make('1',651),[],rule).grade,'Kém hiệu quả');
  assert.equal(testGroup(make('1',500,0),[],rule,state).label,'Cân nhắc tắt');
- assert.equal(testGroup({...make('1',500),results:null},[],rule,state).grade,'Chưa đủ dữ liệu');
+ assert.equal(testGroup({...make('1',500),results:null},[],rule,state).grade,'Cần xác minh');
 });
 test('adset objective wins over campaign naming, conflicting signals block decisions',()=>{
  const raw={campaign_id:'3',campaign_name:'GI_MESS_PURCHASE',account_currency:'VND',spend:'500',optimization_goal:'OFFSITE_CONVERSIONS',custom_event_type:'COMPLETE_REGISTRATION'};
  assert.equal(reportLine(raw).objective,'Đăng ký');
  assert.equal(reportLine({...raw,custom_event_type:'ADD_TO_CART'}).objective,'Thêm vào giỏ');
  const g=campaignsFor([reportLine({...raw,results:[{indicator:'actions:purchase',values:[{value:'12'}]}]})])[0];
- assert.equal(testGroup(g,[],{...defaults,price:5},state).grade,'Chưa đủ dữ liệu');
+ assert.equal(testGroup(g,[],{...defaults,price:5},state).grade,'Cần xác minh');
 });
 test('account override wins unless disabled and mixed goals cannot advise',()=>{
  const g=make('1',500),k=JSON.stringify([g.objective,g.currency,'1','']);
@@ -42,5 +42,17 @@ test('account override wins unless disabled and mixed goals cannot advise',()=>{
  assert.equal(resolveRule(g,rules).price,95);
  rules[k].enabled=false;
  assert.equal(resolveRule(g,rules).price,55);
- assert.equal(testGroup({...g,items:[...g.items,{...g.items[0],objective:'Mua hàng'}]},[],rules[k],state).grade,'Chưa đủ dữ liệu');
+ assert.equal(testGroup({...g,items:[...g.items,{...g.items[0],objective:'Mua hàng'}]},[],rules[k],state).grade,'Cần xác minh');
+});
+test('distinguish small samples, missing target, no result and inconsistent totals',()=>{
+ const a=make('1',463848,3),b=make('2',640465,4);
+ assert.equal(testGroup(make('3',581335,2),[],defaults).grade,'Đang theo dõi');
+ const missing=testGroup(a,[a,b],defaults);
+ assert.equal(missing.grade,'Chưa đặt quy tắc');
+ assert.match(missing.why,/1\/2/);
+ assert.equal(testGroup(make('4',100,0),[],defaults).grade,'Chưa có kết quả');
+ assert.equal(testGroup(campaignsFor([{...a.items[0],results:null}])[0],[],defaults).grade,'Chưa có kết quả');
+ const mismatch={...a,partial:true,items:[{...a.items[0],campaignTotal:{objective:a.objective,spend:464005,size:1,results:3}}]};
+ const check=testGroup(mismatch,[],defaults);
+ assert.equal(check.grade,'Cần xác minh');assert.match(check.why,/157/);
 });

@@ -52,11 +52,11 @@ export function Recommendations({rows,names,period,locked,daily,report,uid}:{uid
  const cache=new Map<string,ReturnType<typeof testGroup>>();
  function advice(r:Row,level:number){
   const key=r.account+':'+r.id,c=campaigns.get(r.account+':'+r.campaignId)!;
-  if(!level)return {grade:c.grade,tip:c.label,detail:()=>expand(c.id)};
+  if(!level)return {grade:c.grade,tip:c.label,why:c.why,detail:()=>expand(c.id)};
   const group=level===1?bySet.get(key)!:byAd.get(key)!;
   if(!cache.has(group.id))cache.set(group.id,testGroup(group,level===1?sets:adGroups,resolveRule(group,rules),undefined,until));
   const result=cache.get(group.id)!;
-  return {grade:result.grade,tip:result.label};
+  return {grade:result.grade,tip:result.label,why:result.why};
  }
   async function run(fn:()=>Promise<void>){
   setBusy(true);note('');

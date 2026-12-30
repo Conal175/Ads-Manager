@@ -191,3 +191,11 @@ body .ops .period-presets button[aria-pressed=true],body .ops .period-presets bu
 .period-options>summary{color:#a7bcd4;font-size:13px;cursor:pointer}
 .period-options>*+*{margin-top:12px}
 .ops .period-warning{font-size:12px;line-height:1.5;color:#ffce80;background:#332a20;border-radius:7px;padding:7px 10px}
+.ops .grade3{color:#86bbff!important}
+.ops .grade4{color:#ffb16a!important}
+.ops .grade5{color:#c0cbda!important}
+.ops .grade6{color:#ceabff!important}
+.ops .ratings{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+body .ops .ratings button{padding:12px 10px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1320px){.ops .ratings{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.ops .ratings{grid-template-columns:repeat(2,minmax(0,1fr))}}
