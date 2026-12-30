@@ -93,3 +93,11 @@ test('quick workflow renders one compact panel at a time',()=>{
  assert.doesNotMatch(media,/Cấu hình chiến dịch/);
  assert.equal(render({...options,activeStep:5}),'');
 });
+test('unified setup keeps target and greeting templates while filtering controls by destination',()=>{
+ const quick={templates:[],apply:noop,edit:noop,targets:noop,save:async()=>true};
+ const setup=render({quick,activeStep:0,objective:'OUTCOME_ENGAGEMENT',advancedSettings:{...emptyLauncherSettings(),destinationType:'messaging'}});
+ assert.match(setup,/Mẫu đối tượng/);assert.match(setup,/Mẫu tin nhắn/);
+ assert.doesNotMatch(setup,/Tiền tệ \(dữ liệu lưu\)|Trạng thái \(dữ liệu lưu\)|Sự kiện chuyển đổi/);
+ const web=render({quick,activeStep:0,objective:'OUTCOME_SALES',advancedSettings:{...emptyLauncherSettings(),destinationType:'website'}});
+ assert.match(web,/Sự kiện chuyển đổi/);assert.match(web,/Mẫu đối tượng/);assert.doesNotMatch(web,/Mẫu tin nhắn/);
+});

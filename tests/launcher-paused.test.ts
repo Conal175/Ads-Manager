@@ -51,3 +51,11 @@ test('partner flow ID travels on Messenger creative only, all delivery stages st
  for(const stage of ['campaign','adset','ad'] as const)assert.equal(pausedStep(p,stage,ids).params.status,'PAUSED');
  assert.throws(()=>pausedStep({...p,mode:'sales'},'creative',ids));
 });
+test('greetings stay bound to account and page across multi-account batches',()=>{
+ const source=['123','456'].map(account=>({kind:'greetings',account,id:'44',name:'Hi',page:'56',text:'hello'}));
+ const rows=scopedResources([...source,source[0]],['123','456'],'56',true);
+ assert.equal(rows.length,2);
+ assert.deepEqual(scopedResources(rows,['456'],'56',true).map(x=>x.account),['456']);
+ assert.equal(scopedResources(rows,['123','456'],'99',true).length,0);
+ assert.equal(scopedResources(rows,['123','456'],'56',false).length,0);
+});

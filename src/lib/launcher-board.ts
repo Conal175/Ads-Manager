@@ -83,9 +83,17 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
   for(const [k,v] of Object.entries(draft.advancedSettings)){
    if((campaign.includes(k)?'campaign':item.includes(k)?'item':'group')===level)Object.assign(next.advancedSettings,{[k]:v});
   }
+  if(level==='campaign'&&(row.p.objective!==draft.objective||row.p.advancedSettings.destinationType!==draft.advancedSettings.destinationType)){
+   next.ctaType=draft.ctaType;
+   for(const k of ['destinationType','messagingChannel','optimization','conversionEvent'] as const)next.advancedSettings[k]=draft.advancedSettings[k];
+  }
   if(level==='item'&&row.p.advancedSettings.destinationType!=='messaging')next.pageMetaId=draft.pageMetaId;
   const matches=(x:Resource)=>level==='item'?['videos','flows','greetings'].includes(x.kind):level==='group'&&['pixels','audiences'].includes(x.kind);
   next.metaResources=[...row.p.metaResources.filter(x=>!matches(x)),...draft.metaResources.filter(matches)];
+  if(next.pageMetaId!==row.p.pageMetaId||next.advancedSettings.destinationType!=='messaging'||next.flowType==='flow2_post_id'){
+   next.metaResources=next.metaResources.filter(t=>t.kind!=='greetings'&&t.kind!=='flows');
+   next.messagePresetCode='';
+  }
   return {...row,p:next};
  });
 }

@@ -61,5 +61,5 @@ export function useLauncherAutosave(payload:Record<string,unknown>,revision:numb
  },[owner,revision,state,blocked]);
  const restore=()=>{if(!remote)return null;savedRevision.current=latestRevision.current;setState('saved');return remote.payload;};
  const keep=()=>{setState('ready');setTick(n=>n+1);};
- return {state,remote,load,restore,keep};
+ return {state,remote,load,restore,keep,owner};
 }

@@ -41,7 +41,7 @@ export function scopedResources(raw:unknown,accounts:string[],page:string,messag
   if(kind==='audiences'){
    if(!numeric(account)||!ids.has(account)||source||selected.some(x=>x.account===account&&x.kind===kind))continue;
   }else if(kind==='flows'||kind==='greetings'){
-   if(!messaging||!numeric(page)||page!==source||selected.some(x=>x.kind!=='audiences'))continue;
+   if(!messaging||!numeric(page)||page!==source||selected.some(x=>x.kind!=='audiences'&&(kind==='flows'||x.kind==='flows'||x.account===account)))continue;
    if(kind==='flows'?account!=='':!ids.has(account))continue;
   }else continue;
   selected.push({kind,id,account,page:source,...(kind==='greetings'&&numeric(item.adId)?{adId:item.adId}:{}),name:clean(item.name).slice(0,180)||id,text:clean(item.text).slice(0,16000)});
