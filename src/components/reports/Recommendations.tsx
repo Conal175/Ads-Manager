@@ -2,7 +2,8 @@
 import {Ranges,Panel,Rules,Popup} from './Panels';
 import {groupRows} from '@/lib/report-tree';
 import type {Day} from '@/lib/report-stats';
-import {Fragment,useEffect,useState} from 'react';
+import {AdTable} from './AdTable';
+import {useEffect,useState} from 'react';
 import {campaignsFor,campaignKey,grades,resolveRule,ruleId,testGroup,type Group,type Rule,type State} from '@/lib/campaign-advice';
 import type {Row} from '@/lib/meta-report';
 import {fmt} from '@/lib/report-stats';
@@ -25,7 +26,7 @@ export function Recommendations({rows,names,period,locked,daily,report,manage,ui
  const [history,log]=useState<History[]>([]);
  const all=campaignsFor(rows),accounts=unique(rows.map(r=>r.account));
  const options=unique(all.filter(g=>g.objective&&g.currency&&g.objective!=='Nhiều loại').map(ruleId));
- const adGroups=open?rows.flatMap(r=>campaignsFor([r])).map(g=>({...g,id:g.items[0].account+':'+g.items[0].id})):[];
+ const adGroups=rows.flatMap(r=>campaignsFor([r])).map(g=>({...g,id:g.items[0].account+':'+g.items[0].id}));
  const [editing,edit]=useState(false),[grade,rate]=useState('');
  const until=period.split(' → ')[1];
  const [product,sku]=useState('');
@@ -44,7 +45,34 @@ export function Recommendations({rows,names,period,locked,daily,report,manage,ui
  }));
  const matches=filtered.filter(x=>!grade||grade===x.grade);
  const detail=assessed.find(x=>x.id===open);
- const sets=detail?groupRows(rows,1):[];
+ const sets=groupRows(rows,1);
+ const [selected,select]=useState(''),[paused,markPaused]=useState(new Set<string>());
+ const campaigns=new Map(matches.map(x=>[x.id,x]));
+ const bySet=new Map(sets.flatMap(g=>g.items.map(r=>[r.account+':'+r.id,g] as const)));
+ const byAd=new Map(adGroups.map(g=>[g.id,g]));
+ const cache=new Map<string,ReturnType<typeof testGroup>>();
+ const statusLabel=(status?:string)=>({ACTIVE:'Đang bật',PAUSED:'Tạm dừng',CAMPAIGN_PAUSED:'Dừng theo camp',ADSET_PAUSED:'Dừng theo nhóm'} as Record<string,string>)[status||'']||status||'Chưa kiểm tra';
+ async function pause(r:Row){
+  if(!window.confirm('Tạm dừng riêng quảng cáo trên Meta?\n'+r.name+' · ID '+r.id+'\n'+r.campaign+' / '+r.set+'\nTK '+r.account+'\nCác bài khác và nhóm giữ nguyên trạng thái.'))return;
+  await run(async()=>{
+   await call('pauseAd',{accountId:r.account,campaignId:r.campaignId,setId:r.setId,adId:r.id,status:'PAUSED',expectedStatus:'ACTIVE'});
+   markPaused(prev=>new Set([...prev,r.account+':'+r.id]));log([]);note('Meta đã xác nhận tạm dừng bài '+r.name);
+  })
+ }
+ function advice(r:Row,level:number){
+  const key=r.account+':'+r.id,c=campaigns.get(r.account+':'+r.campaignId)!;
+  const state=c.state,can=state?.canManage;
+  if(!level)return {grade:c.grade,tip:c.label,delivery:statusLabel(state?.effectiveStatus),detail:()=>expand(c.id),
+   control:<>{can&&state.status===state.effectiveStatus&&['PAUSED','ACTIVE'].includes(state.status)&&<button className="switch-camp" disabled={disabled} onClick={()=>toggle(c.g,state)}>{state.status==='ACTIVE'?'Tạm dừng':'Bật'}</button>} <button title="Phân tích chiến dịch" onClick={()=>expand(c.id)}>↗</button></>};
+  const group=level===1?bySet.get(key)!:byAd.get(key)!;
+  if(!cache.has(group.id))cache.set(group.id,testGroup(group,level===1?sets:adGroups,resolveRule(group,rules),undefined,until));
+  const result=cache.get(group.id)!;
+  const stopped=paused.has(key)||r.adStatus==='PAUSED';
+  const delivery=level===2&&stopped?'PAUSED':state?.status==='PAUSED'?'CAMPAIGN_PAUSED':level===1?r.setDelivery:r.adDelivery;
+  const eligible=can&&r.setId&&!stopped&&(!r.adStatus||r.adStatus==='ACTIVE');
+  return {grade:result.grade,tip:result.label,delivery:statusLabel(delivery),control:level===1?<button onClick={()=>expand(c.id)}>Phân tích</button>:eligible?<button className="switch-camp" disabled={disabled} onClick={()=>pause(r)}>Tắt bài</button>:stopped?'Đã tắt':can?'—':time?'Chỉ xem':'Cần kiểm tra'};
+ }
+
   async function run(fn:()=>Promise<void>){
   setBusy(true);note('');
   try{await fn()}catch(e){note(e instanceof Error?e.message:'Kiểm tra kết nối.')}finally{setBusy(false)}
@@ -109,16 +137,7 @@ export function Recommendations({rows,names,period,locked,daily,report,manage,ui
  return <button key={name} className={'grade'+i} aria-pressed={grade===name} onClick={()=>rate(grade===name?'':name)}>{name}<strong>{subset.length}</strong>
  <small>{units.length===1&&units[0]&&subset.every(x=>x.g.spend!=null)?fmt(subset.reduce((s,x)=>s+x.g.spend!,0))+' '+units[0]:'—'}</small></button>
  })}</div>
-  <div className="ad-grid"><div className="ad-scroll"><table><thead><tr>{['Chiến dịch','Trạng thái','Mục tiêu','Chi tiêu','Kết quả','Giá/KQ','Đánh giá','Đề xuất','Thao tác'].map(x=><th key={x}>{x}</th>)}</tr></thead>
- <tbody>{ready&&matches.map(({g,state,id,label,grade})=>{
- const first=g.items[0],can=state?.canManage&&['ACTIVE','PAUSED'].includes(state.status)&&state.status===state.effectiveStatus;
- return <Fragment key={id}><tr>
- <td><button className="ad-title" aria-expanded={open===id} title={g.name} onClick={()=>expand(open===id?'':id)}>{open===id?'▾':'▸'} {g.name}</button></td>
- <td>{!state?'Chưa kiểm tra':state.effectiveStatus==='ACTIVE'?'Đang bật':state.effectiveStatus==='PAUSED'?'Tạm dừng':state.effectiveStatus||'—'}</td>
- <td>{g.objective||'—'}</td><td>{fmt(g.spend)} {g.currency}</td><td>{fmt(g.results)}</td><td>{fmt(g.value)}</td><td><span className={"grade"+grades.indexOf(grade)}>{grade}</span></td><td className={label==='Cân nhắc tắt'?'ad-alert':''}>{label}</td>
- <td>{can?<button className="switch-camp" disabled={disabled} onClick={()=>toggle(g,state)}>{state.status==='ACTIVE'?'Tạm dừng':'Bật'}</button>:state&&!state.canManage?(time?'Chỉ xem':'Bản lưu'):'—'}</td></tr>
- </Fragment>;
- })}</tbody></table></div></div>
+ {ready&&matches.length>0&&<AdTable rows={matches.flatMap(x=>x.g.items)} advice={advice} uid={uid} video={false} old={new Map()} names={names} focused={selected} focus={select} decided={()=>undefined} save={()=>{}}/>}
  {detail&&<Panel title={detail.g.name} close={()=>expand('')}>
  <strong className={'grade'+grades.indexOf(detail.grade)}>{detail.grade} · {detail.label}</strong>
  <small>{names[detail.g.items[0].account]} · {detail.g.items[0].campaignId} · {period}</small><p>{detail.why}</p>

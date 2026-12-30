@@ -8,7 +8,14 @@ import './ad-table.css';
 
 const fmt=(n:string|number|null)=>n==null?'—':n.toLocaleString('vi-VN',{maximumFractionDigits:2});
 const key=(r:Row)=>r.account+':'+r.id;
+function PostLink({r}:{r:Row}){
+ const match=/^(\d+)_(\d+)$/.exec(r.postId||'');
+ const href=match?'https://www.facebook.com/'+match[1]+'/posts/'+match[2]:'https://adsmanager.facebook.com/adsmanager/manage/ads?act='+encodeURIComponent(r.account)+'&selected_ad_ids='+encodeURIComponent(r.id);
+ return <a href={href} target="_blank" rel="noopener noreferrer" title={match?'Mở bài viết Facebook':'Meta chưa trả ID bài viết. Mở quảng cáo trong Ads Manager'} onClick={e=>e.stopPropagation()} className="text-teal-300">{match?'Bài viết':'Ads Manager'} ↗</a>
+}
 type Props={
+ advice?:(r:Row,level:number)=>{grade:string;tip:string;delivery:string;control:React.ReactNode;detail?:()=>void};
+
  rows:Row[]; old:Map<string,Row>; video:boolean; uid:string;focused:string;focus:(id:string)=>void; names:Record<string,string>;
  decided:(r:Row)=>string|undefined; save:(r:Row,decision:string)=>void;
 };
@@ -20,7 +27,7 @@ function short(r:Row,previous?:Row){
  return 'Giá tăng';
 }
 import {stats} from '@/lib/report-stats';
-const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất'};
+const labels={name:'Tên',objective:'Loại kết quả',spend:'Chi tiêu',results:'Kết quả',value:'Giá / KQ',ctr:'CTR %',cpc:'CPC',cpm:'CPM',cr:'KQ / nhấp %',clicks:'Nhấp',impressions:'Hiển thị',reach:'Tiếp cận',frequency:'Tần suất',views:'Xem 3s',hook:'Hook %',retention:'75% / 3s %',p25:'25%',p50:'50%',p75:'75%',p95:'95%',thruplay:'ThruPlay',messages:'Hội thoại',registrations:'Đăng ký',purchases:'Mua hàng',messCost:'Giá / tin',regCost:'Giá / đăng ký',buyCost:'Giá / mua',landing:'Trang đích',roas:'ROAS',tip:'Đề xuất',grade:'Đánh giá',delivery:'Trạng thái',control:'Thao tác',post:'Liên kết'};
 type Col=keyof typeof labels;
 const presets:Record<string,Col[]>={
  'Tổng hợp':['name','objective','spend','results','value','cpm','ctr','cpc','tip'],
@@ -29,10 +36,10 @@ const presets:Record<string,Col[]>={
  'Video':['name','spend','views','hook','p25','p50','p75','p95','thruplay','retention'],
  'Phân phối':['name','spend','reach','impressions','frequency','cpm']};
 type Layout={cols:Col[];widths:Partial<Record<Col,number>>;pin:boolean;sets:Record<string,Col[]>};
-export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
+export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:selected,focus:select}:Props){
  const [page,go]=useState(0),[view,choose]=useState('tree');
- const storage='report-layout-2:'+uid+':'+video;
- const initial:Layout={cols:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
+ const storage=(advice?'advice-layout-1:':'report-layout-2:')+uid+':'+video;
+ const initial:Layout={cols:advice?['name','delivery','objective','spend','results','value','grade','tip','control','post']:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
  useEffect(()=>{try{choose(localStorage.getItem(storage+':level')||'tree')}catch{}},[storage]);
  const [layout,set]=useState<Layout>(()=>{try{return JSON.parse(localStorage.getItem(storage)||'null')||initial}catch{return initial}});
  const {cols,widths,pin,sets}=layout;
@@ -44,22 +51,23 @@ export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,
  useEffect(()=>{if(active&&!dialog.current?.open)dialog.current?.showModal()},[active]);
  const previous=active&&old.get(selected);
  type Group=ReturnType<typeof groupRows>[number];
- function make(items:Row[],group?:Group){
+ function make(items:Row[],group?:Group,level=2){
   const r=items[0],id=group?.id||key(r),state=decided(r);
   const alerts=group?items.filter(x=>(!decided(x)||decided(x)==='Mở lại')&&suggestion(x,old.get(key(x)))).length:0;
   const tip=group?(alerts?alerts+' bài':''):state&&state!=='Mở lại'?state:short(r,old.get(id));
-  return {id,group,items,cells:{...stats(items,group),name:group?.name||r.name||r.id,tip}};
+  const rec=advice?.(r,level);
+  return {id,group,items,rec,cells:{...stats(items,group),name:group?.name||r.name||r.id,tip:rec?.tip??tip,grade:rec?.grade||'',delivery:rec?.delivery||'',control:'',post:group?'':r.postId||r.id}};
  }
  type Node=ReturnType<typeof make>;
  const sorted=(nodes:Node[])=>nodes.sort((a,b)=>{
   const x=a.cells[sort.field],y=b.cells[sort.field];
   return x===null?Number(y!==null):y===null?-1:sort.dir*(typeof x==='number'?x-Number(y):x.localeCompare(String(y),'vi'));
  });
- const groups=(list:Row[],level:0|1)=>sorted(groupRows(list,level).map(g=>make(g.items,g)));
+ const groups=(list:Row[],level:0|1)=>sorted(groupRows(list,level).map(g=>make(g.items,g,level)));
  const leaves=(list:Row[])=>sorted(list.map(r=>make([r])));
  const roots=view==='ads'?leaves(rows):groups(rows,view==='sets'?1:0);
  const last=Math.max(0,Math.ceil(roots.length/25)-1),index=Math.min(last,page);
- const width=(c:Col)=>widths[c]??(c==='name'?330:c==='objective'?165:128);
+ const width=(c:Col)=>widths[c]??(c==='control'||c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
  function resize(c:Col,n:number){set(l=>({...l,widths:{...l.widths,[c]:Math.max(82,Math.min(900,n))}}))}
  function move(c:Col,to:Col){
   if(c===to||!cols.includes(c)||c==='name'||to==='name')return;
@@ -69,22 +77,26 @@ export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,
   const {id,group,items,cells}=n,open=expanded.has(id),can=!!group&&view==='tree';
   function click(){
    if(!group){select(id);return}
+   if(!can)n.rec?.detail?.();
    if(can)expand(p=>{const next=new Set(p);if(open)next.delete(id);else next.add(id);return next});
   }
   return [<tr key={id} className={depth===0?'campaign-row':depth===1?'set-row':'leaf-row'} onClick={click}>
    {cols.map(c=><td key={c} title={String(cells[c]??'—')}>{c==='name'?<button className="ad-title" aria-expanded={can?open:undefined}>{can?open?'▾ ':'▸ ':''}{cells.name}</button>:
+    c==='control'?<span onClick={e=>e.stopPropagation()}>{n.rec?.control}</span>:
+    c==='post'?(!group&&<PostLink r={items[0]}/>):
+    c==='grade'?<button className={'grade'+['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'].indexOf(cells.grade)} onClick={e=>{if(n.rec?.detail){e.stopPropagation();n.rec.detail()}}}>{cells.grade}</button>:
     c==='spend'?fmt(cells.spend)+' '+items[0].currency:fmt(cells[c])}</td>)}</tr>,
    open&&can&&(depth===0?groups(items,1):leaves(items)).map(x=>render(x,depth+1))];
  }
- const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:''};
+ const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
  <div className="pulse-tools p-3">
  <select aria-label="Cấp hiển thị" value={view} onChange={e=>{choose(e.target.value);go(0);try{localStorage.setItem(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
  <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
- <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:({...presets,...sets})[e.target.value]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
+ <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:[...new Set<Col>([...({...presets,...sets})[e.target.value],...(advice?['grade','control','post'] as Col[]:[])])]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
  <b>Tùy chỉnh cột</b><div className="col-picker">
  <label><input type="checkbox" checked={pin} onChange={()=>set({...layout,pin:!pin})}/> Ghim tên</label>
- {(Object.keys(labels) as Col[]).slice(1).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
+ {(Object.keys(labels) as Col[]).slice(1).filter(c=>advice||!['grade','control','delivery'].includes(c)).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
  <button onClick={()=>{const name=prompt('Tên bộ cột')?.trim();if(name&&!Object.hasOwn(presets,name))set({...layout,sets:{...sets,[name]:cols}})}}>Lưu bộ cột</button>
  <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
@@ -103,7 +115,9 @@ export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,
  {active&&<dialog ref={dialog} aria-label="Chi tiết quảng cáo" onClose={()=>select('')} onClick={e=>{if(e.target===dialog.current)dialog.current.close()}}>
  <article><header><h2>{active.name}</h2><button aria-label="Đóng" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
  <p>{active.campaign} / {active.set}</p><small>TK {names[active.account]||active.accountName} · {active.account} · ID {active.id} · {active.currency}</small>
- {(suggestion(active,previous)||decided(active))&&<aside>
+ <PostLink r={active}/>
+ {advice&&<p>{advice(active,2).grade} · {advice(active,2).tip}</p>}
+ {!advice&&(suggestion(active,previous)||decided(active))&&<aside>
  <b>{suggestion(active,previous)||decided(active)}</b>
  {previous&&previous.currency===active.currency&&previous.objective===active.objective&&previous.value!==null&&<p>Giá / KQ kỳ trước → hiện tại · {fmt(previous.value)} → {fmt(active.value)}</p>}
  <div className="pulse-tools">{(decided(active)&&decided(active)!=='Mở lại'?['Mở lại']:['Đã xử lý','Bỏ qua']).map(d=><button key={d} onClick={()=>{dialog.current?.close();save(active,d)}}>{d}</button>)}</div></aside>}

@@ -99,3 +99,6 @@ body .ops .ratings button[aria-pressed=true]{border-color:currentColor;backgroun
 .ops .monitor-head h1{font-size:25px}
 .ops [hidden]{display:none!important}
 @media(max-width:760px){.ratings{grid-template-columns:repeat(2,1fr)}.panelbody{padding-inline:14px}}
+.ops .advice .ad-grid .ad-title,.ops .advice .ad-grid td:first-child{max-width:none}
+.ops .advice .ad-grid .switch-camp{font-size:12px;padding:4px 6px;min-height:28px}
+.ops .advice .ad-grid td a{color:#62dfbf}

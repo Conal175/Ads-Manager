@@ -39,7 +39,7 @@ export function createAdManagementHandler(deps:Dependencies) {
    return reply(parseAdAccounts(await graphAds(token,version,'me/adaccounts',{fields:'id,account_id,name',limit:'100'})));
   }
   if(!validId(body.accountId)) return reply({error:'ID tài khoản quảng cáo không hợp lệ.'},400);
-  if(identity.role!=='admin') {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); if(!rows.length || (body.action==='setStatus' && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
+  if(identity.role!=='admin') {const {rows}=await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId]); if(!rows.length || (['setStatus','pauseAd'].includes(body.action) && !rows[0].can_manage)) return reply({error:'Bạn chưa được cấp quyền với tài khoản này.'},403);}
   const token=process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   if(!token || !/^v\d{2}\.0$/.test(version)) return reply({error:'Kết nối Meta chưa được cấu hình hợp lệ trên máy chủ.'},503);
   if(body.action==='campaignStates'){
@@ -100,17 +100,24 @@ export function createAdManagementHandler(deps:Dependencies) {
    ]);
    return reply({account:{id:account.id,name:account.name,status:account.account_status,currency:account.currency},...parseCampaigns(campaigns),canManage:identity.role==='admin'||(await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId])).rows[0]?.can_manage===true});
   }
-  if(body.action==='setStatus') {
+  if(body.action==='setStatus'||body.action==='pauseAd') {
+   const ad=body.action==='pauseAd';
+   if(ad&&(!validId(body.adId)||!validId(body.setId)||body.status!=='PAUSED'||body.expectedStatus!=='ACTIVE'))return reply({error:'Chỉ hỗ trợ tạm dừng một quảng cáo đang bật.'},400);
+   const target=ad?body.adId:body.campaignId;
    if(!validId(body.campaignId) || !['ACTIVE','PAUSED'].includes(body.status) || !['ACTIVE','PAUSED'].includes(body.expectedStatus) || body.status===body.expectedStatus) return reply({error:'Trạng thái hoặc chiến dịch không hợp lệ.'},400);
-   const current=await graphAds(token,version,body.campaignId,{fields:'id,account_id,status,name'});
-   if(current.id!==body.campaignId || String(current.account_id).replace(/^act_/,'')!==body.accountId) return reply({error:'Chiến dịch không thuộc tài khoản được cấp quyền.'},403);
+   const current=await graphAds(token,version,target,{fields:ad?'id,account_id,campaign_id,adset_id,status,name':'id,account_id,status,name'});
+   if(current.id!==target || (ad&&(current.campaign_id!==body.campaignId||current.adset_id!==body.setId)) || String(current.account_id).replace(/^act_/,'')!==body.accountId) return reply({error:'Chiến dịch không thuộc tài khoản được cấp quyền.'},403);
    if(current.status!==body.expectedStatus) return reply({error:'Trạng thái đã thay đổi hoặc không hỗ trợ. Hãy tải lại trước khi thao tác.'},409);
-   const audit=await pool.query(`insert into public.meta_ad_change_log (actor_id,account_id,campaign_id,campaign_name,from_status,to_status,outcome) values ($1,$2,$3,$4,$5,$6,'pending') returning id::text`,[user.id,body.accountId,body.campaignId,typeof current.name==='string'?current.name.slice(0,500):'',body.expectedStatus,body.status]);
+   const audit=await pool.query(`insert into public.meta_ad_change_log (actor_id,account_id,campaign_id,campaign_name,from_status,to_status,outcome) values ($1,$2,$3,$4,$5,$6,'pending') returning id::text`,[user.id,body.accountId,body.campaignId,((ad?'[Quảng cáo '+target+'] ':'')+(typeof current.name==='string'?current.name:'')).slice(0,500),body.expectedStatus,body.status]);
    const auditId=audit.rows[0]?.id; if(!auditId)throw new Error('Không thể ghi lịch sử.');
    let outcome='unknown';
    try {
-    const result=await graphAds(token,version,body.campaignId,{status:body.status},'POST');
+    const result=await graphAds(token,version,target,{status:body.status},'POST');
     if(result.success!==true) return reply({error:'Meta không xác nhận thành công. Hãy tải lại trạng thái.'},502);
+    if(ad){
+     const verified=await graphAds(token,version,target,{fields:'id,status'});
+     if(verified.id!==target||verified.status!=='PAUSED')return reply({error:'Đã gửi yêu cầu nhưng chưa xác nhận tạm dừng. Hãy đồng bộ lại.'},502);
+    }
     outcome='confirmed';
    } catch(e) { if(e instanceof MetaAdsError)outcome='rejected'; throw e; }
    finally { try {await pool.query('update public.meta_ad_change_log set outcome=$2,updated_at=now() where id=$1',[auditId,outcome]);}catch{/* Pending means outcome could not be recorded. */} }

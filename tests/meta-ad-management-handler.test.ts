@@ -13,7 +13,7 @@ function fixture(options:Options={}) {
   authClient:async()=>({auth:{getUser:async()=>({data:{user:{id:'11111111-1111-1111-1111-111111111111'}},error:null})}}),
   resolveIdentity:async()=>({authenticated:options.authenticated!==false,role:options.role===undefined?'operator':options.role}),
   pool:{query:async(sql:string)=>{queries.push(sql);if(sql.startsWith('select can_manage'))return {rows:options.grant?[{can_manage:!!options.manage}]:[],rowCount:options.grant?1:0};if(sql.startsWith('insert into public.meta_ad_change_log')) {if(options.auditFail)throw new Error('db');return {rows:[{id:'1'}],rowCount:1};}if(sql.startsWith('insert into'))return {rows:[],rowCount:options.grantRowCount??1};return {rows:[],rowCount:0};}},
-  graphAds:async(_token:string,_version:string,path:string,params:Record<string,string>,method?:string)=>{calls.push({path,params,method});if(method==='POST')return {success:true};if(path==='me/adaccounts')return {data:[{id:'act_123',name:'Test'}]};if(path==='456')return {id:'456',account_id:options.campaignAccount??'123',status:options.campaignStatus??'ACTIVE'};if(path.endsWith('/campaigns')||path.endsWith('/adsets')||path.endsWith('/ads'))return {data:[]};if(path.endsWith('/insights'))return {data:[]};return {id:'act_123',name:'Demo'};}
+  graphAds:async(_token:string,_version:string,path:string,params:Record<string,string>,method?:string)=>{calls.push({path,params,method});if(method==='POST')return {success:true};if(path==='me/adaccounts')return {data:[{id:'act_123',name:'Test'}]};if(path==='987')return {id:'987',account_id:'123',campaign_id:'456',adset_id:'555',status:calls.some(c=>c.method==='POST')?'PAUSED':'ACTIVE'};if(path==='456')return {id:'456',account_id:options.campaignAccount??'123',status:options.campaignStatus??'ACTIVE'};if(path.endsWith('/campaigns')||path.endsWith('/adsets')||path.endsWith('/ads'))return {data:[]};if(path.endsWith('/insights'))return {data:[]};return {id:'act_123',name:'Demo'};}
  };
  const handler=createAdManagementHandler(deps as unknown as Parameters<typeof createAdManagementHandler>[0]);
  async function post(body:object){const res=await handler(new NextRequest('https://app.test/api/meta/ad-management',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));return {status:res.status,body:await res.json()};}
@@ -99,4 +99,19 @@ test('recommendation status reads are scoped, bounded and read-only',async()=>{
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0].path,'act_123/campaigns');
  assert.notEqual(f.calls[0].method,'POST');
+});
+test('pauseAd only writes to a verified leaf, requires management and verifies after write',async()=>{
+ const b={action:'pauseAd',accountId:'123',campaignId:'456',setId:'555',adId:'987',status:'PAUSED',expectedStatus:'ACTIVE'};
+ const viewer=fixture({grant:true});
+ assert.equal((await viewer.post(b)).status,403);
+ assert.equal(viewer.calls.length,0);
+ const f=fixture({grant:true,manage:true});
+ for(const patch of [{status:'ACTIVE'},{setId:'999'},{campaignId:'999'},{accountId:'999'},{adId:'456'}]){
+  assert.ok((await f.post({...b,...patch})).status>=400);
+ }
+ assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+ assert.equal((await f.post(b)).status,200);
+ assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>[c.path,c.params.status]),[['987','PAUSED']]);
+ assert.equal(f.calls.at(-1)?.path,'987');
+ assert.equal((await f.post(b)).status,409);
 });
