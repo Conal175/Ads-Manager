@@ -1,7 +1,7 @@
 import {canViewPage,type AppRole} from './auth/policy';
 
 export const destinations = [
- {href:'/ad-accounts/evaluation',label:'Báo cáo',group:'Theo dõi'},
+ {href:'/ad-accounts/evaluation',label:'Tổng quan',group:'Theo dõi'},
  {href:'/actions',label:'Đề xuất',group:'Theo dõi'},
  {href:'/launcher',label:'Tạo quảng cáo',group:'Quảng cáo'},
 
