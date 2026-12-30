@@ -4,7 +4,7 @@ import {deliveryLabel,target} from '@/lib/live-delivery';
 import {useSwitches} from './LiveControls';
 import {Panel,Popup} from './Panels';
 import {useEffect,useRef,useState} from 'react';
-import {groupRows} from '@/lib/report-tree';
+import {groupRows,resultTotals} from '@/lib/report-tree';
 import {suggestion,type Row} from '@/lib/meta-report';
 import {ChevronLeft,ChevronRight,X} from 'lucide-react';
 import './ad-table.css';
@@ -88,6 +88,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  }
  function render(n:Node,depth:number):React.ReactNode{
   const {id,group,items,cells}=n,open=expanded.has(id),can=!!group&&view==='tree';
+  const partial=group?group.partial:items[0].partialResults;
   function click(){
    if(!group){select(id);return}
    if(!can)n.rec?.detail?.();
@@ -98,10 +99,14 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
     c==='control'?switches.cell(n.target):
     c==='post'?(!group&&<Mini r={items[0]} open={()=>viewAd(items[0])}/>):
     c==='grade'?<button className={'grade'+['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'].indexOf(cells.grade)} onClick={e=>{if(n.rec?.detail){e.stopPropagation();n.rec.detail()}}}>{cells.grade}</button>:
+    partial&&(c==='results'||c==='value')&&cells[c]!=null?<span title={partialHint}>{fmt(cells[c])}*</span>:
     c==='spend'?fmt(cells.spend)+' '+items[0].currency:fmt(cells[c])}</td>)}</tr>,
    open&&can&&(depth===0?groups(items,1):leaves(items)).map(x=>render(x,depth+1))];
  }
- const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
+ const partialHint='Tạm tính trên toàn bộ chi tiêu và số kết quả đã ghi nhận. Một số bài hoặc ngày thiếu kết quả.';
+ const totals=resultTotals(rows);
+ const multiple=totals.length>1;
+ const total={...stats(rows),...(multiple?{results:null,value:null}:{results:totals[0]?.results??null,value:totals[0]?.value??null}),name:'Tổng · '+rows.length+' bài',tip:'',control:'',post:'',grade:'',delivery:''};
  return <section className="ad-grid">
  <div className="pulse-tools p-3">
  <select aria-label="Cấp hiển thị" value={view} onChange={e=>{switches.clear();choose(e.target.value);go(0);try{preference(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
@@ -122,7 +127,13 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  <span className="resizer" title="Kéo để đổi độ rộng · Nhấn đúp để tự căn" onDoubleClick={()=>resize(c,Math.max(labels[c].length,...roots.map(r=>String(r.cells[c]??'').length))*9+62)}
  onPointerDown={e=>{const x=e.clientX,w=width(c),handle=e.currentTarget;handle.setPointerCapture(e.pointerId);drag(true);handle.onpointermove=ev=>resize(c,w+ev.clientX-x);handle.onlostpointercapture=()=>{drag(false);handle.onpointermove=null}}}/></>}</th>)}</tr></thead>
  <tbody>{roots.slice(index*25,index*25+25).map(n=>render(n,view==='ads'?2:view==='sets'?1:0))}</tbody>
- <tfoot><tr>{cols.map(c=><td key={c}>{fmt(total[c])}</td>)}</tr></tfoot></table></div>
+ <tfoot><tr>{cols.map(c=><td key={c}>{multiple&&c===(cols.includes('results')?'results':cols.includes('objective')?'objective':'value')?
+ <Popup title="Tổng theo loại kết quả" label={c==='objective'?'Nhiều loại ▾':'Xem tổng ▾'}>
+ {totals.map(t=><section key={t.key}><strong>{t.objective||'Chưa xác định'} · {t.currency}</strong>
+ <p>Chi tiêu {fmt(t.spend)} · Kết quả {fmt(t.results)}{t.partial?'*':''} · Giá/KQ {fmt(t.value)}{t.partial&&t.value!=null?'*':''}</p>
+ {t.indicator&&<small>{t.indicator}</small>}</section>)}
+ {totals.some(t=>t.partial)&&<small>* {partialHint}</small>}</Popup>:
+ <span title={totals[0]?.partial?partialHint:undefined}>{fmt(total[c])}{totals[0]?.partial&&(c==='results'||c==='value')&&total[c]!=null?'*':''}</span>}</td>)}</tr></tfoot></table></div>
  <footer><span>{index*25+1}–{Math.min(roots.length,(index+1)*25)} / {roots.length} dòng · {rows.length} bài</span>
  <button aria-label="Trang trước" disabled={!index} onClick={()=>go(index-1)}><ChevronLeft size={17}/></button>
  <button aria-label="Trang sau" disabled={index===last} onClick={()=>go(index+1)}><ChevronRight size={17}/></button></footer>

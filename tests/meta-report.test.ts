@@ -38,7 +38,7 @@ test('roll up by ids within account, recompute cost and keep mixed goals separat
  assert.equal(groupRows([a,b],1).length,2);
  assert.equal(groupRows([a,{...b,account:'2'}],0).length,2);
  assert.equal(groupRows([a,{...b,objective:'Hội thoại'}],0)[0].results,null);
- assert.equal(groupRows([a,{...b,results:null}],0)[0].results,null);
+ assert.equal(groupRows([a,{...b,results:null}],0)[0].results,2);
 });
 test('all Meta account pages, deduplicated and filtered by grants',async()=>{
  const read=async(_t:string,_v:string,_p:string,args:Record<string,string>)=>args.after?{data:[{id:'act_22'},{account_id:'11'}]}:{data:[{account_id:'11'}],paging:{next:'next',cursors:{after:'abc'}}};

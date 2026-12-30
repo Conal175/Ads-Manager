@@ -24,7 +24,7 @@ export function resolveRule(g:Group,rules:Record<string,Rule>){
 export const grades=['Hiệu quả','Bình thường','Kém hiệu quả','Chưa đủ dữ liệu'];
 export function testGroup(g:Group,all:Group[],rule:Rule,state?:State,until=""){
  const m=stats(g.items,g);
- const peers=rule.price?[]:all.filter(p=>p.items.every(x=>!x.conflict&&x.objective===p.objective&&x.indicator===p.items[0].indicator)&&p.id!==g.id&&p.items[0].account===g.items[0].account&&ruleId(p)===ruleId(g)&&p.items[0].indicator===g.items[0].indicator&&p.value!==null&&p.value>0&&(p.results??0)>=rule.min)
+ const peers=rule.price?[]:all.filter(p=>!p.partial&&p.items.every(x=>!x.conflict&&x.objective===p.objective&&x.indicator===p.items[0].indicator)&&p.id!==g.id&&p.items[0].account===g.items[0].account&&ruleId(p)===ruleId(g)&&p.items[0].indicator===g.items[0].indicator&&p.value!==null&&p.value>0&&(p.results??0)>=rule.min)
  .map(p=>p.value!).sort((a,b)=>a-b);
  const mid=Math.floor(peers.length/2);
  const target=rule.price||(rule.reachCost?0:peers.length<2?0:(peers[mid]+peers[Math.floor((peers.length-1)/2)])/2);
@@ -34,7 +34,10 @@ export function testGroup(g:Group,all:Group[],rule:Rule,state?:State,until=""){
  const lower=title==='CTR (%)'||title==='ROAS';
  return {title,value,limit:limit!,lower,bad:value==null?null:lower?value<limit!:value>limit!,severe:value!=null&&(lower?value<limit!*(1-rule.margin/100):value>limit!*(1+rule.margin/100))};
  });
- const explain=(label:string,why:string,grade=3)=>({label,why,target,m,checks,grade:grades[grade]});
+ const explain=(label:string,why:string,grade=3)=>{
+  const action=g.partial&&['Cân nhắc bật','Cân nhắc tắt'].includes(label);
+  return {label:action?'Kiểm tra':label,why:(g.partial?'Số liệu tạm tính. Kiểm tra các bài thiếu kết quả. ':'')+why,target,m,checks,grade:grades[action?3:grade]};
+ };
  if(g.items.some(x=>x.conflict))return explain('Kiểm tra','Kết quả Meta khác sự kiện tối ưu. Kiểm tra cấu hình nhóm.');
  if(rule.days){
  const start=Date.parse((g.items[0].campStart||"").slice(0,10)),end=Date.parse(until);
@@ -44,7 +47,7 @@ export function testGroup(g:Group,all:Group[],rule:Rule,state?:State,until=""){
 
  if(g.items.some(x=>x.objective!==g.objective||x.indicator!==g.items[0].indicator)||!g.currency||!g.objective||g.objective==='Nhiều loại'||g.results===null||g.spend===null)return explain('Kiểm tra','Thiếu kết quả hoặc có nhiều loại. Mở từng bài để kiểm tra sự kiện.');
  if(!g.spend||g.spend<rule.spend)return explain('Theo dõi','Chi tiêu chưa đủ để đánh giá.');
- if(g.results===0&&rule.zero&&g.spend>=rule.zero)return explain(active?'Cân nhắc tắt':'Cải thiện','Chi tiêu đã đến giới hạn không có kết quả.',2);
+ if(!g.partial&&g.results===0&&rule.zero&&g.spend>=rule.zero)return explain(active?'Cân nhắc tắt':'Cải thiện','Chi tiêu đã đến giới hạn không có kết quả.',2);
  if(!g.results)return explain('Kiểm tra','Đã chi nhưng chưa có kết quả. Kiểm tra sự kiện và đường dẫn.');
  if(g.results<rule.min)return explain('Theo dõi','Mới có '+fmt(g.results)+' / '+fmt(rule.min)+' kết quả tối thiểu.');
  if(!checks.length)return explain('Theo dõi','Đặt ngưỡng hoặc cần thêm hai mẫu cùng loại.');

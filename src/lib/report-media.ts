@@ -53,11 +53,11 @@ export function goalResults(rows:Row[],label:string){
  return Array.from(buckets,([key,items])=>{
   const first=items[0],reach=first.objective==='Tiếp cận';
   const spend=items.reduce((n,r)=>n+r.spend!,0);
-  let count=0,known=false,partial=items.some(r=>r.partialResults);
+  let count=0,known=false,partial=false;
   if(label!=='Chưa rõ')for(const group of groupRows(items,0)){
    if(group.objective===first.objective&&group.results!=null){
-    count+=group.results;known=true;
-   }else if(!reach){
+    count+=group.results;known=true;partial ||= group.partial;
+   }else if(!reach&&first.objective!=='Ghi nhớ ước tính'&&first.objective!=='estimated_ad_recallers'){
     for(const r of group.items){
      if(r.results!=null){count+=r.results;known=true}
      else if(r.spend)partial=true;

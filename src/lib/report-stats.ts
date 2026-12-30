@@ -1,5 +1,5 @@
 import type {Row} from './meta-report';
-import {groupRows} from './report-tree';
+import {groupRows,resultTotals} from './report-tree';
 export type Day={indicator?:string;account:string;id:string;date:string;spend:number|null;results:number|null;impressions:number|null;clicks:number|null};
 export const adKey=(r:{account:string;id:string})=>r.account+':'+r.id;
 export const videoAd=(r:Row)=>!!(r.videoId||r.file||r.views!=null||r.thruplay!=null||/_VID$/i.test(r.name));
@@ -11,7 +11,7 @@ export function stats(items:Row[],parent?:ReturnType<typeof groupRows>[number]){
  const unit=items.every(x=>x.currency===first.currency)?first?.currency:'';
  const sum=(k:keyof Row)=>items.length&&items.every(x=>typeof x[k]==='number')?items.reduce((s,x)=>s+Number(x[k]),0):null;
  const spend=unit?sum('spend'):null,impressions=sum('impressions'),clicks=sum('linkClicks'),views=sum('views');
- const results=parent?parent.results:same&&(items.length===1||first?.objective!=='Tiếp cận')?sum('results'):null;
+ const results=parent?parent.results:items.length===1?first.results:same&&unit?resultTotals(items)[0]?.results??null:null;
  const deep=items.every(x=>x.watched[2]!=null)?items.reduce((t,x)=>t+x.watched[2]!,0):null;
  const messages=sum('messages'),registrations=sum('registrations'),purchases=sum('purchases');
  return {objective:parent?.objective||(same?first?.objective:'Nhiều loại')||'—',spend,results,value:ratio(spend,results),impressions,clicks,
