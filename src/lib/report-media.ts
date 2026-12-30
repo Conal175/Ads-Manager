@@ -69,3 +69,10 @@ export function goalResults(rows:Row[],label:string){
   return {key,title,spend,results,cost:results?spend/results:null,partial:known&&partial};
  }).sort((a,b)=>b.spend-a.spend);
 }
+
+export function goalSummary(rows:Row[],label:string){
+ const groups=goalResults(rows,label).filter(g=>g.spend>0||Number(g.results)>0);
+ if(groups.length!==1)return {results:null,cost:null,partial:false,title:'Không thể cộng các loại kết quả khác nhau hoặc lượt tiếp cận nhiều chiến dịch.'};
+ const g=groups[0];
+ return {...g,title:g.partial?'Một số bài thiếu kết quả. Giá tạm tính theo số đã ghi nhận.':g.results==null?'Chưa đủ dữ liệu':g.title};
+}

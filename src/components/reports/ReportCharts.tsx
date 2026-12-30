@@ -1,4 +1,4 @@
-import {goalResults,allocation,formatOf,objectiveOf} from '@/lib/report-media';
+import {goalSummary,allocation,formatOf,objectiveOf} from '@/lib/report-media';
 import {Panel,Popup} from './Panels';
 import {useState,useEffect} from 'react';
 import {adKey,rank,scores,fmt,type Metric,type Day} from '@/lib/report-stats';
@@ -94,17 +94,14 @@ function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;ref
  <div className="spend-track">{parts.map((p,i)=><i key={p.label} title={p.label+' · '+fmt(p.percent)+'%'} style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length],width:p.percent+'%'}}/>)}</div>
  {index===0?<div className="goal-scroll"><table className="goal-summary">
  <thead><tr><th>Mục tiêu</th><th>Chi tiêu ({currency})</th><th>Tỷ trọng</th><th>Kết quả</th><th>Giá/KQ ({currency})</th></tr></thead>
- {parts.map((p,i)=>{
- const groups=goalResults(list,p.label),split=groups.length>1;
- return <tbody key={p.label}>
- {split&&<tr><th><i style={{background:palette[i%palette.length]}}/>{p.label}</th><td>{fmt(p.value)}</td><td>{fmt(p.percent)}%</td><td colSpan={2}>Theo từng loại / chiến dịch</td></tr>}
- {groups.map(g=><tr key={g.key}><th title={g.title}>
- {!split&&<><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{p.label}</>}
- {g.title&&g.title!==p.label&&<small>{g.title}</small>}</th>
- <td>{fmt(g.spend)}</td><td>{fmt(100*g.spend/goals.total)}%</td>
- <td>{fmt(g.results)}{g.partial?'*':''}</td><td>{fmt(g.cost)}{g.partial&&g.cost!=null?'*':''}</td></tr>)}
- </tbody>})}</table>
- <small>— Chưa đủ dữ liệu hoặc không tính được giá. * Một số bài thiếu kết quả, giá tạm tính trên số đã ghi nhận.</small></div>:parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/><button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button><span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
+ <tbody>{parts.map((p,i)=>{
+ if(!p.value)return null;
+ const g=goalSummary(list,p.label);
+ return <tr key={p.label} title={g.title}>
+ <th scope="row"><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{p.label}</th>
+ <td>{fmt(p.value)}</td><td>{fmt(p.percent)}%</td>
+ <td>{fmt(g.results)}{g.partial?'*':''}</td><td>{fmt(g.cost)}{g.partial&&g.cost!=null?'*':''}</td></tr>
+ })}</tbody></table></div>:parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/><button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button><span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
  </div>)}</div>}
  {selected&&<Panel title={'Định dạng · '+selected} close={()=>show('')}>
  {list.filter(r=>formatOf(r)===selected).map(r=><section key={adKey(r)}><button onClick={()=>{show('');open(adKey(r))}}>{r.name||r.id} ↗</button>

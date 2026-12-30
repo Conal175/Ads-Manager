@@ -31,3 +31,11 @@ test('reach never adds ad reach across campaigns or overlapping ads',()=>{
  const data=goalResults([row,row,{...row,campaignId:'2'}],'Nhận biết');
  assert.equal(data.length,2);assert.equal(data[0].results,null);assert.equal(data[1].cost,2);
 });
+import {goalSummary} from '../src/lib/report-media';
+test('one objective summary ignores idle subgroups and avoids mixing unlike results',()=>{
+ const row={...reportLine({campaign_id:'1',account_currency:'VND'}),objective:'Đăng ký',results:64,spend:22404993};
+ const idle={...row,objective:'Mua hàng',results:null,spend:0};
+ const result=goalSummary([row,idle],'Chuyển đổi');
+ assert.equal(result.results,64);assert.equal(result.cost,22404993/64);
+ assert.equal(goalSummary([row,{...idle,spend:25,results:1}],'Chuyển đổi').cost,null);
+});
