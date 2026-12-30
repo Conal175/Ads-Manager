@@ -1,3 +1,4 @@
+import {historyWindow} from '@/lib/report-history';
 import {pool} from '@/db';
 import {deliver} from '@/lib/comment-service';
 import {liveReport} from '@/lib/ops-server';
@@ -6,6 +7,7 @@ export const maxDuration=60;
 export async function GET(req:Request){
  if(!process.env.CRON_SECRET||req.headers.get('authorization')!=='Bearer '+process.env.CRON_SECRET)return new Response(null,{status:403});
  const start=Date.now();
+ await pool.query("delete from public.ops_records where kind='report_day' and right(ref,10)<$1",[historyWindow().since]).catch(()=>console.warn('Daily report maintenance deferred'));
  // Only regenerable cache rows. Leave report_latest, preferences, audit and saved evaluations intact.
  await pool.query("delete from public.ops_records where kind in ('creative_media','snapshot','delivery_state') and updated_at < now()-interval '90 days'").catch(()=>console.warn('Cache maintenance deferred'));
  const jobs=await pool.query("select scope,ref from public.ops_records where kind='comment' and data->>'state'='queued' and (data->>'when')::timestamptz<=now() order by updated_at limit 10");

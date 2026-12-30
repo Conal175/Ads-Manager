@@ -7,6 +7,7 @@ import {suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
 function sum(rows:Line[],field:keyof Line){return rows.length&&rows.every(r=>typeof r[field]==='number')?rows.reduce((v,r)=>v+Number(r[field]),0):null}
 import {useEffect,useState,useRef} from 'react';
+import {SavedHistory} from './SavedHistory';
 import {AccountPicker,type Account} from './AccountPicker';
 import type {Day} from '@/lib/report-stats';
 
@@ -293,7 +294,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  <AccountPicker items={directory} selected={selection} onChange={pick} uid={uid} loading={loading} reload={reload}/>
  <section className="space-y-3"><b>Kỳ báo cáo</b>
   <select aria-label="Ngày nhanh" value="" onChange={e=>{const n=Number(e.target.value);const zones=unique(directory.filter(a=>selection.includes(a.id)).map(a=>a.zone||''));const zone=zones.length===1?zones[0]:'Asia/Ho_Chi_Minh';if(n<0){const today=date(0,zone),first=today.slice(0,8)+'01',prev=new Date(Date.parse(first)-86400000).toISOString().slice(0,10);start(n===-1?first:prev.slice(0,8)+'01');end(n===-1?today:prev);return}start(date(n===1?1:Math.max(0,n-1),zone));end(date(n===1?1:0,zone));if(zones.length>1)setNotice('Ngày nhanh theo giờ Việt Nam. Meta báo cáo theo múi giờ từng tài khoản.')}}>
- <option disabled value="">Chọn nhanh</option>{[0,1,3,7,14,30].map(n=><option key={n} value={n}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</option>)}<option value="-1">Tháng này</option><option value="-2">Tháng trước</option></select>
+ <option disabled value="">Chọn nhanh</option>{[0,1,3,7,14,30,61].map(n=><option key={n} value={n}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</option>)}<option value="-1">Tháng này</option><option value="-2">Tháng trước</option></select>
  <div className="sync-dates"><label>Từ ngày<input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
  <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
  </section>
@@ -308,7 +309,8 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}{tasks[id]?.loaded[0]?' · '+new Date(tasks[id].loaded[0].time).toLocaleString('vi-VN'):''}</span>{!loadingReports&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại từ Meta</button>}</div>)}</details>}
 
  {notice&&<p role="status">{notice}</p>}
- <details><summary>Bộ nhớ thiết bị</summary><p>{device||'Mỗi tài khoản giữ một bản gần nhất trên trình duyệt.'}</p>
+ <SavedHistory key={JSON.stringify([requestPlan,loadingReports])} uid={uid} ids={selection} names={names} since={from} until={to} disabled={loadingReports||loading||busy}/>
+ <details><summary>Bộ nhớ thiết bị</summary><p>{device||'Giữ bản báo cáo gần nhất và lịch sử theo ngày trong 61 ngày.'}</p>
  <button disabled={loadingReports} onClick={()=>clearReports().then(()=>deviceNote('Đã xóa bản sao trên thiết bị. Bản máy chủ vẫn được giữ.')).catch(cacheFail)}>Xóa bản sao trên thiết bị</button></details>
  </Panel>}
   {!sync&&notice&&<p role="status">{notice}</p>}

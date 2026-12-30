@@ -1,3 +1,4 @@
+import {splitHistory,historyWindow,type SavedDay} from './report-history';
 export const settingKey=(key:string,uid:string)=>['filters','advice-filter','charts-v1','ads-groups'].some(p=>key===p+':'+uid)||['report-layout-2','advice-layout-1'].some(p=>['true','false','undefined'].some(v=>[p+':'+uid+':'+v,p+':'+uid+':'+v+':level'].includes(key)));
 export function knownVersions(ids:string[],local:Record<string,any>,period:{since:string;until:string}){
  return Object.fromEntries(ids.map(id=>{
@@ -41,7 +42,11 @@ export function cachedReports(uid:string,allowed:string[],ids:string[]){
   const map:Record<string,any>={};
   const keys=s.getAllKeys();
   keys.onsuccess=()=>{
-   for(const key of keys.result)if(!allowed.some(id=>key===uid+':'+id))s.delete(key);
+   const range=historyWindow();
+   for(const key of keys.result){
+    const [owner,id,date]=String(key).split(':');
+    if(owner!==uid||!allowed.includes(id)||(date&&(date<range.since||date>range.until)))s.delete(key);
+   }
    for(const id of ids){
     const q=s.get(uid+':'+id);
     q.onsuccess=()=>{const e:Entry=q.result;if(e?.uid===uid&&Array.isArray(e.part?.lines)&&Array.isArray(e.part.loaded)&&e.part.version)map[id]=e.part}
@@ -52,6 +57,7 @@ export function cachedReports(uid:string,allowed:string[],ids:string[]){
 }
 export function saveReport(uid:string,id:string,part:any){
  return transaction<void>((s,done)=>{
+  for(const [date,day] of Object.entries(splitHistory(part)))putDay(s,uid,id+':'+date,day);
   const key=uid+':'+id,q=s.get(key);
   q.onsuccess=()=>{
    const old=q.result?.part;
@@ -75,6 +81,27 @@ export function patchDelivery(uid:string,states:Record<string,{at:number}>){
     s.put(entry)
    }
   }
+  done()
+ })
+}
+
+export function readDays(uid:string,ids:string[],dates:string[]){
+ return transaction<Record<string,SavedDay>>((s,done)=>{
+  const out:Record<string,SavedDay>={};
+  for(const id of ids)for(const date of dates){
+   const k=id+':'+date,q=s.get(uid+':'+k);
+   q.onsuccess=()=>{if(q.result?.day)out[k]=q.result.day}
+  }
+  done(out)
+ })
+}
+function putDay(s:IDBObjectStore,uid:string,k:string,day:SavedDay){
+ const key=uid+':'+k,q=s.get(key);
+ q.onsuccess=()=>{if(!q.result||q.result.day.started<day.started)s.put({key,uid,day})}
+}
+export function writeDays(uid:string,days:Record<string,SavedDay>){
+ return transaction<void>((s,done)=>{
+  for(const [k,day] of Object.entries(days))putDay(s,uid,k,day);
   done()
  })
 }

@@ -1,3 +1,4 @@
+import {historyWindow,splitHistory} from '@/lib/report-history';
 import {settingKey} from '@/lib/report-device';
 import {enrich} from '@/lib/ops-enrich';
 import {freshImage} from '@/lib/creative-cache';
@@ -65,6 +66,15 @@ export async function POST(req:Request){
   const accounts=account?[account]:all;
   if(!validInsightRequest('ad',since,until))return fail('Kiểm tra khoảng ngày, tối đa 366 ngày.');
   const ref=since+'_'+until;
+  if(action==='history'){
+   const range=historyWindow();
+   if(owner!==user.id||since<range.since||until>range.until||!Array.isArray(selected)||!selected.length||selected.length>100||!selected.every(id=>validId(id)&&(admin||all.includes(id))))return fail('Chọn tài khoản và kỳ trong 61 ngày gần nhất.');
+   const saved=await pool.query(`select scope||':'||right(ref,10) as key,
+    case when (data->>'started')=($5::jsonb->>(scope||':'||right(ref,10))) then null else data end as day
+    from public.ops_records where kind='report_day' and scope=any($1) and ref between $2||':'||$3 and $2||':'||$4`,
+    [selected,user.id,since,until,JSON.stringify(known||{})]);
+   return Response.json({days:Object.fromEntries(saved.rows.map(r=>[r.key,r.day]))});
+  }
   if(action==='restoreBatch'){
    if(!Array.isArray(selected)||!selected.length||selected.length>100||!selected.every(id=>validId(id)&&(admin||all.includes(id))))return fail('Kiểm tra quyền tài khoản.');
    const snapshots=await pool.query(`with versions as (
@@ -121,7 +131,17 @@ export async function POST(req:Request){
    if(!base||base.since!==since||base.until!==until)return fail('Bản báo cáo đã thay đổi.');
    const daily=await dailyReport(account,since,until,base.lines);
    if(req.signal.aborted)return fail('Đã hủy.');
-   const dailyWrite=await pool.query("update public.ops_records set updated_at=clock_timestamp(),data=jsonb_set(data,'{daily}',$4::jsonb) where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3 returning (extract(epoch from updated_at)*1000000)::bigint::text as version",[account,user.id,revision,JSON.stringify(daily)]);
+   const archive=splitHistory({...base,daily});
+   const dailyWrite=await pool.query(`with saved as (
+    update public.ops_records set updated_at=clock_timestamp(),data=jsonb_set(data,'{daily}',$4::jsonb)
+    where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3
+    returning (extract(epoch from updated_at)*1000000)::bigint::text as version
+   ), archived as (
+    insert into public.ops_records(kind,scope,ref,data)
+    select 'report_day',$1,$2||':'||key,value from saved cross join jsonb_each($5::jsonb) order by key
+    on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=clock_timestamp()
+    where ops_records.data->>'started'<excluded.data->>'started'
+   ) select version from saved`,[account,user.id,revision,JSON.stringify(daily),JSON.stringify(archive)]);
    if(!dailyWrite.rowCount)return fail('Bản lưu đã thay đổi.');
    return Response.json({daily,version:dailyWrite.rows[0].version});
   }
@@ -134,7 +154,7 @@ export async function POST(req:Request){
     if(!current||current.since!==since||current.until!==until)return Response.json({missing:true});
    }else{
     const report=await liveReport(account,since,until);
-    const daily=report.lines.length?null:[];
+    const daily=null;
     current={...report,since,until,daily,name:report.lines[0]?.accountName||account,started};
    }
    const offset=Date.parse(until)-Date.parse(since)+86400000;
