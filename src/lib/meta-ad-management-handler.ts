@@ -47,7 +47,7 @@ export function createAdManagementHandler(deps:Dependencies) {
    if(!Array.isArray(ids)||!ids.length||ids.length>100||!ids.every(validId))return reply({error:'Kiểm tra chiến dịch.'},400);
    const result=await graphAds(token,version,'act_'+body.accountId+'/campaigns',{fields:'id,name,status,effective_status',limit:'100',filtering:JSON.stringify([{field:'campaign.id',operator:'IN',value:ids}])});
    const canManage=identity.role==='admin'||!!(await pool.query('select can_manage from public.meta_ad_account_grants where user_id=$1 and account_id=$2',[user.id,body.accountId])).rows[0]?.can_manage;
-   return reply({campaigns:parseCampaigns(result).campaigns.filter(c=>ids.includes(c.id)),canManage});
+   return reply({campaigns:parseCampaigns(result).campaigns.filter(c=>typeof c.id==='string'&&ids.includes(c.id)),canManage});
   }
   if(body.action==='history') {
    const {rows}=await pool.query(`select l.id::text,l.campaign_id,l.campaign_name,l.from_status,l.to_status,l.outcome,l.created_at,
