@@ -3,7 +3,7 @@ import {useRouter,usePathname} from 'next/navigation';
 import {allocationMetrics,objectiveOf,formatOf} from '@/lib/report-media';
 import {stats} from '@/lib/report-stats';
 import {Panel,Popup,Ranges} from './Panels';
-import {suggestion,type Row as Line} from '@/lib/meta-report';
+import {normalizeResult,suggestion,type Row as Line} from '@/lib/meta-report';
 import {RefreshCw} from 'lucide-react';
 function sum(rows:Line[],field:keyof Line){return rows.length&&rows.every(r=>typeof r[field]==='number')?rows.reduce((v,r)=>v+Number(r[field]),0):null}
 import {useEffect,useState,useRef} from 'react';
@@ -256,7 +256,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
     next[id]=exact?base:{...base,lines:localLines(id,saved.lines,days),since:from,until:to,
      daily:days.flatMap(d=>d.rows),loaded:[{account:id,time:days.map(d=>d.started).sort()[0]}]};
    }
-   if(errors.length){setNotice(errors.join(' · ')+'. Chưa đổi báo cáo. Xem Lịch sử 61 ngày để lấy bản lưu từ máy chủ.');return}
+   if(errors.length){setNotice(errors.join(' · ')+'. Chưa đổi báo cáo. Mở Bản lưu và lịch sử để lấy dữ liệu ngày từ máy chủ.');return}
    setFiltered(true);store(next);setCurrent(requestPlan);setSegments([]);focus('');reset();setTab('Quảng cáo');popup(false);status({});
   }catch(e){setNotice(e instanceof Error?e.message:'Không đọc được dữ liệu trên máy.')}
   finally{setBusy(false)}
@@ -272,10 +272,20 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
    await load(plan,true,'',false,uid,d.accounts.map((a:Account)=>a.id));
   }catch{setNotice('Không kiểm tra được phiên bản máy chủ.')}finally{working(false)}
  }
+ const shortDate=(day:string)=>day.split('-').reverse().join('/');
+ function preset(n:number){
+  const zones=unique(directory.filter(a=>selection.includes(a.id)).map(a=>a.zone||''));
+  const zone=zones.length===1?zones[0]:'Asia/Ho_Chi_Minh';
+  if(n<0){
+   const today=date(0,zone),first=today.slice(0,8)+'01',last=new Date(Date.parse(first)-86400000).toISOString().slice(0,10);
+   return n===-1?[first,today]:[last.slice(0,8)+'01',last]
+  }
+  return [date(n===1?1:Math.max(0,n-1),zone),date(n===1?1:0,zone)]
+ }
  const requestPlan={accounts:selection,since:from,until:to};
  const dirty=sync&&(current.since!==from||current.until!==to||JSON.stringify(current.accounts)!==JSON.stringify(selection));
  const control=useDelivery(data?.lines??[],parts,path==='/actions'||path==='/ad-accounts/evaluation',dirty||busy||loadingReports,uid);
- const lines=control.lines;
+ const lines=control.lines.map(normalizeResult);
  const markets=new Map(data?.records.filter(x=>x.kind==='market').map(x=>[x.scope,x.data.market]));
  const filter=(r:Line)=>(!pageAccount||r.account===pageAccount)&&(!format||(format==='video'?formatOf(r)==='Video':formatOf(r)==='Ảnh'))&&(!delivery||(delivery==='spent'?(r.spend||0)>0:r.delivery===delivery))&&Object.entries(advanced).every(([k,v])=>{
  if(!v)return true;
@@ -283,7 +293,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  return typeof value==='number'&&(k[0]==='a'?value>=+v:value<=+v)
  })&&(!market||markets.get(r.account)===market)&&(!product||r.product===product)&&(!goal||r.objective===goal)&&[r.name,r.id,r.campaign,r.campaignId,r.setId,r.code,r.set].join(' ').toLowerCase().includes(search.trim().toLowerCase());
  const rows=lines.filter(filter).sort((a,b)=>(b.spend??0)-(a.spend??0));
- const prev=data?.previous.lines??[];
+ const prev=(data?.previous.lines??[]).map(normalizeResult);
  const old=new Map(prev.map(r=>[key(r),r]));
  const currencies=unique(rows.map(r=>r.currency));
  const unit=currencies.length===1&&rows.every(r=>r.currency)?currencies[0]:'';
@@ -342,25 +352,25 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {!recommendations&&data&&isTable&&<input aria-label="Tìm quảng cáo" type="search" placeholder="Tìm tên hoặc ID" value={search} onChange={e=>setSearch(e.target.value)}/>}
  {!recommendations&&data&&<button onClick={()=>{change({...advanced,goal,product,delivery,format,review,market});show(true)}}>Bộ lọc</button>}
 
- <button className="pulse-primary" disabled={busy||control.saving||!uid} onClick={()=>popup(true)}><RefreshCw size={16} className={loadingReports?'animate-spin':''}/>{loadingReports?'Đang tải…':'Đồng bộ'}</button>
+ <button className="period-button" disabled={busy||control.saving||!uid} onClick={()=>{setNotice('');popup(true)}}>
+ {loadingReports?<><RefreshCw size={15} className="animate-spin"/>Đang tải…</>:data?<>{shortDate(since)} – {shortDate(until)} <span>{parts.length} tài khoản</span> ▾</>:'Chọn kỳ và tài khoản'}</button>
  </div>
- {sync&&<Panel title="Đồng bộ dữ liệu" close={()=>popup(false)}>
- {data&&<section><b>Báo cáo hiện tại</b><div> <small>Đang xem {since} → {until} · {parts.length}/{accounts.length} tài khoản · Cập nhật từ {new Date(data.loaded.map(x=>x.time).sort()[0]).toLocaleString('vi-VN')} {dirty?'· Lựa chọn mới chưa áp dụng':''}</small>
-</div><small>{control.lastCheck}</small></section>}
+ {sync&&<Panel title="Kỳ báo cáo và tài khoản" close={()=>popup(false)}>
  <fieldset className="space-y-3 min-w-0" disabled={loadingReports||busy||control.saving}>
  <AccountPicker items={directory} selected={selection} onChange={pick} uid={uid} loading={loading} reload={reload}/>
- <section className="space-y-3"><b>Kỳ báo cáo</b>
-  <select aria-label="Ngày nhanh" value="" onChange={e=>{const n=Number(e.target.value);const zones=unique(directory.filter(a=>selection.includes(a.id)).map(a=>a.zone||''));const zone=zones.length===1?zones[0]:'Asia/Ho_Chi_Minh';if(n<0){const today=date(0,zone),first=today.slice(0,8)+'01',prev=new Date(Date.parse(first)-86400000).toISOString().slice(0,10);start(n===-1?first:prev.slice(0,8)+'01');end(n===-1?today:prev);return}start(date(n===1?1:Math.max(0,n-1),zone));end(date(n===1?1:0,zone));if(zones.length>1)setNotice('Ngày nhanh theo giờ Việt Nam. Meta báo cáo theo múi giờ từng tài khoản.')}}>
- <option disabled value="">Chọn nhanh</option>{[0,1,3,7,14,30,61].map(n=><option key={n} value={n}>{n===0?'Hôm nay':n===1?'Hôm qua':n+' ngày'}</option>)}<option value="-1">Tháng này</option><option value="-2">Tháng trước</option></select>
+ <div className="period-presets">
+ {([0,1,3,7,14,30,61,-1,-2]).map(n=>{
+  const [a,b]=preset(n);
+  return <button type="button" key={n} aria-pressed={from===a&&to===b} onClick={()=>{start(a);end(b);setNotice('')}}>
+  {n===0?'Hôm nay':n===1?'Hôm qua':n===-1?'Tháng này':n===-2?'Tháng trước':n+' ngày'}</button>
+ })}
+ </div>
  <div className="sync-dates"><label>Từ ngày<input aria-label="Từ ngày" type="date" value={from} onChange={e=>start(e.target.value)}/></label><label>Đến ngày<input aria-label="Đến ngày" type="date" value={to} onChange={e=>end(e.target.value)}/></label></div>
  <label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> So kỳ trước</label>
- </section>
- <button className="pulse-primary w-full justify-center" disabled={!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Lọc trên máy</button>
  <div className="sync-buttons">
- <button disabled={!selection.length||loading} onClick={latest}>Tải bản mới nhất</button>
- <button disabled={!selection.length||loading} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={16}/> Đồng bộ Meta</button>
+ <button disabled={!selection.length||loading||!from||!to||from>to} onClick={()=>load(requestPlan,false,'',compare)}><RefreshCw size={15}/> Đồng bộ Meta</button>
+ <button className="pulse-primary" title="Lọc bằng dữ liệu đã có trên máy" disabled={!selection.length||loading||!from||!to||from>to} onClick={filterDevice}>Áp dụng</button>
  </div>
- <small>{dirty?'Tải bản lưu đúng kỳ đã chọn.':'Tải bản mới nhất dùng tài khoản và kỳ lưu gần nhất trên máy chủ.'} Lọc trên máy dùng dữ liệu đã lưu, gồm cả kỳ so sánh nếu có.</small>
  </fieldset>
  {!loadingReports&&!filtered&&missingDays.length>0&&<section>
  <b>{missingDays.length} tài khoản thiếu số liệu theo ngày</b>
@@ -368,22 +378,25 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  <button disabled={busy||control.saving} onClick={repair}>Tải lại dữ liệu ngày từ Meta · {since} → {until}</button>
  </section>}
   {loadingReports&&<button onClick={cancel}>Hủy tải</button>}
- {Object.keys(progress).length>0&&<details open><summary>Tiến độ · {Object.values(progress).filter(s=>/Hoàn thành|khôi phục/.test(s)).length}/{Object.keys(progress).length}</summary>
+ {(loadingReports||Object.values(progress).some(v=>/Lỗi|Thiếu|hủy|Chưa/.test(v)))&&<details open><summary>Tiến độ · {Object.values(progress).filter(s=>/Hoàn thành|khôi phục/.test(s)).length}/{Object.keys(progress).length}</summary>
  {Object.entries(progress).map(([id,s])=><div key={id} className="pulse-tools"><span>{names[id]||id} · {s}{tasks[id]?.loaded[0]?' · '+new Date(tasks[id].loaded[0].time).toLocaleString('vi-VN'):''}</span>{!loadingReports&&tasks[id]?.daily!==null&&/Lỗi|Thiếu|hủy|Chưa/.test(s)&&<button disabled={JSON.stringify(attempt)!==JSON.stringify(requestPlan)} onClick={()=>load(attempt,false,id,compare)}>Thử lại từ Meta</button>}</div>)}</details>}
 
  {notice&&<p role="status">{notice}</p>}
+ <details className="period-options"><summary>Bản lưu và lịch sử</summary>
+ {data&&<p>{filtered?'Trên máy':'Bản đã lưu'} · {shortDate(since)} – {shortDate(until)} · {new Date(data.loaded.map(x=>x.time).sort()[0]).toLocaleString('vi-VN')}<br/>{control.lastCheck}</p>}
+ <button disabled={!selection.length||loading||busy||loadingReports||control.saving} onClick={latest}>{dirty?'Tải bản lưu đúng kỳ':'Tải bản mới nhất'}</button>
  <SavedHistory key={JSON.stringify([requestPlan,loadingReports])} uid={uid} ids={selection} names={names} since={from} until={to} disabled={loadingReports||loading||busy}/>
  <details><summary>Bộ nhớ thiết bị</summary><p>{device||'Giữ bản báo cáo gần nhất và lịch sử theo ngày trong 61 ngày.'}</p>
- <button disabled={loadingReports} onClick={()=>clearReports().then(()=>deviceNote('Đã xóa bản sao trên thiết bị. Bản máy chủ vẫn được giữ.')).catch(cacheFail)}>Xóa bản sao trên thiết bị</button></details>
+ <button disabled={loadingReports} onClick={()=>clearReports().then(()=>deviceNote('Đã xóa bản sao trên thiết bị. Bản máy chủ vẫn được giữ.')).catch(cacheFail)}>Xóa bản sao trên thiết bị</button></details></details>
  </Panel>}
   {!sync&&notice&&<p role="status">{notice}</p>}
- {!data&&!loadingReports&&!notice&&<div className="pulse-panel">{uid?'Chọn một hoặc nhiều tài khoản rồi nhấn Đồng bộ.':'Đang đọc bản gần nhất…'}</div>}
+ {!data&&!loadingReports&&!notice&&<div className="pulse-panel">{uid?'Chọn kỳ và tài khoản để xem báo cáo.':'Đang đọc bản gần nhất…'}</div>}
 
  {!data&&uid&&recommendations&&<Recommendations rows={[]} uid={uid} names={names} daily={[]} report={()=>{}} period="" locked/>}
  {data&&<div className="space-y-3">
- {filtered&&<small>Lọc trên máy · {since} → {until} · Chỉ số thiếu dữ liệu hoặc không thể cộng theo ngày hiển thị —.</small>}
+
  {control.tools}
- {!loadingReports&&missingDays.length>0&&<small>Xu hướng ngày thiếu {missingDays.length} tài khoản. Mở Đồng bộ để tải riêng số liệu ngày.</small>}
+ {!loadingReports&&missingDays.length>0&&<small>Xu hướng ngày thiếu {missingDays.length} tài khoản. Nhấn vào kỳ báo cáo để tải lại.</small>}
 
  {(visited||recommendations)&&<div hidden={!recommendations}><Recommendations uid={uid} daily={daily} report={(id,adAccount)=>{reset();restrict(adAccount);setTab('Quảng cáo');setSearch(id);router.push('/ad-accounts/evaluation')}} key={uid} rows={lines} names={names} period={since+' → '+until} locked={dirty||busy||loadingReports}/></div>}<div hidden={recommendations} className="space-y-3">
  <div className="pulse-tools">
@@ -409,7 +422,7 @@ export function Operations({recommendations=false}:{recommendations?:boolean}){
  {isTable&&<section className="metric-strip" aria-label="Tổng hợp hiệu suất">
  <div><span>Tổng chi tiêu</span><strong>{total}</strong></div>
  <div><span>Kết quả</span>{!displayed.length?'—':unique(displayed.map(objectiveOf)).flatMap(label=>allocationMetrics(displayed,label).map(m=>
- <p key={label+m.key} title={m.hint}><b>{fmt(m.results)}{m.partial?'*':''}</b> {m.name}</p>
+ <p key={label+m.key} title={m.hint}><b>{m.needsPeriod?'Cần số liệu Meta':fmt(m.results)}{m.partial?'*':''}</b> {m.name}</p>
  ))}</div>
  <div><span>Lượt hiển thị</span><strong>{fmt(impressions)}</strong></div>
  <div><span>Nhấp liên kết</span><strong>{fmt(clicks)}</strong></div>

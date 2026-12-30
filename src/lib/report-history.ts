@@ -26,7 +26,7 @@ export function summarizeDays(days:SavedDay[]){
  return {spend,clicks,impressions,ctr:impressions&&clicks!=null?100*clicks/impressions:null,cpc:clicks&&spend!=null?spend/clicks:null};
 }
 
-import type {Row} from './meta-report';
+import {normalizeResult,type Row} from './meta-report';
 export function localLines(account:string,lines:Row[],days:SavedDay[]):Row[]{
  const indexed=new Map(lines.map(r=>[r.id,r]));
  const groups=new Map<string,Day[]>();
@@ -38,11 +38,14 @@ export function localLines(account:string,lines:Row[],days:SavedDay[]):Row[]{
   items.push(d);groups.set(d.id,items);
  }
  return Array.from(groups,([id,rows])=>{
-  const r=indexed.get(id)!;
+  const r=normalizeResult(indexed.get(id)!);
   const {spend,impressions,clicks,ctr,cpc}=summarizeDays([{started:'',currency:r.currency,rows}]);
   const unique=['Tiếp cận','estimated_ad_recallers','Ghi nhớ ước tính'].includes(r.objective);
-  const results=(unique&&days.length>1)||rows.some(d=>d.results==null)?null:rows.reduce((n,d)=>n+d.results!,0);
-  return {...r,spend,impressions,linkClicks:clicks,linkCtr:ctr,linkCpc:cpc,results,
+  const needsPeriod=unique&&days.length>1;
+  const observed=rows.filter(d=>d.results!=null&&(!d.indicator||d.indicator===r.indicator));
+  const results=needsPeriod||!observed.length?null:observed.reduce((n,d)=>n+d.results!,0);
+  const partialResults=results!==null&&observed.length!==rows.length;
+  return {...r,partialResults,needsPeriod,spend,impressions,linkClicks:clicks,linkCtr:ctr,linkCpc:cpc,results,
    value:results&&spend!=null?spend/results:null,cpm:spend!=null&&impressions?spend*1000/impressions:null,
    campaignTotal:undefined,setTotal:undefined,reach:r.objective==='Tiếp cận'?results:null,frequency:null,
    messages:r.objective==='Hội thoại'?results:null,registrations:r.objective==='Đăng ký'?results:null,

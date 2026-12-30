@@ -22,7 +22,9 @@ export function ReportCharts({rows,old,daily,open,names,uid,refreshMedia,locked}
  for(const d of daily)if(ids.has(adKey(d)))days.set(d.date,[...(days.get(d.date)||[]),d]);
  const points=[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,ds])=>{
   const total=(k:'spend'|'results')=>ds.every(d=>d[k]!=null)?ds.reduce((s,d)=>s+d[k]!,0):null;
-  return {date,spend:total('spend'),results:list[0]?.objective==='Tiếp cận'&&ds.length>1?null:total('results')};
+  const known=ds.filter(d=>d.results!=null);
+  const unique=['Tiếp cận','Ghi nhớ ước tính'].includes(list[0]?.objective);
+  return {date,spend:total('spend'),results:!known.length||(unique&&ds.length>1)?null:known.reduce((n,d)=>n+d.results!,0)};
  });
  const shares=unique(list.map(x=>x.campaignId)).map(id=>{const ads=list.filter(r=>r.campaignId===id);return {name:ads[0].campaign,v:ads.reduce((s,a)=>s+(a.spend||0),0)}}).sort((a,b)=>b.v-a.v);
  const total=shares.reduce((s,r)=>s+r.v,0);
@@ -103,11 +105,11 @@ function Spend({rows,open,refresh,locked}:{rows:Row[];open:(id:string)=>void;ref
  return <tr key={p.label}>
  <th scope="row"><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/>{p.label}</th>
  <td>{fmt(p.value)}</td><td>{fmt(p.percent)}%</td>
- <td>{values.map(g=><div className="event-metric" key={g.key} title={info(g)}><span>{g.name}</span> {fmt(g.results)}{g.partial?'*':''}</div>)}</td>
+ <td>{values.map(g=><div className="event-metric" key={g.key} title={info(g)}><span>{g.name}</span> {g.needsPeriod?'Cần số liệu Meta':fmt(g.results)}{g.partial?'*':''}</div>)}</td>
  <td>{values.map(g=><div className="event-metric" key={g.key} title={info(g)}>{fmt(g.cost)}{g.partial&&g.cost!=null?'*':''}</div>)}</td></tr>
  })}</tbody></table>
  {allMetrics.some(g=>g.combined)&&<small className="block">Tiếp cận cộng theo chiến dịch, có thể trùng người.</small>}
- {allMetrics.some(g=>g.partial)&&<small className="block">* Một số bài thiếu dữ liệu. Giá tính theo số kết quả đã ghi nhận.</small>}
+ {allMetrics.some(g=>g.partial)&&<small className="block">* Giá tạm tính theo kết quả đã ghi nhận. Một số ngày hoặc bài thiếu số liệu.</small>}
  </div>:parts.map((p,i)=><div className="spend-item" key={p.label}><i style={{background:p.label==='Chưa rõ'?'#8192a9':palette[i%palette.length]}}/><button className="media-filter" onClick={()=>show(p.label)}>{p.label} ↗</button><span>{fmt(p.value)} {currency}</span><b>{fmt(p.percent)}%</b></div>)}
  </div>)}</div>}
  {selected&&<Panel title={'Định dạng · '+selected} close={()=>show('')}>

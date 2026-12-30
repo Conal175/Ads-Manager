@@ -53,7 +53,7 @@ export function goalResults(rows:Row[],label:string){
  return Array.from(buckets,([key,items])=>{
   const first=items[0],reach=first.objective==='Tiếp cận';
   const spend=items.reduce((n,r)=>n+r.spend!,0);
-  let count=0,known=false,partial=false;
+  let count=0,known=false,partial=items.some(r=>r.partialResults);
   if(label!=='Chưa rõ')for(const group of groupRows(items,0)){
    if(group.objective===first.objective&&group.results!=null){
     count+=group.results;known=true;
@@ -94,9 +94,10 @@ export function allocationMetrics(rows:Row[],label:string){
   const spend=groups.reduce((n,g)=>n+g.spend,0);
   const results=groups.every(g=>g.results!==null)?groups.reduce((n,g)=>n+g.results!,0):null;
   const partial=groups.some(g=>g.partial);
-  const combined=reach&&groups.length>1;
+  const needsPeriod=items.some(r=>r.needsPeriod);
+  const combined=reach&&groups.length>1&&!needsPeriod;
   const name=label==='Chưa rõ'?'Chưa xác định':first.objective==='estimated_ad_recallers'?'Ghi nhớ ước tính':combined?'Tiếp cận theo chiến dịch':first.objective||'Thiếu sự kiện';
   const hint=combined?'Cộng tiếp cận cấp chiến dịch, có thể trùng người giữa các chiến dịch.':partial?'Một số bài thiếu số liệu. Giá tạm tính theo kết quả đã ghi nhận.':results===null?'Chưa đủ số liệu để tính kết quả.':'';
-  return [{key,name,results,spend,cost:results?spend/results:null,partial,combined,hint,indicator:first.indicator}];
+  return [{key,name,needsPeriod,results,spend,cost:results?spend/results:null,partial,combined,hint,indicator:first.indicator}];
  }).sort((a,b)=>b.spend-a.spend);
 }

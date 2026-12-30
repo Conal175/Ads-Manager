@@ -2,7 +2,7 @@ import {enrich,resolveMedia} from './ops-enrich';
 import {pool} from '@/db';
 import {MetaAdsError,graphAds,validId} from './meta-ad-management';
 import {cleanInsightRows,validInsightRequest,INSIGHT_FIELDS} from './meta-insights';
-import {reportLine,type Row} from './meta-report';
+import {normalizeResult,reportLine,type Row} from './meta-report';
 import {type Raw} from './ops-analysis';
 export async function saveRecord(kind:string,scope:string,ref:string,data:object){
  await pool.query('insert into public.ops_records(kind,scope,ref,data) values($1,$2,$3,$4) on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()',[kind,scope,ref,JSON.stringify(data)]);
@@ -91,7 +91,7 @@ export async function liveReport(account:string,since:string,until:string){
 
 export async function dailyReport(account:string,since:string,until:string,lines:Row[]){
  if(!lines.length)return [];
- const byId=new Map(lines.map(line=>[line.id,line]));
+ const byId=new Map(lines.map(line=>[line.id,normalizeResult(line)]));
  const data=await fetchPeriod(account,since,until,'series');
  const seen=new Set<string>();
  for(const row of data){
@@ -103,7 +103,7 @@ export async function dailyReport(account:string,since:string,until:string,lines
  return data.flatMap(raw=>{
   const ad=byId.get(String(raw.ad_id));if(!ad)return [];
   const row=reportLine({...raw,optimization_goal:ad.opt,custom_event_type:ad.event});
-  return [{account,id:ad.id,date:String(raw.date_start),spend:row.spend,clicks:row.linkClicks,impressions:row.impressions,
+  return [{account,id:ad.id,indicator:ad.indicator,date:String(raw.date_start),spend:row.spend,clicks:row.linkClicks,impressions:row.impressions,
    results:row.objective===ad.objective&&row.indicator===ad.indicator?row.results:null}];
  });
 }

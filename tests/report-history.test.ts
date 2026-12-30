@@ -30,3 +30,20 @@ test('larger daily pages do not silently truncate at 100',()=>{
  assert.equal(cleanInsightRows(input,300).rows.length,300);
  assert.equal(cleanInsightRows(input).rows.length,100);
 });
+import {allocationMetrics,objectiveOf} from '../src/lib/report-media';
+test('partial daily results preserve observations and distinguish absent from zero',()=>{
+ const row={...reportLine({account_id:'2',ad_id:'1',account_currency:'VND'}),objective:'Đăng ký'};
+ const day=(results:number|null)=>({started:'v',currency:'VND',rows:[{id:'1',account:'2',date:'2026-12-01',clicks:1,impressions:30,spend:90,results}]});
+ const lines=localLines('2',[row],[day(3),day(null),day(0)]);
+ const [m]=allocationMetrics(lines,'Chuyển đổi');
+ assert.equal(m.results,3);assert.equal(m.cost,90);assert.equal(m.partial,true);
+ assert.equal(localLines('2',[row],[day(null)])[0].results,null);
+ assert.equal(localLines('2',[row],[day(0)])[0].results,0);
+ assert.equal(localLines('2',[{...row,objective:'Tiếp cận'}],[day(3),day(5)])[0].needsPeriod,true);
+});
+test('grouped lead indicator is recognized for legacy caches and new Meta reads',()=>{
+ const ad=reportLine({optimization_goal:'LEAD_GENERATION',account_id:'2',ad_id:'1',results:[{indicator:'actions:onsite_conversion.lead_grouped',values:[{value:'4'}]}]});
+ assert.equal(objectiveOf(ad),'Khách tiềm năng');
+ const [old]=localLines('2',[{...ad,objective:'onsite_conversion.lead_grouped',conflict:true}],[{started:'a',currency:'',rows:[{account:'2',id:'1',date:'2026-12-28',spend:400,results:4,clicks:null,impressions:90}]}]);
+ assert.equal(objectiveOf(old),'Khách tiềm năng');assert.equal(old.leads,4);
+});

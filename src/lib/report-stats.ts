@@ -1,6 +1,6 @@
 import type {Row} from './meta-report';
 import {groupRows} from './report-tree';
-export type Day={account:string;id:string;date:string;spend:number|null;results:number|null;impressions:number|null;clicks:number|null};
+export type Day={indicator?:string;account:string;id:string;date:string;spend:number|null;results:number|null;impressions:number|null;clicks:number|null};
 export const adKey=(r:{account:string;id:string})=>r.account+':'+r.id;
 export const videoAd=(r:Row)=>!!(r.videoId||r.file||r.views!=null||r.thruplay!=null||/_VID$/i.test(r.name));
 export const ratio=(a:number|null,b:number|null,factor=1)=>a!=null&&b?a*factor/b:null;

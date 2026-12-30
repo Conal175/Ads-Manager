@@ -7,7 +7,7 @@ function nativeResult(ad:Raw){
  const {indicator,values}=ad.results[0]??{};
  if(!indicator||!Array.isArray(values))return;
  const code=String(indicator).replace(/^actions?:/,'');
- const labels:Record<string,string>={estimated_ad_recallers:'Ghi nhớ ước tính','onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
+ const labels:Record<string,string>={'onsite_conversion.lead_grouped':'Khách tiềm năng',estimated_ad_recallers:'Ghi nhớ ước tính','onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
  const objective=labels[code]||(/add_to_cart$/.test(code)?'Thêm vào giỏ':/\.lead$/.test(code)?'Khách tiềm năng':/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
  const chosen=values.length===1?values:values.filter(x=>x.attribution_windows?.includes('default'));
  const v=chosen.length===1?chosen[0]?.value:null;
@@ -30,7 +30,7 @@ export function reportLine(ad:Raw,product?:string){
  return {...r,thumbnail:String(ad.thumbnail||''),mediaType:String(ad.mediaType||''),adStatus:String(ad.adStatus||''),adDelivery:String(ad.adDelivery||''),setStatus:String(ad.setStatus||''),setDelivery:String(ad.setDelivery||''),conflict:incompatible||!!(native&&selected&&selected[0]!==native.objective),delivery:String(ad.delivery||''),configured:String(ad.configured||''),campStart:String(ad.campStart||''),destination:String(ad.destination||''),p25:r.watched[0],p50:r.watched[1],p95:r.watched[3],revenue:purchaseValue(ad.action_values),setId:String(ad.adset_id||''),indicator:native?.indicator||'',source:native?'Meta Results':selected?'Theo sự kiện':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
 }
 export type ParentResult={frequency?:number|null;size:number;spend:number;objective:string;results:number};
-export type Row=ReturnType<typeof reportLine>&{campaignTotal?:ParentResult;setTotal?:ParentResult};
+export type Row=ReturnType<typeof reportLine>&{partialResults?:boolean;needsPeriod?:boolean;campaignTotal?:ParentResult;setTotal?:ParentResult};
 export function suggestion(r:Row,p?:Row){
  if(!r.objective)return 'Đồng bộ lại và kiểm tra sự kiện tối ưu của nhóm quảng cáo.';
  if(r.results===null)return 'Kiểm tra sự kiện trong Meta. Kỳ này thiếu số liệu kết quả.';
@@ -41,4 +41,12 @@ export function suggestion(r:Row,p?:Row){
  return 'Giá mỗi kết quả tăng. Kiểm tra chi phí phân phối và tỷ lệ chuyển đổi.';
  }
  return '';
+}
+
+// Normalize rows already stored before native lead indicators were localized.
+export function normalizeResult(r:Row):Row{
+ if(r.objective==='onsite_conversion.lead_grouped'&&r.opt==='LEAD_GENERATION'&&r.indicator.replace(/^actions?:/,'')==='onsite_conversion.lead_grouped')
+  return {...r,objective:'Khách tiềm năng',conflict:false,leads:r.results};
+ if(r.objective==='estimated_ad_recallers')return {...r,objective:'Ghi nhớ ước tính'};
+ return r;
 }
