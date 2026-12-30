@@ -8,7 +8,7 @@ export async function enrich(rows:Raw[],account:string){
  for(let i=0;i<ids.length&&Date.now()-start<15000;i+=100){
   try{
    const response=await graphAds(process.env.META_READ_ACCESS_TOKEN||'',process.env.META_GRAPH_API_VERSION||'v24.0','act_'+account+'/ads',{
-    fields:'id,account_id,campaign_id,adset_id,adset{optimization_goal,promoted_object},creative{id,video_id,effective_object_story_id,object_story_spec}',
+    fields:'id,account_id,campaign_id,adset_id,campaign{status,effective_status,start_time},adset{optimization_goal,promoted_object,destination_type},creative{id,video_id,effective_object_story_id,object_story_spec}',
     filtering:JSON.stringify([{field:'ad.id',operator:'IN',value:ids.slice(i,i+100)}]),limit:'100'
    });
    if(!Array.isArray(response.data))break;
@@ -21,6 +21,8 @@ export async function enrich(rows:Raw[],account:string){
     if(validId(creative.id))row.creativeId=creative.id;
     if(typeof creative.effective_object_story_id==='string'&&/^\d+_\d+$/.test(creative.effective_object_story_id))row.postId=creative.effective_object_story_id;
     if(!row.optimization_goal&&typeof set.optimization_goal==='string')row.optimization_goal=set.optimization_goal;
+    const camp=record(item.campaign);
+    row.delivery=camp.effective_status;row.configured=camp.status;row.campStart=camp.start_time;row.destination=set.destination_type;
     const custom=record(set.promoted_object).custom_event_type;
     if(typeof custom==='string')row.custom_event_type=custom;
    }

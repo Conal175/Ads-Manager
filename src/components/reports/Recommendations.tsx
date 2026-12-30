@@ -1,6 +1,9 @@
 'use client';
+import {Ranges,Panel,Rules,Popup} from './Panels';
+import {groupRows} from '@/lib/report-tree';
+import type {Day} from '@/lib/report-stats';
 import {Fragment,useEffect,useState} from 'react';
-import {campaignsFor,campaignKey,defaults,ruleId,testGroup,type Group,type Rule,type State} from '@/lib/campaign-advice';
+import {campaignsFor,campaignKey,grades,resolveRule,ruleId,testGroup,type Group,type Rule,type State} from '@/lib/campaign-advice';
 import type {Row} from '@/lib/meta-report';
 import {fmt} from '@/lib/report-stats';
 
@@ -12,10 +15,9 @@ async function call(action:string,body:object={}){
  if(!response.ok)throw Error(result.error||'Không nhận được phản hồi.');
  return result;
 }
-const fields:Record<keyof Rule,string>={price:'Giá/KQ tối đa',spend:'Chi tối thiểu',min:'Kết quả tối thiểu',margin:'Vượt giá để đề xuất tắt (%)',ctr:'CTR liên kết tối thiểu (%)',roas:'ROAS tối thiểu'};
 const unique=(a:string[])=>[...new Set(a)];
 type History={campaign_name:string;to_status:string;created_at:string;outcome:string;actor:string};
-export function Recommendations({rows,names,period,locked}:{rows:Row[];names:Record<string,string>;period:string;locked:boolean}){
+export function Recommendations({rows,names,period,locked,daily,report,manage,uid,onStatus}:{onStatus?:(account:string,id:string,status:string,delivery:string)=>void;uid:string;manage:string[];daily:Day[];report:(id:string,account:string)=>void;rows:Row[];names:Record<string,string>;period:string;locked:boolean}){
  const [rules,setRules]=useState<Record<string,Rule>>({}),[ready,setReady]=useState(false);
  const [states,setStates]=useState<Record<string,State>>({}),[time,stamp]=useState('');
  const [msg,note]=useState(''),[busy,setBusy]=useState(false),[query,search]=useState('');
@@ -24,17 +26,26 @@ export function Recommendations({rows,names,period,locked}:{rows:Row[];names:Rec
  const all=campaignsFor(rows),accounts=unique(rows.map(r=>r.account));
  const options=unique(all.filter(g=>g.objective&&g.currency&&g.objective!=='Nhiều loại').map(ruleId));
  const adGroups=open?rows.flatMap(r=>campaignsFor([r])).map(g=>({...g,id:g.items[0].account+':'+g.items[0].id})):[];
- const selected=options.includes(goal)?goal:options[0];
- const rule=rules[selected]||defaults;
+ const [editing,edit]=useState(false),[grade,rate]=useState('');
+ const until=period.split(' → ')[1];
+ const [product,sku]=useState('');
+ const [range,setRange]=useState<Record<string,string>>({});
+ const [delivery,setDelivery]=useState('');
+
  const disabled=busy||locked;
  useEffect(()=>{call('adviceRules').then(d=>{setRules(d.rules);setReady(true)}).catch(e=>note(e.message))},[]);
  const visible=all.filter(g=>(!account||g.items[0].account===account)&&[g.name,g.items[0].campaignId,...g.items.map(r=>r.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const assessed=visible.map(g=>{
-  const id=campaignKey(g),state=states[id];
-  return {g,id,state,...testGroup(g,all,rules[ruleId(g)]||defaults,state)};
+  const id=campaignKey(g),a=g.items[0],state=states[id]||(!time&&a.delivery?{name:g.name,status:a.configured,effectiveStatus:a.delivery,canManage:manage.includes(a.account)}:undefined);
+  return {g,id,state,...testGroup(g,all,resolveRule(g,rules),state,until)};
  }).sort((a,b)=>(a.g.value??Infinity)-(b.g.value??Infinity));
- const matches=assessed.filter(x=>(!goal||ruleId(x.g)===goal)&&(!filter||(filter==='active'?x.state?.effectiveStatus==='ACTIVE':filter==='paused'?x.state?.status==='PAUSED':x.label===filter)));
- async function run(fn:()=>Promise<void>){
+ const filtered=assessed.filter(x=>(!goal||ruleId(x.g)===goal)&&(!filter||x.label===filter)&&(!delivery||x.state?.effectiveStatus===delivery)&&(!product||x.g.items.some(r=>r.product===product))&&Object.entries(range).every(([key,v])=>{
+ const value=x.m[key.slice(1) as keyof typeof x.m];return !v||typeof value==='number'&&(key.startsWith('a')?value>=+v:value<=+v)
+ }));
+ const matches=filtered.filter(x=>!grade||grade===x.grade);
+ const detail=assessed.find(x=>x.id===open);
+ const sets=detail?groupRows(rows,1):[];
+  async function run(fn:()=>Promise<void>){
   setBusy(true);note('');
   try{await fn()}catch(e){note(e instanceof Error?e.message:'Kiểm tra kết nối.')}finally{setBusy(false)}
  }
@@ -68,48 +79,73 @@ export function Recommendations({rows,names,period,locked}:{rows:Row[];names:Rec
    const live=d.campaigns.find((v:{id:string})=>v.id===campaignId);
    if(!live||live.status!==status)throw Error('Chưa xác minh được thay đổi. Làm mới trạng thái trước khi thử lại.');
    setStates(s=>({...s,[id]:{...live,canManage:d.canManage}}));
+   onStatus?.(accountId,campaignId,live.status,live.effectiveStatus);
    note('Meta đã xác nhận · '+action+' · '+live.name);
   });
  }
  return <section className="space-y-3 advice">
  <div className="pulse-tools">
- <select aria-label="Lọc tài khoản" value={account} onChange={e=>{pick(e.target.value);log([])}}><option value="">Mọi tài khoản đã tải</option>{accounts.map(id=><option key={id} value={id}>{names[id]||id}</option>)}</select>
- <select aria-label="Mục tiêu" value={goal} onChange={e=>choose(e.target.value)}><option value="">Mọi mục tiêu</option>{options.map(k=><option key={k} value={k}>{JSON.parse(k).join(' · ')}</option>)}</select>
  <input type="search" placeholder="Tìm chiến dịch, ID, bài" value={query} onChange={e=>search(e.target.value)}/>
- <button className="pulse-primary" disabled={disabled||!all.length} onClick={()=>run(refresh)}>{busy?'Đang xử lý…':'Kiểm tra trạng thái Meta'}</button>
+ <Popup title="Lọc chiến dịch" label="Bộ lọc">
+  <select aria-label="Lọc tài khoản" value={account} onChange={e=>{pick(e.target.value);log([])}}><option value="">Mọi tài khoản đã tải</option>{accounts.map(id=><option key={id} value={id}>{names[id]||id}</option>)}</select> <select aria-label="Mục tiêu" value={goal} onChange={e=>choose(e.target.value)}><option value="">Mọi mục tiêu</option>{options.map(k=><option key={k} value={k}>{JSON.parse(k).join(' · ')}</option>)}</select>
+ <select value={product} onChange={e=>sku(e.target.value)}><option value="">Mọi sản phẩm</option>{unique(rows.map(r=>r.product)).filter(Boolean).map(p=><option key={p}>{p}</option>)}</select>
+ <select value={delivery} onChange={e=>setDelivery(e.target.value)}><option value="">Mọi trạng thái</option><option value="ACTIVE">Đang bật</option><option value="PAUSED">Tạm dừng</option></select>
+ <select value={filter} onChange={e=>show(e.target.value)}><option value="">Mọi đề xuất</option>{unique(assessed.map(x=>x.label)).map(x=><option key={x}>{x}</option>)}</select>
+ <Ranges values={range} change={setRange}/>
+ <button onClick={()=>{localStorage.setItem('advice-filter:'+uid,JSON.stringify({account,goal,filter,delivery,range,product}));note('Đã lưu bộ lọc.')}}>Lưu bộ lọc</button>
+ <button onClick={()=>{const raw=localStorage.getItem('advice-filter:'+uid);if(raw){const v=JSON.parse(raw);pick(accounts.includes(v.account)?v.account:'');choose(options.includes(v.goal)?v.goal:'');show(v.filter);setDelivery(v.delivery);setRange(v.range);sku(v.product);log([])}}}>Dùng bộ đã lưu</button>
+ <button onClick={()=>{pick('');choose('');sku('');show('');rate('');setRange({});setDelivery('');search('');log([])}}>Xóa lọc</button></Popup>
+ <button disabled={!ready} onClick={()=>edit(true)}>Quản lý quy tắc</button>
+  <button className="pulse-primary" disabled={disabled||!all.length} onClick={()=>run(refresh)}>{busy?'Đang xử lý…':'Kiểm tra trạng thái Meta'}</button>
  </div>
- <small>{time?'Trạng thái lúc '+time:'Bấm Kiểm tra trạng thái Meta để xem chiến dịch đang bật hoặc tạm dừng.'} · Đánh giá theo toàn bộ kỳ đã tải.</small>
+ <small>{time?'Trạng thái lúc '+time:'Trạng thái theo lần đồng bộ gần nhất. Kiểm tra Meta để cập nhật.'} · Đánh giá theo toàn bộ kỳ đã tải.</small>
  {msg&&<p role="status">{msg}</p>}
- {selected&&<details className="pulse-panel"><summary>Quy tắc riêng · {JSON.parse(selected).join(' · ')}</summary>
- <p>Chọn mục tiêu ở bộ lọc trên. Giá bằng 0 dùng trung vị của ít nhất hai chiến dịch khác cùng tài khoản và loại kết quả. CTR và ROAS bằng 0 sẽ bỏ qua hai điều kiện này.</p>
- <form key={selected+JSON.stringify(rule)} className="pulse-tools" onSubmit={e=>{
-  e.preventDefault();const f=new FormData(e.currentTarget);
-  const value=Object.fromEntries(Object.keys(fields).map(k=>[k,Number(f.get(k))])) as Rule;
-  void run(async()=>{await call('adviceSave',{ruleKey:selected,rule:value});setRules(s=>({...s,[selected]:value}));note('Đã lưu quy tắc cho tài khoản đăng nhập của anh.')});
- }}>
- {(Object.keys(fields) as (keyof Rule)[]).map(k=><label key={k}>{fields[k]}<br/><input style={{width:132}} name={k} type="number" step={k==='min'?1:'any'} required min={k==='min'?1:0} defaultValue={rule[k]}/></label>)}
- <button disabled={disabled||!ready}>Lưu quy tắc</button></form></details>}
- <div className="pulse-tools">{['','active','Giữ chạy','Cân nhắc tắt','Cân nhắc bật','Cải thiện','Theo dõi','Kiểm tra','paused'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>show(f)}>{f==='active'?'Đang bật':f==='paused'?'Đã dừng':f||'Tất cả'}</button>)}</div>
- <div className="ad-grid"><div className="ad-scroll"><table><thead><tr>{['Chiến dịch','Trạng thái','Mục tiêu','Chi tiêu','Kết quả','Giá/KQ','Đánh giá','Thao tác'].map(x=><th key={x}>{x}</th>)}</tr></thead>
- <tbody>{ready&&matches.map(({g,state,id,label,why,m})=>{
+ {editing&&<Rules rows={rows} names={names} rules={rules} close={()=>edit(false)} save={async(k,r)=>{
+ await call(r?'adviceSave':'adviceDelete',{ruleKey:k,rule:r});setRules(prev=>{const v={...prev};if(r)v[k]=r;else delete v[k];return v})
+ }}/>}
+ {(account||goal||product||delivery||filter||grade||Object.values(range).some(Boolean))&&<div className="pulse-tools"><small>{[names[account],goal&&JSON.parse(goal)[0],product,delivery,filter,grade,...Object.entries(range).filter(x=>x[1]).map(([k,v])=>k.slice(1)+(k[0]==='a'?' ≥ ':' ≤ ')+v)].filter(Boolean).join(' · ')}</small><button onClick={()=>{pick('');log([]);choose('');sku('');show('');rate('');setRange({});setDelivery('')}}>Xóa lọc</button></div>}
+ <div className="ratings">{grades.map((name,i)=>{
+ const subset=filtered.filter(x=>x.grade===name),units=unique(subset.map(x=>x.g.currency));
+ return <button key={name} className={'grade'+i} aria-pressed={grade===name} onClick={()=>rate(grade===name?'':name)}>{name}<strong>{subset.length}</strong>
+ <small>{units.length===1&&units[0]&&subset.every(x=>x.g.spend!=null)?fmt(subset.reduce((s,x)=>s+x.g.spend!,0))+' '+units[0]:'—'}</small></button>
+ })}</div>
+  <div className="ad-grid"><div className="ad-scroll"><table><thead><tr>{['Chiến dịch','Trạng thái','Mục tiêu','Chi tiêu','Kết quả','Giá/KQ','Đánh giá','Đề xuất','Thao tác'].map(x=><th key={x}>{x}</th>)}</tr></thead>
+ <tbody>{ready&&matches.map(({g,state,id,label,grade})=>{
  const first=g.items[0],can=state?.canManage&&['ACTIVE','PAUSED'].includes(state.status)&&state.status===state.effectiveStatus;
  return <Fragment key={id}><tr>
  <td><button className="ad-title" aria-expanded={open===id} title={g.name} onClick={()=>expand(open===id?'':id)}>{open===id?'▾':'▸'} {g.name}</button></td>
  <td>{!state?'Chưa kiểm tra':state.effectiveStatus==='ACTIVE'?'Đang bật':state.effectiveStatus==='PAUSED'?'Tạm dừng':state.effectiveStatus||'—'}</td>
- <td>{g.objective||'—'}</td><td>{fmt(g.spend)} {g.currency}</td><td>{fmt(g.results)}</td><td>{fmt(g.value)}</td><td className={label==='Cân nhắc tắt'?'ad-alert':''}>{label}</td>
- <td>{can?<button className="switch-camp" disabled={disabled} onClick={()=>toggle(g,state)}>{state.status==='ACTIVE'?'Tạm dừng':'Bật'}</button>:state&&!state.canManage?'Chỉ xem':'—'}</td></tr>
- {open===id&&<tr><td colSpan={8}><div className="camp-detail">
- <strong>{names[first.account]} · {first.account} / {first.campaignId}</strong><p>{why}</p>
- <p>Hiển thị {fmt(m.impressions)} · CTR liên kết {fmt(m.ctr)}% · CPC liên kết {fmt(m.cpc)} · CPM {fmt(m.cpm)} · ROAS {fmt(m.roas)}</p>
- {g.items.map(r=>{
- const one=adGroups.find(a=>a.id===r.account+':'+r.id)!;
- const result=testGroup(one,adGroups,rules[ruleId(one)]||defaults);
- return <p key={r.id}><b>{r.name} · {r.objective}</b> · {fmt(r.results)} KQ · Giá {fmt(r.value)} · {result.label} · {result.why}</p>
- })}
- </div></td></tr>}</Fragment>;
+ <td>{g.objective||'—'}</td><td>{fmt(g.spend)} {g.currency}</td><td>{fmt(g.results)}</td><td>{fmt(g.value)}</td><td><span className={"grade"+grades.indexOf(grade)}>{grade}</span></td><td className={label==='Cân nhắc tắt'?'ad-alert':''}>{label}</td>
+ <td>{can?<button className="switch-camp" disabled={disabled} onClick={()=>toggle(g,state)}>{state.status==='ACTIVE'?'Tạm dừng':'Bật'}</button>:state&&!state.canManage?(time?'Chỉ xem':'Bản lưu'):'—'}</td></tr>
+ </Fragment>;
  })}</tbody></table></div></div>
- {!matches.length&&<p>Không có chiến dịch khớp bộ lọc.</p>}
+ {detail&&<Panel title={detail.g.name} close={()=>expand('')}>
+ <strong className={'grade'+grades.indexOf(detail.grade)}>{detail.grade} · {detail.label}</strong>
+ <small>{names[detail.g.items[0].account]} · {detail.g.items[0].campaignId} · {period}</small><p>{detail.why}</p>
+ <table><thead><tr><th>Chỉ số</th><th>Thực tế</th><th>Ngưỡng</th></tr></thead><tbody>
+ {detail.checks.map(x=><tr key={x.title}><td>{x.title}</td><td>{fmt(x.value??null)}</td><td className={x.bad==null?'':x.bad?'grade2':'grade0'}>{x.lower?'≥':'≤'} {fmt(x.limit)}</td></tr>)}</tbody></table>
+ <p>CTR {fmt(detail.m.ctr)}% · CPC {fmt(detail.m.cpc)} · CPM {fmt(detail.m.cpm)} · ROAS {fmt(detail.m.roas)}</p>
+ {detail.checks.filter(x=>x.bad).map(x=><p key={x.title}>{x.title} · {x.title==='Tần suất'?'Đổi mẫu và kiểm tra đối tượng bị lặp.':x.title==='CPM'?'Kiểm tra vị trí phân phối và độ rộng đối tượng.':x.title==='ROAS'?'Đối soát giá trị đơn và doanh thu.':x.title==='Giá/KQ'?'So sánh tỷ lệ chuyển đổi từng nhóm.':'Thử phần mở đầu và lời kêu gọi mới.'}</p>)}
+ <Trend rows={detail.g.items} daily={daily}/>
+ <div className="pulse-tools"><button onClick={()=>{expand('');report(detail.g.items[0].campaignId,detail.g.items[0].account)}}>Xem báo cáo</button>
+ {detail.state?.canManage&&detail.state.status===detail.state.effectiveStatus&&['ACTIVE','PAUSED'].includes(detail.state.status)&&<button disabled={disabled} onClick={()=>toggle(detail.g,detail.state!)}>{detail.state.status==='ACTIVE'?'Tạm dừng':'Bật'}</button>}</div>
+ {msg&&<p>{msg}</p>}
+ {groupRows(detail.g.items,1).map(group=>{
+ const result=testGroup(group,sets,resolveRule(group,rules),undefined,until);
+ return <section key={group.id}><b>{group.name} · {result.grade}</b><p>{result.why}</p>
+ {group.items.map(r=>{
+ const one=adGroups.find(a=>a.id===r.account+':'+r.id)!;
+ const result=testGroup(one,adGroups,resolveRule(one,rules),undefined,until);
+ return <p key={r.id}><b>{r.name} · {r.objective}</b> · {fmt(r.results)} KQ · Giá {fmt(r.value)} · {result.grade} · {result.why}</p>
+ })}</section>})}</Panel>}
+  {!matches.length&&<p>Không có chiến dịch khớp bộ lọc.</p>}
  <div className="pulse-tools"><button disabled={disabled||(!account&&accounts.length!==1)} onClick={()=>run(async()=>log((await call('history',{accountId:account||accounts[0]})).history))}>Lịch sử bật/tắt của một tài khoản</button></div>
  {history.map((h,i)=><p key={i}>{new Date(h.created_at).toLocaleString('vi-VN')} · {h.campaign_name} · {h.to_status} · {h.outcome} · {h.actor}</p>)}
  </section>;
+}
+function Trend({rows,daily}:{rows:Row[];daily:Day[]}){
+ const ids=new Set(rows.map(x=>x.account+':'+x.id)),series=daily.filter(x=>ids.has(x.account+':'+x.id));
+ const values=unique(series.map(x=>x.date)).sort().map(date=>({date,items:series.filter(x=>x.date===date)})).map(({date,items})=>({date,spend:items.every(x=>x.spend!==null)?items.reduce((s,x)=>s+x.spend!,0):null}));
+ const max=Math.max(1,...values.map(x=>x.spend||0));
+ return values.length?<section>Chi tiêu theo ngày<div className="spendbars">{values.map(x=><i key={x.date} title={x.date+' · '+fmt(x.spend)} style={{height:100*(x.spend||0)/max+'%'}}/>)}</div></section>:null
 }

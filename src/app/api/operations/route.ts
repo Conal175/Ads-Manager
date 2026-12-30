@@ -25,7 +25,15 @@ export async function POST(req:Request){
    const saved=await pool.query("select ref,data from public.ops_records where kind='advice_rule' and scope=$1",[user.id]);
    return Response.json({rules:Object.fromEntries(saved.rows.map(x=>[x.ref,x.data]))});
   }
+  if(action==='adviceDelete'){
+   if(typeof ruleKey!=='string'||!ruleKey||ruleKey.length>300)return fail('Kiểm tra quy tắc.');
+   await pool.query("delete from public.ops_records where kind='advice_rule' and scope=$1 and ref=$2",[user.id,ruleKey]);
+   return Response.json({ok:true});
+  }
   if(action==='adviceSave'){
+   let key;
+   try{key=JSON.parse(ruleKey)}catch{return fail('Mục tiêu không hợp lệ.')}
+   if(!Array.isArray(key)||![2,4].includes(key.length)||!key.every(x=>typeof x==='string')||!key[0]||!/^[A-Z]{3}$/.test(key[1])||key[2]&&(!validId(key[2])||!admin&&!all.includes(key[2])))return fail('Kiểm tra tài khoản và mục tiêu.');
    if(typeof ruleKey!=='string'||ruleKey.length>300||!validRule(rule))return fail('Kiểm tra ngưỡng đã nhập.');
    await saveRecord('advice_rule',user.id,ruleKey,rule);
    return Response.json({ok:true});
@@ -78,7 +86,8 @@ export async function POST(req:Request){
      on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()
      where ops_records.data->>'started' < excluded.data->>'started'`,[account,user.id,JSON.stringify(current)]);
    }
-   return Response.json({...current,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
+   const canManage=action==='read'&&(admin||(await pool.query('select can_manage from public.meta_ad_account_grants where account_id=$1 and user_id=$2',[account,user.id])).rows[0]?.can_manage===true);
+   return Response.json({...current,canManage,previousRef,records:records.rows.filter(r=>r.kind!=='decision'||r.data.user===user.id),accounts});
   }
   if(action==='metric'&&admin&&validMap(mapping)&&extraGoals.some(x=>x===mapping.objective)){
    const {target,minSpend,minResults}=mapping;

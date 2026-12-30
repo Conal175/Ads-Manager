@@ -77,7 +77,7 @@ export async function liveReport(account:string,since:string,until:string){
      if(!list?.length)continue;
      const parent=reportLine(raw);
      if(parent.spend===null||parent.results===null||!parent.indicator||list.some(x=>x.currency!==parent.currency))continue;
-     const total={size:list.length,spend:parent.spend,results:parent.results,objective:parent.objective};
+     const total={frequency:parent.frequency,size:list.length,spend:parent.spend,results:parent.results,objective:parent.objective};
      for(const child of list)child[level==='campaign'?'campaignTotal':'setTotal']=total;
     }
    }catch{ /* Keep conservative ad-level aggregation when parent fields are unavailable. */ }

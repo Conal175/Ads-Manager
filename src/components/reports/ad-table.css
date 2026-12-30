@@ -76,3 +76,26 @@ body .viz-panels select{font-size:12px;min-height:32px;padding:6px}
 .advice .switch-camp{border:1px solid #368979;border-radius:6px;padding:5px 12px;color:#80e9d6}
 .advice .ad-grid td{vertical-align:middle!important}
 .advice summary{margin-bottom:12px}
+body .ops .sidepanel{position:fixed;inset:0 0 0 auto;width:min(520px,100vw);max-width:100%;height:100dvh;max-height:100dvh;margin:0;padding:0;border:0;border-left:1px solid #334156;background:#111b29;color:#eef5ff;overflow:auto;box-shadow:-16px 0 48px #0004;text-align:left;white-space:normal;color-scheme:dark}
+.sidepanel::backdrop{background:#02070fb0}
+.panelbody{display:grid;gap:16px;padding:0 22px 24px;grid-template-columns:minmax(0,1fr)}
+.panelbody header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;background:#111b29;padding:18px 0;border-bottom:1px solid #334156;font-size:17px}
+.panelbody section{background:#172434;border:1px solid #344359;padding:14px;border-radius:10px;overflow-wrap:anywhere}
+.panelbody p,.panelbody small{color:#b9c9de;line-height:1.6;white-space:normal;margin:6px 0}
+body .ops .panelbody :is(input:not([type=checkbox]),select){display:block;width:100%;min-width:0;max-width:100%;margin-top:5px}
+.panelbody td,.panelbody th{padding:9px;text-align:left;border-bottom:1px solid #344359}
+.ratings{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+body .ops .ratings button{background:#121e2e;text-align:left;display:grid;height:auto;gap:4px;padding:14px;border-radius:12px;border:1px solid #29384c;justify-content:start}
+body .ops .ratings button[aria-pressed=true]{border-color:currentColor;background:#1b2b3d}
+.ratings strong{font-size:24px;color:#fff}
+.ratings small{color:#aabdd6}
+.ops .grade0{color:#62dfbf!important}.ops .grade1{color:#f7cc79!important}.ops .grade2{color:#ff9296!important}.ops .grade3{color:#adbed2!important}
+.spendbars{display:flex;height:95px;align-items:end;gap:3px;margin-top:10px}.spendbars i{background:#52dcbb;flex:1;border-radius:4px}
+.ops .advice .ad-grid td:first-child{max-width:280px}
+.ops .advice .ad-grid .ad-title{max-width:250px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.ops .ad-totals{display:flex;flex:1;justify-content:space-between;padding:10px 16px;background:#121e2e;border-radius:10px;flex-wrap:wrap}
+.ops .ad-totals b{display:block;font-size:16px}
+.ops .viz-panels section{min-height:0}
+.ops .monitor-head h1{font-size:25px}
+.ops [hidden]{display:none!important}
+@media(max-width:760px){.ratings{grid-template-columns:repeat(2,1fr)}.panelbody{padding-inline:14px}}

@@ -8,7 +8,7 @@ function nativeResult(ad:Raw){
  if(!indicator||!Array.isArray(values))return;
  const code=String(indicator).replace(/^actions?:/,'');
  const labels:Record<string,string>={'onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
- const objective=labels[code]||(/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
+ const objective=labels[code]||(/add_to_cart$/.test(code)?'Thêm vào giỏ':/\.lead$/.test(code)?'Khách tiềm năng':/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
  const chosen=values.length===1?values:values.filter(x=>x.attribution_windows?.includes('default'));
  const v=chosen.length===1?chosen[0]?.value:null;
  return {objective,indicator:String(indicator),results:v!=null&&/^\d+(\.\d+)?$/.test(String(v))?Number(v):null};
@@ -19,15 +19,17 @@ export function reportLine(ad:Raw,product?:string){
  const metrics:Record<string,[string,number|null]>={
  REPLIES:['Hội thoại',r.messages],CONVERSATIONS:['Hội thoại',r.messages],LINK_CLICKS:['Nhấp liên kết',r.linkClicks],LANDING_PAGE_VIEWS:['Xem trang đích',r.landing],
  POST_ENGAGEMENT:['Tương tác bài viết',r.engagement],LEAD_GENERATION:['Khách tiềm năng',r.leads],REACH:['Tiếp cận',r.reach],IMPRESSIONS:['Hiển thị',r.impressions],THRUPLAY:['ThruPlay',r.thruplay],VIDEO_VIEWS:['Xem 3 giây',r.views]};
- const events:typeof metrics={PURCHASE:['Mua hàng',r.purchases],LEAD:metrics.LEAD_GENERATION,COMPLETE_REGISTRATION:['Đăng ký',r.registrations]};
+ const cart=Array.isArray(ad.actions)?['offsite_conversion.fb_pixel_add_to_cart','add_to_cart','omni_add_to_cart'].map(k=>(ad.actions as any[]).find(a=>a.action_type===k)?.value).find(v=>v!=null):null;
+ const events:typeof metrics={ADD_TO_CART:['Thêm vào giỏ',cart!=null&&Number.isFinite(+cart)?+cart:null],PURCHASE:['Mua hàng',r.purchases],LEAD:metrics.LEAD_GENERATION,COMPLETE_REGISTRATION:['Đăng ký',r.registrations]};
  const selected=Object.hasOwn(metrics,opt)?metrics[opt]:['','OFFSITE_CONVERSIONS','VALUE','QUALITY_LEAD','CONVERSIONS'].includes(opt)&&Object.hasOwn(events,event)?events[event]:undefined;
  const native=nativeResult(ad);
+ const incompatible=ad.destination_type==='WEBSITE'&&opt==='CONVERSATIONS';
  const [objective,results]=native?[native.objective,native.results]:selected??['',null];
 
  const value=r.spend!=null&&results?r.spend/results: null;
- return {...r,p25:r.watched[0],p50:r.watched[1],p95:r.watched[3],revenue:purchaseValue(ad.action_values),setId:String(ad.adset_id||''),indicator:native?.indicator||'',source:native?'Meta Results':selected?'Theo sự kiện':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
+ return {...r,conflict:incompatible||!!(native&&selected&&selected[0]!==native.objective),delivery:String(ad.delivery||''),configured:String(ad.configured||''),campStart:String(ad.campStart||''),destination:String(ad.destination||''),p25:r.watched[0],p50:r.watched[1],p95:r.watched[3],revenue:purchaseValue(ad.action_values),setId:String(ad.adset_id||''),indicator:native?.indicator||'',source:native?'Meta Results':selected?'Theo sự kiện':'Chưa xác định',product:product||r.product,objective,results,value,opt,event,campaignGoal,accountName:String(ad.account_name||''),account:String(ad.account_id||''),file:undefined as string|undefined};
 }
-export type ParentResult={size:number;spend:number;objective:string;results:number};
+export type ParentResult={frequency?:number|null;size:number;spend:number;objective:string;results:number};
 export type Row=ReturnType<typeof reportLine>&{campaignTotal?:ParentResult;setTotal?:ParentResult};
 export function suggestion(r:Row,p?:Row){
  if(!r.objective)return 'Đồng bộ lại và kiểm tra sự kiện tối ưu của nhóm quảng cáo.';

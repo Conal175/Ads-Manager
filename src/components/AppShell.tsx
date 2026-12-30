@@ -1,5 +1,7 @@
 "use client";
 import React,{useState,useEffect} from 'react';
+import dynamic from 'next/dynamic';
+const Monitor=dynamic(()=>import('./reports/Operations').then(m=>m.Operations));
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import type {AppRole} from '@/lib/auth/policy';
@@ -11,6 +13,14 @@ const icons={'/':LayoutDashboard,'/actions':ListChecks,'/launcher':Plus,'/ad-acc
  '/comments':MessagesSquare,'/pages':PanelsTopLeft,'/products':Package,'/assets':Settings2};
 export function AppShell({children}:{children:React.ReactNode}){
  const pathname=usePathname();
+ const monitor=pathname==='/actions'||pathname==='/ad-accounts/evaluation';
+ const [session,verify]=useState({id:'',path:'',mounted:false});
+ const positions=React.useRef<Record<string,number>>({});
+ React.useLayoutEffect(()=>{
+  if(monitor&&session.path===pathname)window.scrollTo(0,positions.current[pathname]||0);
+  const save=()=>{if(monitor&&session.path===pathname)positions.current[pathname]=window.scrollY};
+  window.addEventListener('scroll',save);return()=>window.removeEventListener('scroll',save)
+ },[pathname,session.path,monitor]);
  const [compact,setCompact]=useState(false);
  useEffect(()=>{try{setCompact(localStorage.getItem('nav-compact')==='1')}catch{}},[]);
  function toggleMenu(){
@@ -23,12 +33,12 @@ export function AppShell({children}:{children:React.ReactNode}){
  const current=workspaceFor(pathname);
  const standalone=['/login','/register','/no-access'].includes(pathname)||pathname.startsWith('/auth/');
  useEffect(()=>{
-  if(standalone)return;
+  if(standalone){verify({id:'',path:'',mounted:false});return;}
   const abort=new AbortController();
   setFailed(false);
   fetch('/api/auth/me',{cache:'no-store',signal:abort.signal}).then(r=>r.ok?r.json():null).then(data=>{
-   if(!abort.signal.aborted){setRole(data?.role??null);setFailed(!data?.role)}
-  }).catch(()=>{if(!abort.signal.aborted){setRole(null);setFailed(true)}});
+   if(!abort.signal.aborted){verify(prev=>({id:data?.profile?.id||'',path:pathname,mounted:!!data?.profile?.id&&(monitor||prev.mounted&&prev.id===data.profile.id)}));setRole(data?.role??null);setFailed(!data?.role)}
+  }).catch(()=>{if(!abort.signal.aborted){verify({id:"",path:"",mounted:false});setRole(null);setFailed(true)}});
   return ()=>abort.abort();
  },[pathname,standalone]);
  useEffect(()=>setMobileOpen(false),[pathname]);
@@ -72,6 +82,11 @@ export function AppShell({children}:{children:React.ReactNode}){
     {compact?<PanelLeftOpen size={18}/>:<><PanelLeftClose size={18}/> Thu gọn menu</>}
    </button>
   </aside>
-  {launcher?<main className="min-w-0 flex-1 bg-[#f3f7f7]">{children}</main>:<main className="app-content min-w-0 flex-1"><div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div></main>}
+  <main className={launcher?'min-w-0 flex-1 bg-[#f3f7f7]':'app-content min-w-0 flex-1'}>
+   <div hidden={!monitor||session.path!==pathname} className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 lg:p-8">
+    {session.mounted&&<Monitor key={session.id+role} recommendations={pathname==='/actions'}/>}
+   </div>
+   {monitor?failed?<p>Không xác minh được phiên đăng nhập.</p>:null:launcher?children:<div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div>}
+  </main>
  </div>
 }

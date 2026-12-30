@@ -20,3 +20,27 @@ test('invalid rules and unlike peers excluded',()=>{
  assert.ok(validRule(defaults));assert.ok(!validRule({...defaults,price:-2}));
  assert.equal(testGroup(make('1',900),[make('2',500),{...make('3',600),currency:'USD'}],defaults,state).label,'Theo dõi');
 });
+import {resolveRule,ruleId} from '../src/lib/campaign-advice';
+test('grade edges and zero vs missing results',()=>{
+ const rule={...defaults,price:100,zero:500};
+ assert.equal(testGroup(make('1',500),[],rule).grade,'Hiệu quả');
+ assert.equal(testGroup(make('1',650),[],rule).grade,'Bình thường');
+ assert.equal(testGroup(make('1',651),[],rule).grade,'Kém hiệu quả');
+ assert.equal(testGroup(make('1',500,0),[],rule,state).label,'Cân nhắc tắt');
+ assert.equal(testGroup({...make('1',500),results:null},[],rule,state).grade,'Chưa đủ dữ liệu');
+});
+test('adset objective wins over campaign naming, conflicting signals block decisions',()=>{
+ const raw={campaign_id:'3',campaign_name:'GI_MESS_PURCHASE',account_currency:'VND',spend:'500',optimization_goal:'OFFSITE_CONVERSIONS',custom_event_type:'COMPLETE_REGISTRATION'};
+ assert.equal(reportLine(raw).objective,'Đăng ký');
+ assert.equal(reportLine({...raw,custom_event_type:'ADD_TO_CART'}).objective,'Thêm vào giỏ');
+ const g=campaignsFor([reportLine({...raw,results:[{indicator:'actions:purchase',values:[{value:'12'}]}]})])[0];
+ assert.equal(testGroup(g,[],{...defaults,price:5},state).grade,'Chưa đủ dữ liệu');
+});
+test('account override wins unless disabled and mixed goals cannot advise',()=>{
+ const g=make('1',500),k=JSON.stringify([g.objective,g.currency,'1','']);
+ const rules={[ruleId(g)]:{...defaults,price:55},[k]:{...defaults,price:95,enabled:true}};
+ assert.equal(resolveRule(g,rules).price,95);
+ rules[k].enabled=false;
+ assert.equal(resolveRule(g,rules).price,55);
+ assert.equal(testGroup({...g,items:[...g.items,{...g.items[0],objective:'Mua hàng'}]},[],rules[k],state).grade,'Chưa đủ dữ liệu');
+});

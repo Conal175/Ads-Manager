@@ -1,4 +1,5 @@
 'use client';
+import {Popup} from './Panels';
 import {useEffect,useRef,useState} from 'react';
 import {groupRows} from '@/lib/report-tree';
 import {suggestion,type Row} from '@/lib/meta-report';
@@ -32,6 +33,7 @@ export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,
  const [page,go]=useState(0),[view,choose]=useState('tree');
  const storage='report-layout-2:'+uid+':'+video;
  const initial:Layout={cols:presets[video?'Video':'Tổng hợp'],widths:{},pin:true,sets:{}};
+ useEffect(()=>{try{choose(localStorage.getItem(storage+':level')||'tree')}catch{}},[storage]);
  const [layout,set]=useState<Layout>(()=>{try{return JSON.parse(localStorage.getItem(storage)||'null')||initial}catch{return initial}});
  const {cols,widths,pin,sets}=layout;
  useEffect(()=>{const timer=setTimeout(()=>{try{localStorage.setItem(storage,JSON.stringify(layout))}catch{}},100);return()=>clearTimeout(timer)},[layout,storage]);
@@ -77,14 +79,14 @@ export function AdTable({rows,old,video,uid,names,decided,save,focused:selected,
  const total={...stats(rows),name:'Tổng · '+rows.length+' bài',tip:''};
  return <section className="ad-grid">
  <div className="pulse-tools p-3">
- <select aria-label="Cấp hiển thị" value={view} onChange={e=>{choose(e.target.value);go(0)}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
- {view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
+ <select aria-label="Cấp hiển thị" value={view} onChange={e=>{choose(e.target.value);go(0);try{localStorage.setItem(storage+':level',e.target.value)}catch{}}}><option value="tree">Phân tầng</option><option value="campaign">Chiến dịch</option><option value="sets">Nhóm</option><option value="ads">Bài quảng cáo</option></select>
+ <Popup title="Tùy chỉnh bảng">{view==='tree'&&<><button onClick={()=>expand(new Set([...roots.map(r=>r.id),...groupRows(rows,1).map(g=>g.id)]))}>Mở tất cả</button><button onClick={()=>expand(new Set())}>Thu gọn</button></>}
  <select value="" aria-label="Bộ cột" onChange={e=>set({...layout,cols:({...presets,...sets})[e.target.value]})}><option disabled value="">Bộ cột</option>{Object.keys({...presets,...sets}).map(x=><option key={x}>{x}</option>)}</select>
- <details><summary>Tùy chỉnh cột</summary><div className="col-picker">
+ <b>Tùy chỉnh cột</b><div className="col-picker">
  <label><input type="checkbox" checked={pin} onChange={()=>set({...layout,pin:!pin})}/> Ghim tên</label>
  {(Object.keys(labels) as Col[]).slice(1).map(c=><label key={c}><input type="checkbox" checked={cols.includes(c)} onChange={()=>set({...layout,cols:cols.includes(c)?cols.filter(x=>x!==c):[...cols,c]})}/> {labels[c]}</label>)}
  <button onClick={()=>{const name=prompt('Tên bộ cột')?.trim();if(name&&!Object.hasOwn(presets,name))set({...layout,sets:{...sets,[name]:cols}})}}>Lưu bộ cột</button>
- <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></details>
+ <button onClick={()=>set({...initial,sets})}>Mặc định</button></div></Popup>
  </div>
  {new Set(rows.map(r=>r.currency)).size>1&&<p className="px-3 pb-2">Nhiều đơn vị tiền · Lọc theo tài khoản để xem tổng chi phí.</p>}
  <div className="ad-scroll"><table className={pin?'pinned':''} style={{tableLayout:'fixed',width:cols.reduce((s,c)=>s+width(c),0)}} aria-label="Hiệu quả quảng cáo">
