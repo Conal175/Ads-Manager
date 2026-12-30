@@ -139,13 +139,17 @@ body .ops .goal-summary th:first-child{text-align:left}
 .goal-summary td:nth-child(4),.goal-summary td:nth-child(5){color:#72e5cb;font-weight:600}
 .ops .goal-scroll>small{white-space:normal;margin-top:8px}
 @media(max-width:1050px){.ops .split-spend{grid-template-columns:1fr}}
-.toggle-cell{display:flex;align-items:center;gap:10px;justify-content:center}
-body .ops .ad-grid button.live-toggle{display:block;position:relative;min-width:40px;width:40px;height:22px;min-height:22px;border-radius:14px;background:#53637b;border:0;padding:0;transition:background .15s}
+.toggle-cell{display:flex;align-items:center;gap:4px;justify-content:center}
+body .ops .ad-grid tr>:first-child{padding-inline:8px;text-align:center}
+body .ops .ad-grid .toggle-cell label{display:grid;place-items:center;width:24px;height:28px;cursor:pointer}
+body .ops .ad-grid .toggle-cell input[type=checkbox]{width:13px!important;min-width:13px!important;height:13px!important;min-height:13px!important;margin:0;cursor:pointer}
+.live-toggle:before{content:'';position:absolute;inset:-5px -3px}
+body .ops .ad-grid button.live-toggle{display:block;position:relative;min-width:32px;width:32px;height:18px;min-height:18px;font-size:11px;line-height:18px;border-radius:10px;background:#53637b;border:0;padding:0;transition:background .15s}
 body .ops .ad-grid button.live-toggle[aria-checked=true]{background:#45d6b5}
-.live-toggle:not(.unknown):after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #0005}
-.live-toggle[aria-checked=true]:after{left:21px;background:#082b28}
+.live-toggle:not(.unknown):after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;transition:left .15s;background:white;border-radius:50%;box-shadow:0 1px 3px #0005}
+.live-toggle[aria-checked=true]:after{left:16px;background:#082b28}
 .live-toggle:disabled{opacity:.6;cursor:not-allowed}
-body .ops .ad-grid .pinned :is(td,th):nth-child(2){position:sticky;left:108px;background:#172639;box-shadow:2px 0 #344659}
+body .ops .ad-grid .pinned :is(td,th):nth-child(2){position:sticky;left:84px;background:#172639;box-shadow:2px 0 #344659}
 body .ops .ad-grid .pinned tbody td:nth-child(2){z-index:1}
 body .ops .ad-grid .pinned th:nth-child(2){z-index:5}
 body .ops .ad-grid .pinned tfoot td:nth-child(2){z-index:4}

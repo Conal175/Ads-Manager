@@ -158,9 +158,9 @@ export function useSwitches(){
  function cell(item:Target){
   const on=item.expectedStatus==='ACTIVE',known=on||item.expectedStatus==='PAUSED',allowed=context?.allowed(item);
   return <div className="toggle-cell" onClick={e=>e.stopPropagation()}>
-  <input type="checkbox" aria-label={'Chọn '+item.name} disabled={!allowed||context?.disabled} checked={checked.has(item.key)} onChange={()=>set(prev=>{
+  <label><input type="checkbox" aria-label={'Chọn '+item.name} disabled={!allowed||context?.disabled} checked={checked.has(item.key)} onChange={()=>set(prev=>{
    const next=new Map(prev);if(next.has(item.key))next.delete(item.key);else next.set(item.key,item);return next
-  })}/>
+  })}/></label>
   <button type="button" role="switch" aria-checked={on} aria-label={levels[item.level]+' · '+item.name} title={!known?'Chưa xác minh công tắc':!allowed?'Chỉ xem':on?'Tạm dừng':'Bật'} className={'live-toggle'+(!known?' unknown':'')} disabled={!allowed||context?.disabled} onClick={()=>context?.prepare([item],on?'PAUSED':'ACTIVE')}>{!known?'?':null}</button>
   </div>
  }

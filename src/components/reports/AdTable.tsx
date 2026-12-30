@@ -73,7 +73,7 @@ export function AdTable({advice,rows,old,video,uid,names,decided,save,focused:se
  const leaves=(list:Row[])=>sorted(list.map(r=>make([r])));
  const roots=view==='ads'?leaves(rows):groups(rows,view==='sets'?1:0);
  const last=Math.max(0,Math.ceil(roots.length/25)-1),index=Math.min(last,page);
- const width=(c:Col)=>c==='control'?108:widths[c]??(c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
+ const width=(c:Col)=>c==='control'?84:widths[c]??(c==='post'?152:c==='name'?350:c==='grade'||c==='tip'||c==='delivery'?162:c==='objective'?165:128);
  function resize(c:Col,n:number){set(l=>({...l,widths:{...l.widths,[c]:Math.max(82,Math.min(900,n))}}))}
  function move(c:Col,to:Col){
   if(['control','delivery'].includes(c)||['control','delivery'].includes(to)||c==='post'||to==='post'||c===to||!cols.includes(c)||c==='name'||to==='name')return;
