@@ -20,7 +20,7 @@ test('private setup retains account resources and conversion settings without ol
 test('private templates scope reads and mutations to authenticated owner',()=>{
  const api=readFileSync('src/app/api/launcher/templates/route.ts','utf8');
  assert.match(api,/uid=user.id/);
- assert.equal(api.match(/where owner_id=\$1/g)?.length,3);
+ assert.equal(api.match(/where owner_id=\$1/g)?.length,5);
  assert.match(api,/updated_at=\$5::timestamptz/);
 });
 test('csv escapes commas, quotes, long IDs and formula input',()=>{

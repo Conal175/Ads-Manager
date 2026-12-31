@@ -3,6 +3,7 @@ import {restoreSelectedAccountIds} from './launcher-account-selection';
 import {scopedResources} from './launcher-resources';
 export function personalTemplate(raw:Record<string,unknown>){
  const base=campaignTemplate(raw);
+ base.advancedSettings.description=typeof (raw.advancedSettings as {description?:unknown})?.description==='string'?(raw.advancedSettings as {description:string}).description.slice(0,10000):'';
  const adAccountIds=restoreSelectedAccountIds(raw).map(id=>id.replace(/^act_/,'')).filter(id=>/^\d{1,30}$/.test(id));
  const pageMetaId=typeof raw.pageMetaId==='string'&&/^\d{1,30}$/.test(raw.pageMetaId)?raw.pageMetaId:'';
  const messenger=base.advancedSettings.destinationType==='messaging';

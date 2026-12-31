@@ -1,3 +1,4 @@
+import {networks,selectedSlots,placementLabel} from '@/lib/launcher-placement';
 import {metaObjectives,type LauncherObjective} from '@/lib/launcher-objectives';
 import {buttons,ctas,destinations,matrix,setupProblem,slots} from '@/lib/launcher-options';
 import type {LauncherSettings} from '@/lib/launcher-settings';
@@ -27,14 +28,23 @@ export function GoalSettings({s,objective:o,update}:Props){
  <label>Mục tiêu hiệu quả<select id="draft-optimization" value={s.optimization} onChange={e=>change({optimization:e.target.value,frequencyDays:'',frequencyCount:'',attribution:''})}>
  {!goals.includes(s.optimization)&&<option value={s.optimization}>Chọn cách tối ưu</option>}
  {goals.map(x=><option key={x}>{x}</option>)}</select></label>
- <label>Vị trí quảng cáo<select value={manual?custom?'custom':'facebook':'automatic'} onChange={e=>{
- const m=e.target.value;change(m==='automatic'?{placementMode:'automatic',devices:'',placements:''}:{placementMode:'manual',devices:'mobile',placements:m==='facebook'?'facebook':'feed'});
- }}>
- <option value="facebook">Chỉ Facebook · Di động</option><option value="automatic">Tự động / Theo đối tượng đã lưu</option><option value="custom">Tùy chọn Facebook · Di động</option></select></label>
- {custom&&<fieldset className="sm:col-span-2 flex flex-wrap gap-4"><legend className="mb-2">Vị trí trên Facebook</legend>{Object.entries(slots).map(([k,v])=>{
- const selected=s.placements.split(',').filter(x=>Object.hasOwn(slots,x));
- return <label key={k}><input type="checkbox" style={{width:16,height:16}} checked={selected.includes(k)} onChange={e=>change({placements:(e.target.checked?[...selected,k]:selected.filter(x=>x!==k)).join(','),devices:'mobile'})}/> {v}</label>
- })}</fieldset>}
+ <details className="sm:col-span-2"><summary>Vị trí quảng cáo · {placementLabel(s)}</summary>
+ <select aria-label="Chế độ vị trí" value={manual?'manual':'automatic'} onChange={e=>change(e.target.value==='automatic'?{placementMode:'automatic',devices:'',placements:''}:{placementMode:'manual',devices:'mobile',placements:'facebook'})}><option value="manual">Thủ công</option><option value="automatic">Tự động / theo đối tượng</option></select>
+ {manual&&<div className="space-y-2 py-3">
+ {['mobile','desktop'].map(d=><label key={d}><input type="checkbox" style={{width:16}} checked={s.devices.split(',').includes(d)} onChange={e=>change({devices:['mobile','desktop'].filter(x=>x===d?e.target.checked:s.devices.includes(x)).join(',')})}/> {d==='mobile'?'Di động':'Máy tính'}</label>)}
+ {Object.entries(networks).map(([net,[label,positions]])=>{
+ const all=selectedSlots(s),active=all.includes(net),set=Object.keys(positions).map(k=>net+':'+k),subset=active?set:set.filter(k=>all.includes(k));
+ const put=(v:string[])=>change({placements:[...all.filter(k=>k.split(':')[0]!==net),...v].join(',')});
+ return <div className="rounded-lg border p-2" key={net}><label><input style={{width:16}} type="checkbox" checked={active||!!subset.length} onChange={e=>put(e.target.checked?[net]:[])}/> {label} · {active?'Tất cả':subset.length}</label>
+ {!!subset.length&&<details><summary>Chọn vị trí cụ thể</summary>
+ <button type="button" onClick={()=>put([net])}>Tất cả vị trí tương thích</button>
+ {Object.entries(positions).map(([k,name])=><label key={k}><input type="checkbox" style={{width:16}} disabled={k==='right_hand_column'&&!s.devices.includes('desktop')} checked={subset.includes(net+':'+k)&&(k!=='right_hand_column'||s.devices.includes('desktop'))} onChange={e=>put(set.filter(x=>x===net+':'+k?e.target.checked:subset.includes(x)).filter(x=>x!=='facebook:right_hand_column'||s.devices.includes('desktop')))}/> {name}</label>)}</details>}</div>
+ })}
+ <small>WhatsApp chưa hỗ trợ. Meta xác nhận khả năng phân phối theo từng mục tiêu.</small></div>}</details>
+ <details className="sm:col-span-2"><summary>Đặt tên theo Sheet · {s.structure||'11'}</summary>
+ <label>Cấu trúc<select value={s.structure||'11'} onChange={e=>change({structure:e.target.value})}>{['11','111','112','113','114'].map(x=><option key={x} value={x}>{x} · {x==='11'?'Linh hoạt':x.slice(-1)+' bài / nhóm'}</option>)}</select></label>
+ {([['targetLabel','Tệp','Broad'],['ageLabel','Độ tuổi','35-65'],['regionLabel','Khu vực','Tỉnh']] as const).map(([k,title,example])=><label key={k}>{title}<input value={s[k]} placeholder={'Ví dụ '+example} onChange={e=>change({[k]:e.target.value})}/></label>)}
+ <small>Chỉ dùng để đặt tên, không thay đổi nhắm chọn.</small></details>
  {o==='OUTCOME_AWARENESS'&&s.optimization==='Tiếp cận'&&<details className="sm:col-span-2"><summary>Giới hạn tần suất {s.frequencyCount&&s.frequencyCount+' lần / '+s.frequencyDays+' ngày'}</summary>
  <div className="quick-grid"><label>Số lần<input type="number" min={1} max={99} value={s.frequencyCount} onChange={e=>change({frequencyCount:e.target.value})}/></label><label>Trong số ngày<input type="number" min={1} max={99} value={s.frequencyDays} onChange={e=>change({frequencyDays:e.target.value})}/></label></div></details>}
  {['instant_form','combined','chatForm'].includes(d)&&<label>ID mẫu phản hồi tức thì<input inputMode="numeric" value={s.formId} onChange={e=>change({formId:e.target.value.trim()})}/><small>Trang cần chấp nhận điều khoản quảng cáo khách hàng tiềm năng trên Meta.</small></label>}

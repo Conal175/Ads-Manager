@@ -1,11 +1,12 @@
 "use client";
+import {placementLabel} from '@/lib/launcher-placement';
 import {LaunchBoard} from '@/components/launcher/LaunchBoard';
 import {changeScope,type Entry,type Level} from '@/lib/launcher-board';
 import {generatedName} from '@/lib/report-identity';
 import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 
 import "./launcher.css";
-import {MetaSubmit} from "@/components/launcher/MetaSubmit";
+import {launchGoal} from '@/lib/report-identity';
 import {ctas,imageProblem,isImage,destinations,setupProblem,strategy} from '@/lib/launcher-options';
 import {salesErrors} from "@/lib/paused-plan";
 
@@ -55,7 +56,7 @@ function LauncherInner() {
   const [copySaving,setCopySaving]=useState(false);
 
   const [selectedStep,setSelectedStep]=useState(0);
-  const [templateLabel,setTemplateLabel]=useState("Mông Cổ · Messenger");
+  const [templateLabel,setTemplateLabel]=useState("Chưa chọn mẫu");
   const [summaryOpen,setSummaryOpen]=useState(false);
   const reviewFrom=useRef(3);
   const [visitedSteps,setVisitedSteps]=useState<number[]>([0]);
@@ -117,17 +118,7 @@ function LauncherInner() {
   const [loading, setLoading] = useState(true);
 
   const [productCode, setProductCode] = useState("");
-  useEffect(()=>{
-    if(!productsList.length)return;
-    let recent='';
-    try{recent=localStorage.getItem('launcher:product')||''}catch{}
-    if(!productCode&&!draftDirty){
-      const chosen=productsList.length===1?productsList[0]:productsList.find(x=>x.code===recent);
-      if(chosen)setProductCode(chosen.code);
-    }else if(productCode&&productsList.some(x=>x.code===productCode)){
-      try{localStorage.setItem('launcher:product',productCode)}catch{}
-    }
-  },[productsList,productCode,draftDirty]);
+
   const [objective, setObjective] = useState<LauncherObjective>("OUTCOME_ENGAGEMENT");
   const [multiAccountIds, setMultiAccountIds] = useState<string[]>([]);
   const adAccountMetaId = multiAccountIds[0] || "";
@@ -333,13 +324,9 @@ function LauncherInner() {
   const primaryTargetCode = selectedTargetCodes[0] || "TGT_BROAD";
 
 
-  const generatedCampaignName = advancedSettings.campaignMode==="existing" ? "ID " + advancedSettings.campaignId : advancedSettings.campaignName.trim() || generatedName(productCode,objective,advancedSettings.destinationType,advancedSettings.conversionEvent,dateCompact,primaryTargetCode);
-  const generatedAdsetName = advancedSettings.adsetName.trim() || (advancedSettings.budgetLevel === "campaign"
-    ? `${productCode}_${primaryTargetCode}_CBO_PAUSED`
-    : lifetimeGroup ? `${productCode}_${primaryTargetCode}_${advancedSettings.groupTotal}_TOTAL_PAUSED`
-    : `${productCode}_${primaryTargetCode}_${Math.round(
-    dailyBudget / 1000
-  )}K_PAUSED`);
+  const goal=advancedSettings.optimization==='Lượt mua qua tin nhắn'?'PURCHASES':launchGoal(objective,advancedSettings.destinationType,advancedSettings.conversionEvent)||'ENGAGE';
+  const generatedCampaignName = advancedSettings.campaignName.trim() || [dateCompact.slice(-2)+dateCompact.slice(4,6),goal,productCode.toUpperCase()==='GI'?'Gi':productCode,advancedSettings.structure||'11','C…'].join('_');
+  const generatedAdsetName = advancedSettings.adsetName.trim() || ['C…',advancedSettings.targetLabel||primaryTargetCode||'Broad',advancedSettings.ageLabel||'All',advancedSettings.regionLabel||advancedSettings.locations].join('_');
   const postCreativeId = postsList.find((p) => p.effectiveObjectStoryId === effectiveObjectStoryId)?.creativeId;
   const nameCreative = flowType === "flow2_post_id"
     ? creativesList.find((c) => c.id === postCreativeId)
@@ -460,16 +447,14 @@ function LauncherInner() {
   },[loading,recoveryState,autosave.state,autosave.remote,editSignal,draftDirty,searchParams]);
   const initTemplate=useRef(false);
   useEffect(()=>{
-    if(initTemplate.current||!productCode||loading||recoveryState!=='ready'||autosave.state!=='ready'||editSignal||draftDirty||board.length||searchParams.toString())return;
-    let id='';
-    try{id=localStorage.getItem('launcher:pinned:'+productCode)||''}catch{}
-    if(!id)return;
+    if(initTemplate.current||productCode||loading||recoveryState!=='ready'||autosave.state!=='ready'||editSignal||draftDirty||board.length||searchParams.toString())return;
+
     const controller=new AbortController();
     fetch('/api/launcher/templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list'}),signal:controller.signal})
      .then(res=>res.ok?res.json():null).then(data=>{
        if(controller.signal.aborted||editRevision.current||initTemplate.current)return;
-       const match=data?.items?.find((x:{id:string})=>x.id===id);
-       if(!match||match.config.productCode!==productCode||match.config.templateScope&&match.config.templateScope!=='all')return;
+       const match=data?.items?.find((x:{pinned:boolean})=>x.pinned);
+       if(!match||match.config.templateScope&&match.config.templateScope!=='all')return;
        initTemplate.current=true;
        applyDraft(match.config.flowType,match.config);setTemplateLabel(match.name);
      }).catch(()=>{});
@@ -628,10 +613,6 @@ function LauncherInner() {
   }
   function selectProduct(product:string){
     if(product===productCode)return;
-    let preferred='';
-    try{preferred=localStorage.getItem('launcher:default:'+product)||'';}catch{}
-    if(product && preferred && templates.some(t=>t.code===preferred&&t.configJson?.productCode===product)
-      && window.confirm("Dùng mẫu mặc định của sản phẩm này? Cấu hình và ngân sách hiện tại sẽ thay đổi."))applyTemplate(preferred,true);
     if(product && selectedCreative?.product && selectedCreative.product.code!==product)setCreativeId("");
     setAdvancedSettings(s=>({...s,metaVideoId:'',videoAccount:'',imageAccount:'',imageHashes:''}));setProductCode(product);markEdited();
   }
@@ -828,7 +809,7 @@ function LauncherInner() {
           ['Tài khoản',accounts.map(accountLabel).join(', ')],
           ['Fanpage',(livePages??fanpages).find(x=>x.metaId===pageMetaId)?.name||pageMetaId],
           ['Mục tiêu',destinations[advancedSettings.destinationType]+' · '+advancedSettings.optimization],
-          ['Vị trí',advancedSettings.placementMode==='manual'?'Facebook · Di động · '+advancedSettings.placements:'Tự động / Theo đối tượng'],
+          ['Vị trí',placementLabel(advancedSettings)],
           ['Ngân sách', (advancedSettings.budgetLevel==='campaign'?advancedSettings.budgetAmount:lifetimeGroup?advancedSettings.groupTotal:dailyBudget)+' ₫'+(lifetimeGroup||advancedSettings.budgetLevel==='campaign'&&advancedSettings.budgetType==='lifetime'?' trọn đời':'/ngày')],
           ...activeResources.map(x=>[x.kind==='audiences'?'Đối tượng · '+accountLabel(x.account):'Luồng chào Meta',x.name]),
           ...(audienceSelections.length?[]:[['Đối tượng',selectedTargetCodes.join(', ')||[advancedSettings.locations,advancedSettings.ageMin||18,advancedSettings.ageMax||65].join(' · ')]]),
@@ -872,7 +853,6 @@ function LauncherInner() {
           <button type="button" onClick={handleSaveDraft} disabled={copySaving || saveState==='saving'} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-50">Lưu nháp</button>
           {selectedStep<5 && <button type="button" onClick={()=>switchEditor(selectedStep===0?3:5)} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{selectedStep===3?"Kiểm tra":"Tiếp tục"}</button>}
 
-          {board.length===0 && selectedStep===5 && <MetaSubmit scheduled={!!(advancedSettings.startTime||advancedSettings.endTime)} clearSchedule={()=>{markEdited();setAdvancedSettings(s=>({...s,startTime:'',endTime:''}))}} key={campaignLookupAccount} account={campaignLookupAccount} payload={buildPayload()}/>}
         </div>
         </div>
         </LaunchBoard>

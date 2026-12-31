@@ -9,6 +9,14 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
  const dialog=useRef<HTMLDialogElement>(null),lock=useRef(false);
  const [busy,setBusy]=useState(false),[review,setReview]=useState<Review>(),[snapshot,setSnapshot]=useState('');
  const [message,setMessage]=useState(''),[history,setHistory]=useState<Entry[]>([]);
+ async function verify(id:string){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);
+  try{
+   const res=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account,action:'verify',id})});
+   const data=await res.json();setMessage(data.verification||data.error);
+  }catch{setMessage('Không đọc được dữ liệu Meta.')}finally{lock.current=false;setBusy(false)}
+ }
  const current=JSON.stringify(payload);
  const [drive,setDrive]=useState<Drive>(),[uploading,setUploading]=useState(false);
  const polls=useRef(0);
@@ -32,13 +40,13 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
   lock.current=true;setBusy(true);setMessage('');
   setReview(undefined);setHistory([]);
   try{
-   const r=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(action==='review'||action==='upload'?payload:{}),action,account,selection:drive?.selection,id:entry?.id||review?.id,resume:action==='confirm'?review?.plan.recovery?.id:retry.current,confirm:action==='closeFailure'?'KEEP_PARENTS':action==='confirm'?'PAUSED':undefined})});
+   const r=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...(action==='review'||action==='upload'?payload:{}),action,account,selection:drive?.selection,id:entry?.id||review?.id,resume:action==='confirm'?review?.plan.recovery?.id:retry.current,confirm:action==='closeFailure'?'KEEP_PARENTS':action==='confirm'?'CAMPAIGN_OFF':undefined})});
    const data=await r.json();if(!r.ok){if(data.history)setHistory(data.history);setMessage(data.error);return}
    if(data.drive){setDrive(data.drive);setSnapshot(current);return}
    if(action==='review'||action==='upload'){setReview(data);setSnapshot(current)}
    else{
     setHistory(data.history);
-    setMessage(action==='closeFailure'?'Đã đóng lần gửi lỗi. Không thay đổi gì trên Meta.':action==='history'?(data.history.length?'5 lần gửi gần nhất của bạn':'Chưa có lần gửi nào.'):data.result.status==='completed'?'Đã tạo trên Meta. Cả 3 cấp đang tạm dừng.':'Dừng tại '+data.result.stage+(data.result.field?' · Trường lỗi '+data.result.field:'')+(data.result.subcode?' · Mã phụ '+data.result.subcode:'')+'. Kiểm tra các ID đã tạo trên Meta trước khi xử lý tiếp.');
+    setMessage(action==='closeFailure'?'Đã đóng lần gửi lỗi. Không thay đổi gì trên Meta.':action==='history'?(data.history.length?'5 lần gửi gần nhất của bạn':'Chưa có lần gửi nào.'):data.result.status==='completed'?'Đã tạo trên Meta. Chiến dịch tắt, nhóm và bài bật.':'Dừng tại '+data.result.stage+(data.result.field?' · Trường lỗi '+data.result.field:'')+(data.result.subcode?' · Mã phụ '+data.result.subcode:'')+'. Kiểm tra các ID đã tạo trên Meta trước khi xử lý tiếp.');
    }
   }catch{setMessage('Không nhận được phản hồi. Xem lịch sử trước khi gửi lại.')}
   finally{setUploading(false);lock.current=false;setBusy(false)}
@@ -47,10 +55,10 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
  const copy=(p?.story?.video_data??p?.story?.link_data) as {message?:string}|undefined;
  const mobile=JSON.stringify(p?.target.publisher_platforms)==='["facebook"]'&&JSON.stringify(p?.target.device_platforms)==='["mobile"]';
  return <>
-  <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" disabled={busy} onClick={()=>{retry.current=undefined;void send('review')}}>Tạo trên Meta · Tạm dừng</button>
+  <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white" disabled={busy} onClick={()=>{retry.current=undefined;void send('history')}}>Lịch sử tạo</button>
   <dialog ref={dialog} className="m-auto max-h-[85dvh] w-[min(94vw,580px)] overflow-auto rounded-xl bg-white p-5 text-sm shadow-xl backdrop:bg-black/40" onCancel={e=>{if(busy)e.preventDefault()}}>
    <h2 className="text-lg font-semibold">Tạo quảng cáo trên Meta</h2>
-   <p className="my-3 text-slate-600">{p?.recovery?.newGroup?'Vị trí thay đổi. Tạo nhóm và quảng cáo tạm dừng trong chiến dịch '+p.recovery.campaign+'. Giữ nguyên nhóm cũ '+p.recovery.adset+'.':p?.recovery?'Dùng lại chiến dịch '+p.recovery.campaign+' và nhóm '+p.recovery.adset+'. Giữ nguyên ngân sách, đối tượng và vị trí trên Meta. Chỉ tạo nội dung và quảng cáo tạm dừng.':'Chỉ tạo trên Meta sau khi xác nhận. Chiến dịch, nhóm và quảng cáo đều tạm dừng.'}</p>
+   <p className="my-3 text-slate-600">{p?.recovery?.newGroup?'Vị trí thay đổi. Tạo nhóm và quảng cáo BẬT trong chiến dịch '+p.recovery.campaign+'. Giữ nguyên nhóm cũ '+p.recovery.adset+'.':p?.recovery?'Dùng lại chiến dịch '+p.recovery.campaign+' và nhóm '+p.recovery.adset+'. Giữ nguyên ngân sách, đối tượng và vị trí trên Meta. Chỉ tạo nội dung và quảng cáo BẬT.':'Chỉ tạo trên Meta sau khi xác nhận. Chiến dịch tắt, nhóm và bài bật.'}</p>
    {busy&&<p role="status">{uploading?'Đang chuyển video Google Drive sang Meta. Giữ cửa sổ mở…':'Đang kiểm tra, vui lòng chờ…'}</p>}
    {message&&<p role="status" className="my-3 rounded-lg bg-slate-100 p-3">{message}</p>}
    {scheduled&&!busy&&<button type="button" className="rounded border p-2" onClick={()=>{clearSchedule();dialog.current?.close()}}>Bỏ lịch trong bản soạn và quay lại</button>}
@@ -69,7 +77,7 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     <strong>{review.accountName} · {p.accountId} · Trang {p.pageId}</strong>
     <p className={mobile?'text-teal-500':'text-amber-500'}>Vị trí · {mobile?'Chỉ Facebook · Di động · '+(String(p.target.facebook_positions||'Tất cả vị trí Facebook')):'Tự động hoặc theo đối tượng, chưa giới hạn Facebook di động'}</p>
     {copy&&<div><strong>Nội dung · {copy.message?.length} ký tự</strong><p className="max-h-40 whitespace-pre-wrap overflow-auto">{copy.message}</p>
-     {(copy.message?.trim().length||0)<5&&<p className="text-amber-500">Nội dung rất ngắn. Kiểm tra lại trước khi gửi.</p>}</div>}
+</div>}
     <p>{p.campaignName} → {p.adsetName} → {p.adName}</p>
     <p>{p.cbo?'Chiến dịch':'Nhóm'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} ₫/ngày · Đấu giá · Không thuộc danh mục đặc biệt</p>
     <p>{[p.objective,p.label,p.destination,p.pixel,p.event].filter(Boolean).join(' · ')}</p>
@@ -86,6 +94,7 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     <p>{new Date(x.created_at).toLocaleString('vi-VN')} · {({needs_attention:'Cần xử lý',completed:'Đã tạo',rejected:'Đã dừng',sending:'Đang gửi hoặc chưa rõ kết quả'} as Record<string,string>)[x.status]} · {({campaign:'Chiến dịch',adset:'Nhóm',creative:'Nội dung',ad:'Quảng cáo'} as Record<string,string>)[x.stage]}</p>
     {x.error_code&&<p className="text-amber-500">Meta #{x.error_code} · {x.error_code===100?'Kiểm tra tham số ở bước này.':x.error_code===190?'Kiểm tra phiên truy cập.':'Kiểm tra quyền truy cập.'}</p>}
     <p>Chiến dịch {x.campaign_id||'—'} · Nhóm {x.adset_id||'—'} · Quảng cáo {x.ad_id||'—'}</p>
+    {x.campaign_id&&<button disabled={busy} type="button" onClick={()=>verify(x.id)}>Đối chiếu với Meta</button>}
     {x.campaign_id&&<a className="block text-blue-500" target="_blank" rel="noreferrer" href={'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(account)+'&selected_campaign_ids='+x.campaign_id}>Đối chiếu chiến dịch ↗</a>}
     {x.available&&x.single&&['needs_attention','rejected'].includes(x.status)&&x.stage==='creative'&&!!x.error_code&&<div className="flex flex-wrap gap-3">
      {x.mode==='messages'&&<button type="button" disabled={busy} className="rounded bg-blue-700 p-2 text-white" onClick={()=>send('review',x)}>Rà soát trong chiến dịch cũ · Messenger</button>}
@@ -96,7 +105,7 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     <button type="button" disabled={busy} onClick={()=>dialog.current?.close()}>Đóng</button>
     {account&&<button type="button" disabled={busy} onClick={()=>send('history')}>Lịch sử gửi</button>}
     {account&&<a target="_blank" rel="noreferrer" className="text-blue-700" href={'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(account)}>Ads Manager ↗</a>}
-    {p&&<button type="button" disabled={busy||snapshot!==current} className="rounded-lg bg-blue-700 p-2 text-white" onClick={()=>send('confirm')}>{p.recovery?.newGroup?'Xác nhận tạo nhóm và quảng cáo PAUSED':p.recovery?'Xác nhận tạo quảng cáo tạm dừng trong nhóm cũ':'Xác nhận tạo 3 cấp PAUSED'}</button>}
+    {p&&<button type="button" disabled={busy||snapshot!==current} className="rounded-lg bg-blue-700 p-2 text-white" onClick={()=>send('confirm')}>{p.recovery?.newGroup?'Xác nhận tạo nhóm và quảng cáo BẬT':p.recovery?'Xác nhận tạo quảng cáo BẬT trong nhóm cũ':'Xác nhận · Camp tắt, nhóm và bài bật'}</button>}
    </div>
   </dialog>
  </>;

@@ -11,8 +11,21 @@ export async function POST(req:Request){
   const {data:{user},error}=await client.auth.getUser();
   if(error||!user||!identity.authenticated||!['admin','operator'].includes(identity.role||''))return reply({error:'Không có quyền.'},403);
   const b=await req.json(),uid=user.id;
+  if(b.action==='numbers'){
+   const ids=b.ids;
+   if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(k=>typeof k!=='string'||!/^[a-f0-9-]{36}$/.test(k)))return reply({error:'Mã chiến dịch không hợp lệ'},400);
+   const result=await pool.query(`insert into public.launcher_numbers(campaign,owner_id)
+    select k,$1 from unnest($2::uuid[]) k on conflict(campaign) do update set owner_id=excluded.owner_id
+    where launcher_numbers.owner_id=excluded.owner_id returning campaign,serial_no`,[uid,ids]);
+   return reply({numbers:Object.fromEntries(result.rows.map(x=>[x.campaign,'C'+String(x.serial_no).padStart(2,'0')]))});
+  }
+  if(b.action==='pin'){
+   if(!b.id)await pool.query('delete from public.launcher_defaults where owner_id=$1',[uid]);
+   else if(!(await pool.query('insert into public.launcher_defaults select owner_id,id from public.launcher_user_templates where owner_id=$1 and id=$2 on conflict(owner_id) do update set template_id=excluded.template_id',[uid,b.id])).rowCount)return reply({error:'Không tìm thấy mẫu'},404);
+   return reply({ok:true});
+  }
   if(b.action==='list'){
-   const result=await pool.query('select id,name,config,updated_at from public.launcher_user_templates where owner_id=$1 order by updated_at desc',[uid]);
+   const result=await pool.query('select id,name,config,updated_at,exists(select 1 from public.launcher_defaults d where d.owner_id=$1 and d.template_id=id) as pinned from public.launcher_user_templates where owner_id=$1 order by updated_at desc',[uid]);
    return reply({items:result.rows});
   }
   if(b.action==='remove'){

@@ -95,8 +95,10 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  </section>;
  return <section className="quick-card">
   <h2>Cấu hình chiến dịch</h2>
+  <details><summary>Tùy chỉnh tên · mặc định theo Sheet</summary>
+   {([['campaignName','Chiến dịch'],['adsetName','Nhóm'],['adName','Quảng cáo']] as const).map(([k,title])=><label key={k}>{title}<input placeholder="Tự động" maxLength={200} value={s[k]} onChange={e=>change({[k]:e.target.value})}/></label>)}</details>
   <div className="quick-grid">
-   {p.productsList.length===1&&p.productsList[0].code===p.productCode?<div><small>Sản phẩm</small><strong>{p.productsList[0].name}</strong></div>:<label>Sản phẩm · tự ghi nhớ<select id="draft-product" value={p.productCode} onChange={e=>p.onChangeProductCode(e.target.value)}><option value="">Chọn sản phẩm</option>{p.productsList.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>}
+   <label>Sản phẩm<select id="draft-product" value={p.productCode} onChange={e=>p.onChangeProductCode(e.target.value)}><option value="">Chọn sản phẩm</option>{p.productsList.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>
    <div><strong>Tài khoản quảng cáo</strong><AccountCombobox accounts={p.adAccounts} value="" onChange={p.onChangeAdAccountMetaId}/><div className="flex flex-wrap gap-1">{p.multiAccountIds.map(id=><button key={id} className="rounded bg-blue-50 px-2 py-1 text-xs" onClick={()=>p.onToggleMultiAccount(id)}>{p.adAccounts.find(x=>x.metaId.replace(/^act_/,'')===id.replace(/^act_/,''))?.name||id} ×</button>)}</div></div>
    <label>Fanpage<select id="draft-page" value={p.pageMetaId} onChange={e=>p.onChangePageMetaId(e.target.value)}><option value="">Chọn Trang</option>{!page&&p.pageMetaId&&<option value={p.pageMetaId}>{p.pageMetaId} · cần xác minh</option>}{p.fanpages.map(x=><option key={x.metaId} value={x.metaId}>{x.name}</option>)}</select></label>
    <GoalSettings s={s} objective={p.objective} update={(next,o,cta)=>{if(o!==p.objective)p.onChangeObjective(o);change(next);if(cta)p.onChangeCtaType(cta)}}/>
@@ -133,9 +135,6 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
   </details>}
   <details><summary>Mẫu chiến dịch và đồng bộ</summary>
   <select aria-label="Dùng mẫu chiến dịch" value="" onChange={e=>q.apply(e.target.value)}><option value="">Dùng mẫu đã lưu</option>{q.templates.filter(x=>x.configJson?.productCode===p.productCode).map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select>
-  {p.productCode && q.templates.some(x=>x.configJson?.productCode===p.productCode)&&<details><summary>Mẫu mặc định cho sản phẩm trên thiết bị này</summary>
-   <select aria-label="Mẫu mặc định" value={preferred} onChange={e=>{try{localStorage.setItem('launcher:default:'+p.productCode,e.target.value);setPreferred(e.target.value);}catch{window.alert('Trình duyệt không cho phép lưu tùy chọn.');}}}><option value="">Hỏi khi chọn mẫu</option>{q.templates.filter(x=>x.configJson?.productCode===p.productCode).map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></details>}
-  <details><summary>Đồng bộ tài khoản và Trang</summary>{p.sourcesPanel}</details>
   <details><summary>Lưu cấu hình thành mẫu dùng chung</summary><p className="my-2 text-xs">Lưu theo sản phẩm, gồm ngân sách, đối tượng và thiết lập chuyển đổi. Bỏ qua tài khoản, Fanpage, lịch và nội dung.</p>
    <div className="flex gap-2"><input aria-label="Tên mẫu chiến dịch" placeholder="Tên mẫu" value={templateName} onChange={e=>setTemplateName(e.target.value)}/><button className="shrink-0 text-blue-700" disabled={!templateName.trim()||!p.productCode||saving} onClick={async()=>{setSaving(true);try{if(await q.save(templateName.trim()))setTemplateName('');}finally{setSaving(false);}}}>Lưu mẫu</button></div></details>
   </details>

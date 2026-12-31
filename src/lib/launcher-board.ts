@@ -7,7 +7,7 @@ export type Draft=Record<string,unknown>&{
  advancedSettings:ReturnType<typeof restoreLauncherSettings>;dailyBudget:string|number;metaResources:Resource[];
  generatedCampaignName:string;generatedAdsetName:string;generatedAdName:string;primaryText:string;headline:string;effectiveObjectStoryId:string
 };
-export type Entry={campaign:string;group:string;item:string;p:Draft;done?:boolean;hold?:boolean};
+export type Entry={code?:string;campaign:string;group:string;item:string;p:Draft;done?:boolean;hold?:boolean};
 export type Level='campaign'|'group'|'item';
 export const uuid=()=>crypto.randomUUID();
 export const single=(a:string)=>a.replace(/^act_/,'');
@@ -77,7 +77,7 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
  group:['targetPresetCodes','dailyBudget','groupPeriod','groupTotal','endTime','pageMetaId'],
  item:['mediaCode','creativeId','flowType','primaryText','headline','ctaType','copyVersion','effectiveObjectStoryId','messagePresetCode','inactiveSourceInputs']
  };
- const campaign=['campaignMode','campaignId','campaignAccountId','campaignName','specialCategories','budgetLevel','budgetType','budgetAmount','spendingLimit','buyingType'];
+ const campaign=['structure','campaignMode','campaignId','campaignAccountId','campaignName','specialCategories','budgetLevel','budgetType','budgetAmount','spendingLimit','buyingType'];
  const item=['enhancements','imageHashes','imageAccount','metaVideoId','videoAccount','adName','description','creativeFormat','creativeNotes','instagramId','trackingUrl'];
  return rows.map(row=>{
   if(row[level]!==key)return row;

@@ -31,7 +31,7 @@ for(const [o,d,label,goal] of [
 test('no silent objective substitution, no invalid placements, no cross-account images',()=>{
  assert.throws(()=>build('OUTCOME_SALES','messaging','Giá trị mua qua tin nhắn'));
  assert.throws(()=>build('OUTCOME_LEADS','instant_form','Khách hàng tiềm năng',{formId:''}));
- assert.throws(()=>build('OUTCOME_AWARENESS','on_ad','Tiếp cận',{placements:'instagram'}));
+ assert.throws(()=>build('OUTCOME_AWARENESS','on_ad','Tiếp cận',{placements:'unknown_platform'}));
  assert.throws(()=>build('OUTCOME_SALES','website','Lượt chuyển đổi',{imageHashes:'a'.repeat(32),imageAccount:'72',creativeFormat:'image'}));
  assert.equal(setupProblem('OUTCOME_SALES',quickDefaults()),'');
  assert.ok(setupProblem('OUTCOME_AWARENESS',quickDefaults()));

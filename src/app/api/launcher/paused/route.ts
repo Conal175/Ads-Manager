@@ -9,7 +9,7 @@ import {pool,db} from '@/db';
 import {systemSettings,adPresets} from '@/db/schema';
 import {eq} from 'drizzle-orm';
 import {validId,graphAds,MetaAdsError} from '@/lib/meta-ad-management';
-import {sendPausedAdStep} from '@/lib/meta-ad-create-transport';
+import {sendUnderPausedCampaign} from '@/lib/meta-ad-create-transport';
 import {reserveRecovery,closeCreativeFailure,claimAdReview,createAdReview,runClaimedAdReview} from '@/lib/meta-post-ad-requests';
 import {makePlan,PlanError,requirePlan} from '@/lib/paused-plan';
 import {restoreLauncherSettings} from '@/lib/launcher-settings';
@@ -34,16 +34,48 @@ export async function POST(req:Request){
   const token=process.env.META_SYSTEM_USER_TOKEN?.trim()||process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   requirePlan(token&&/^v\d{2}\.0$/.test(version),'Thiếu token máy chủ Meta hoặc phiên bản API.');
   const read=(path:string,fields:string,params:Record<string,string>={})=>graphAds(token,version,path,{fields,...params});
+  if(b.action==='verify'){
+   const x=(await pool.query('select plan,campaign_id,adset_id,creative_id,ad_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and id=$3',[actor,account,b.id])).rows[0];
+   requirePlan(x?.campaign_id,'Chưa có ID chiến dịch để kiểm tra.');
+   const flags:string[]=[];
+   const check=(name:string,v:unknown,w:unknown)=>flags.push(name+' · '+(v==null?'Chưa xác minh':JSON.stringify(v)===JSON.stringify(w)?'Khớp':'Khác thiết lập'));
+   const c=await read(x.campaign_id,'account_id,status,daily_budget');
+   check('Tài khoản',c.account_id,account);check('Chiến dịch tắt',c.status,'PAUSED');
+   if(x.adset_id){
+    const g=await read(x.adset_id,'campaign_id,status,targeting,daily_budget');
+    check('Thuộc chiến dịch',g.campaign_id,x.campaign_id);check('Trạng thái nhóm',g.status,x.plan.v3?'ACTIVE':'PAUSED');
+    check('Ngân sách',x.plan.cbo?c.daily_budget:g.daily_budget,String(x.plan.dailyBudgetMinor));
+    for(const k of Object.keys(x.plan.target||{}).filter(k=>k.endsWith('_positions')||k.endsWith('_platforms'))){
+     const actual=(g.targeting as Record<string,string[]>)?.[k];
+     check(k,actual?.slice().sort(),x.plan.target[k].slice().sort());
+    }
+   }else flags.push('Chưa có ID nhóm');
+   if(x.ad_id){
+    const ad=await read(x.ad_id,'adset_id,status,creative{id,object_story_spec,object_story_id,url_tags}');
+    check('Thuộc nhóm',ad.adset_id,x.adset_id);check('Trạng thái bài',ad.status,x.plan.v3?'ACTIVE':'PAUSED');
+    const cr=ad.creative as {id?:string;object_story_id?:string;object_story_spec?:Record<string,Record<string,unknown>>;url_tags?:string};
+    check('ID nội dung',cr?.id,x.creative_id);
+    if(!x.plan.story)check('Bài viết',cr?.object_story_id,x.plan.pageId+'_'+x.plan.postId);
+    else{
+     const type=x.plan.story.video_data?'video_data':'link_data';
+     for(const k of ['video_id','image_hash','title','name','message','description','link_description','call_to_action','child_attachments','link']){
+      if(x.plan.story[type]?.[k]!=null)check(k,cr?.object_story_spec?.[type]?.[k],x.plan.story[type][k]);
+     }
+    }
+    if(x.plan.tags)check('UTM',cr?.url_tags,x.plan.tags);
+   }else flags.push('Chưa có ID quảng cáo');
+   return reply({verification:flags.join(' • ')});
+  }
   const acc=await read('act_'+account,'account_id,name,currency,account_status');
   requirePlan(acc.account_id===account&&acc.account_status===1&&acc.currency==='VND','Chỉ hỗ trợ TKQC hoạt động dùng VNĐ. Kiểm tra quyền và tiền tệ.');
   const [settings]=await db.select().from(systemSettings).limit(1);
   const cap=settings?.dailyBudgetSafetyCap??10000000;
   if(b.action==='confirm'){
-   requirePlan(b.confirm==='PAUSED'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id),'Thiếu xác nhận tạm dừng.');
+   requirePlan(b.confirm==='CAMPAIGN_OFF'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id),'Thiếu xác nhận tạm dừng.');
    const check=await pool.query("select plan from public.meta_post_ad_requests where id=$1 and actor_id=$2 and account_id=$3 and status='review' and expires_at>now()",[b.id,actor,account]);
    const plan=check.rows[0]?.plan;
    requirePlan(plan&&plan.accountId===account&&['sales','messages','social','form','app'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
-   const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status='completed' and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
+   const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id,status from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and (status='completed' or (status='rejected' and campaign_id is not null and error_code is not null and plan->>'v3'='true')) and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
    const reused=plan.recovery?{campaign:plan.recovery.campaign,adset:plan.recovery.adset}:plan.batch?parents(plan,prior):{};
    if(reused.campaign){
     const c=await read(reused.campaign,'account_id,status');
@@ -54,7 +86,7 @@ export async function POST(req:Request){
       const ads=await read(reused.adset+'/ads','id',{limit:'1'});
       requirePlan(Array.isArray(ads.data)&&ads.data.length===0&&!(ads.paging as {next?:string})?.next,'Nhóm đã có quảng cáo hoặc chưa xác minh được. Không tạo thêm.');
      }
-     requirePlan(g.campaign_id===reused.campaign&&g.status==='PAUSED','Kiểm tra lại trạng thái và chiến dịch của nhóm.');
+     requirePlan(g.campaign_id===reused.campaign&&(plan.recovery?.newGroup||g.status==='ACTIVE'),'Kiểm tra lại trạng thái và chiến dịch của nhóm.');
     }
    }
    if(plan.recovery?.newGroup)delete reused.adset;
@@ -66,7 +98,7 @@ export async function POST(req:Request){
     await conn.query('commit');
    }catch(e){await conn.query('rollback');throw e}finally{conn.release()}
    sending=true;
-   const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step),reused);
+   const result=await runClaimedAdReview(pool,actor,b.id,(step,campaign)=>sendUnderPausedCampaign(token,version,step,account,campaign,read),reused);
    return reply({result,history:await history()});
   }
   requirePlan((b.action==='review'||b.action==='upload')&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
@@ -176,12 +208,13 @@ export async function POST(req:Request){
    requirePlan(old.mode==='messages'&&plan.mode==='messages'&&old.pageId===plan.pageId&&
     (old.objective||'OUTCOME_ENGAGEMENT')===plan.objective&&(old.goal||'CONVERSATIONS')===plan.goal&&
     old.dailyBudgetMinor===plan.dailyBudgetMinor&&old.cbo===plan.cbo,'Chọn đúng Trang, mục tiêu Messenger và ngân sách của nhóm cũ. Chỉ nội dung được thay đổi.');
-   const placement=(target:Record<string,unknown>)=>JSON.stringify([target.publisher_platforms,target.device_platforms,target.facebook_positions]);
-   const newGroup=placement(old.target)!==placement(plan.target);
+   const placement=(target:Record<string,unknown>)=>JSON.stringify([target.publisher_platforms,target.device_platforms,Object.entries(target).filter(([k])=>k.endsWith('_positions')).sort()]);
+   const newGroup=placement(old.target)!==placement(plan.target)||!old.v3;
    if(newGroup)requirePlan(s.placementMode==='manual','Chọn vị trí Facebook trên di động để tạo nhóm thay thế.');
-   Object.assign(plan,{campaignName:old.campaignName,adsetName:newGroup?plan.adsetName+' · FB Mobile':old.adsetName,target:newGroup?plan.target:old.target,
+   Object.assign(plan,{campaignName:old.campaignName,adsetName:newGroup?plan.adsetName:old.adsetName,target:newGroup?plan.target:old.target,
     recovery:{newGroup,id:pending.id,campaign:pending.campaign_id,adset:pending.adset_id}});
   }
+  Object.assign(plan,{v3:true});
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);
   return reply({id,plan,accountName:acc.name});

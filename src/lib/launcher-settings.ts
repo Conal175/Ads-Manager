@@ -1,5 +1,9 @@
 /** Draft fields. Only the supported subset is mapped in paused-plan. */
 export const launcherFields = [
+ {key:'structure',label:'structure',kind:'text'},
+ {key:'targetLabel',label:'targetLabel',kind:'text'},
+ {key:'ageLabel',label:'ageLabel',kind:'text'},
+ {key:'regionLabel',label:'regionLabel',kind:'text'},
  {key:'enhancements',label:'Cải thiện nội dung',kind:'text'},
  {key:'imageHashes',label:'Ảnh đã chọn',kind:'text'},
  {key:'imageAccount',label:'Tài khoản chứa ảnh',kind:'text'},

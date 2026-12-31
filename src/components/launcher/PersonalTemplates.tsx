@@ -26,14 +26,12 @@ export function PersonalTemplates({payload,apply,disabled}:{payload:Record<strin
     await request({action,name:item?.name||name.trim(),id:item?.id,version:item?.updated_at,config:action==='save'?personalTemplate({...payload,templateScope:item?item.config.templateScope:scope}):undefined});
     setName('');setQuery('');setNote(action==='save'?'Đã lưu cấu hình riêng.':'Đã xóa mẫu.');
    }
-   setItems((await request({action:'list'})).items);
+   {const list=await request({action:'list'});setItems(list.items);pin(list.items.find((x:{pinned:boolean})=>x.pinned)?.id||'')}
   }catch(e){setNote(e instanceof Error?e.message:'Không thể tải cấu hình.')}
   finally{setBusy(false)}
  }
  const [editing,setEditing]=useState<Item|null>(null);
  const [favorite,pin]=useState('');
- const key='launcher:pinned:'+config.productCode;
- useEffect(()=>{try{pin(localStorage.getItem(key)||'')}catch{}},[key]);
  function begin(item:Item,copy=false){
   setNote('');
   setEditing({...item,id:copy?'':item.id,name:copy?(item.name+' · Bản sao').slice(0,100):item.name,config:{...item.config,advancedSettings:restoreLauncherSettings(item.config.advancedSettings)}});
@@ -44,7 +42,7 @@ export function PersonalTemplates({payload,apply,disabled}:{payload:Record<strin
   try{
    await request({action:'save',name:editing.name.trim(),id:editing.id||undefined,version:editing.id?editing.updated_at:undefined,config:editing.config});
    setEditing(null);setQuery('');setNote('Đã lưu mẫu riêng.');
-   setItems((await request({action:'list'})).items);
+   {const list=await request({action:'list'});setItems(list.items);pin(list.items.find((x:{pinned:boolean})=>x.pinned)?.id||'')}
   }catch(e){setNote(e instanceof Error?e.message:'Không lưu được mẫu.')}finally{setBusy(false)}
  }
  const visible=items.slice().sort((a,b)=>Number(b.id===favorite)-Number(a.id===favorite)).filter(x=>(x.name+' '+x.config.productCode).toLowerCase().includes(query.toLowerCase()));
@@ -88,7 +86,7 @@ export function PersonalTemplates({payload,apply,disabled}:{payload:Record<strin
    <button type="button" className="rounded-lg bg-blue-700 px-3 py-2 text-white" disabled={busy||disabled} onClick={()=>{if(confirm('Áp dụng mẫu '+item.name+'? Kiểm tra lại tài khoản, media và lịch chạy.')){apply(c,item.name);ref.current?.close()}}}>Dùng lại</button>
    <button type="button" disabled={busy} onClick={()=>begin(item)}>Sửa</button>
    <button type="button" disabled={busy} onClick={()=>begin(item,true)}>Nhân bản</button>
-   {(!c.templateScope||c.templateScope==='all')&&c.productCode===config.productCode&&<button type="button" onClick={()=>{const id=favorite===item.id?'':item.id;try{localStorage.setItem(key,id);pin(id)}catch{setNote('Không thể ghim trên máy này.')}}}>{favorite===item.id?'★ Bỏ mặc định':'☆ Mặc định trên máy'}</button>}
+   {(!c.templateScope||c.templateScope==='all')&&<button type="button" disabled={busy} onClick={async()=>{const id=favorite===item.id?'':item.id;try{await request({action:'pin',id});pin(id);setNote(id?'Mẫu mặc định trên mọi máy':'Đã bỏ mặc định')}catch{setNote('Không lưu được mặc định')}}}>{favorite===item.id?'★ Bỏ mặc định':'☆ Đặt mặc định'}</button>}
    <button type="button" disabled={busy||!config.productCode} onClick={()=>run('save',item)}>Cập nhật từ bản đang soạn</button>
    <button type="button" disabled={busy} className="ml-auto text-red-700" onClick={()=>run('remove',item)}>Xóa</button></div></div>
  })}
