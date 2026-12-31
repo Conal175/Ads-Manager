@@ -13,6 +13,7 @@ export default async function Page(){
    <h2 className="font-semibold">{x.first_plan.campaignName} · {x.campaign_id}</h2>
    <p>{x.first_plan.adsetName} · {x.first_plan.dailyBudgetMinor} / {x.second_plan.adsetName} · {x.second_plan.dailyBudgetMinor}</p>
    <Runner first={x.first_id} second={x.second_id}/>
+   <details><summary>Kiểm thử mở rộng trên nhóm 1</summary><Runner extra first={x.first_id} second={x.second_id}/></details>
   </section>)}
  </main>
 }

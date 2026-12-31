@@ -28,3 +28,25 @@ export function variant(source:Record<string,unknown>,n:number){
  if(n===11){nets.push('threads');target.threads_positions=['threads_stream']}
  return target;
 }
+
+export const extended=[
+ 'Feed + cột phải · máy tính','Feed + Instagram Khám phá','Feed + Messenger Inbox',
+ 'Feed + Audience Network video thưởng','Feed + trang cá nhân Facebook','Feed + thông báo Facebook',
+ 'Feed + video trong luồng','Feed + lớp phủ Reels','Feed + Instagram Feed + Explore Home',
+ 'Feed + Instagram Feed + tìm kiếm','Feed + Instagram Feed + trang cá nhân',
+ 'Feed + Instagram Feed + Reels trang cá nhân','Feed + Instagram Stories','Feed + Instagram Reels'
+];
+export function extraVariant(source:Record<string,unknown>,n:number){
+ const target=variant(source,1);
+ const fb:Record<number,string>={1:'right_hand_column',5:'profile_feed',6:'notification',7:'instream_video',8:'facebook_reels_overlay'};
+ const ig:Record<number,string>={2:'explore',9:'explore_home',10:'ig_search',11:'profile_feed',12:'profile_reels',13:'story',14:'reels'};
+ if(n===1)target.device_platforms=['desktop'];
+ if(fb[n])target.facebook_positions=['feed',fb[n]];
+ else if(ig[n]){
+  target.publisher_platforms=['facebook','instagram'];
+  target.instagram_positions=n>=9&&n<=12?['stream',ig[n]]:[ig[n]];
+ }else if(n===3){target.publisher_platforms=['facebook','messenger'];target.messenger_positions=['messenger_home']}
+ else if(n===4){target.publisher_platforms=['facebook','audience_network'];target.audience_network_positions=['rewarded_video']}
+ else throw Error('Invalid case');
+ return target;
+}
