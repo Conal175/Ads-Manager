@@ -10,7 +10,7 @@ import {systemSettings,adPresets} from '@/db/schema';
 import {eq} from 'drizzle-orm';
 import {validId,graphAds,MetaAdsError} from '@/lib/meta-ad-management';
 import {sendPausedAdStep} from '@/lib/meta-ad-create-transport';
-import {claimAdReview,createAdReview,runClaimedAdReview} from '@/lib/meta-post-ad-requests';
+import {closeCreativeFailure,claimAdReview,createAdReview,runClaimedAdReview} from '@/lib/meta-post-ad-requests';
 import {makePlan,PlanError,requirePlan} from '@/lib/paused-plan';
 import {restoreLauncherSettings} from '@/lib/launcher-settings';
 import {parseResources,scopedResources} from '@/lib/launcher-resources';
@@ -25,8 +25,12 @@ export async function POST(req:Request){
   if(error||!user||!identity.authenticated||identity.role!=='admin')return reply({error:'Cần quản trị viên để tạo quảng cáo trên Meta.'},403);
   const actor=user.id,b=await req.json(),account=String(b.account||'').replace(/^act_/,'');
   requirePlan(validId(account),'Chọn đúng một TKQC để tạo trên Meta.');
-  const history=async()=> (await pool.query("select id,status,stage,campaign_id,adset_id,creative_id,ad_id,error_code,created_at from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status<>'review' order by created_at desc limit 5",[actor,account])).rows;
+  const history=async()=> (await pool.query("select id,status,stage,plan->>'mode' as mode,plan->>'campaignName' as name,(plan->'batch' is null) as single,campaign_id,adset_id,creative_id,ad_id,error_code,created_at from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status<>'review' order by created_at desc limit 5",[actor,account])).rows;
   if(b.action==='history')return reply({history:await history()});
+  if(b.action==='closeFailure'){
+   requirePlan(b.confirm==='KEEP_PARENTS'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id)&&await closeCreativeFailure(pool,actor,account,b.id),'Không thể đóng lần gửi này. Kiểm tra lịch sử.');
+   return reply({history:await history()});
+  }
   const token=process.env.META_SYSTEM_USER_TOKEN?.trim()||process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   requirePlan(token&&/^v\d{2}\.0$/.test(version),'Thiếu token máy chủ Meta hoặc phiên bản API.');
   const read=(path:string,fields:string,params:Record<string,string>={})=>graphAds(token,version,path,{fields,...params});
@@ -40,22 +44,36 @@ export async function POST(req:Request){
    const plan=check.rows[0]?.plan;
    requirePlan(plan&&plan.accountId===account&&['sales','messages','social','form','app'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
    const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status='completed' and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
-   const reused=plan.batch?parents(plan,prior):{};
+   const reused=plan.recovery?{campaign:plan.recovery.campaign,adset:plan.recovery.adset}:plan.batch?parents(plan,prior):{};
    if(reused.campaign){
     const c=await read(reused.campaign,'account_id,status');
     requirePlan(c.account_id===account&&c.status==='PAUSED','Chiến dịch gốc không còn tạm dừng hoặc sai tài khoản.');
     if(reused.adset){
      const g=await read(reused.adset,'campaign_id,status');
+     if(plan.recovery){
+      const ads=await read(reused.adset+'/ads','id',{limit:'1'});
+      requirePlan(Array.isArray(ads.data)&&ads.data.length===0&&!(ads.paging as {next?:string})?.next,'Nhóm đã có quảng cáo hoặc chưa xác minh được. Không tạo thêm.');
+     }
      requirePlan(g.campaign_id===reused.campaign&&g.status==='PAUSED','Kiểm tra lại trạng thái và chiến dịch của nhóm.');
     }
    }
-   requirePlan(await claimAdReview(pool,actor,b.id,prior.length),'Phiên không còn hiệu lực. Kiểm tra lại lô.');
+   const conn=await pool.connect();
+   try{
+    await conn.query('begin');
+    if(plan.recovery)requirePlan(b.resume===plan.recovery.id&&await closeCreativeFailure(conn,actor,account,plan.recovery.id),'Lần gửi đã thay đổi. Kiểm tra lại lịch sử.');
+    requirePlan(await claimAdReview(conn,actor,b.id,prior.length),'Phiên không còn hiệu lực. Kiểm tra lại lô.');
+    await conn.query('commit');
+   }catch(e){await conn.query('rollback');throw e}finally{conn.release()}
    sending=true;
    const result=await runClaimedAdReview(pool,actor,b.id,step=>sendPausedAdStep(token,version,step),reused);
    return reply({result,history:await history()});
   }
   requirePlan((b.action==='review'||b.action==='upload')&&Array.isArray(b.adAccountIds)&&b.adAccountIds.length===1&&String(b.adAccountIds[0]).replace(/^act_/,'')===account,'Chỉ gửi một TKQC mỗi lần.');
-  requirePlan(!(await pool.query("select id from public.meta_post_ad_requests where account_id=$1 and status in ('sending','needs_attention')",[account])).rowCount,'Có lần gửi chưa hoàn tất. Kiểm tra lịch sử và đối chiếu Meta trước.');
+  const pending=(await pool.query("select id,actor_id,status,stage,error_code,campaign_id,adset_id,plan from public.meta_post_ad_requests where account_id=$1 and status in ('sending','needs_attention')",[account])).rows[0];
+  if(pending&&!(pending.actor_id===actor&&pending.status==='needs_attention'&&pending.stage==='creative'&&pending.error_code&&pending.id===b.resume&&!pending.plan.batch&&!b.batch&&pending.campaign_id&&pending.adset_id)){
+   return reply({error:'Chưa gửi yêu cầu mới. Tài khoản có lần gửi chưa hoàn tất. Đối chiếu trên Meta trước khi xử lý.',history:await history()},409);
+  }
+  requirePlan(!b.resume||pending,'Lần gửi đã thay đổi. Mở lại lịch sử.');
   requirePlan(typeof b.productCode==='string'&&b.productCode.trim(),'Chọn sản phẩm trước khi tạo.');
   const s=restoreLauncherSettings(b.advancedSettings),page=String(b.pageMetaId||'');
   const resources=scopedResources(b.metaResources,[account],page,s.destinationType==='messaging');
@@ -149,6 +167,14 @@ export async function POST(req:Request){
   if(m?.kind==='flows'&&plan.story&&plan.mode==='messages')plan.flowId=m.id;
   if(b.batch)Object.assign(plan,{batch:chainKeys(b.batch)});
 
+  if(pending){
+   const old=pending.plan;
+   requirePlan(old.mode==='messages'&&plan.mode==='messages'&&old.pageId===plan.pageId&&
+    (old.objective||'OUTCOME_ENGAGEMENT')===plan.objective&&(old.goal||'CONVERSATIONS')===plan.goal&&
+    old.dailyBudgetMinor===plan.dailyBudgetMinor&&old.cbo===plan.cbo,'Chọn đúng Trang, mục tiêu Messenger và ngân sách của nhóm cũ. Chỉ nội dung được thay đổi.');
+   Object.assign(plan,{campaignName:old.campaignName,adsetName:old.adsetName,target:old.target,
+    recovery:{id:pending.id,campaign:pending.campaign_id,adset:pending.adset_id}});
+  }
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);
   return reply({id,plan,accountName:acc.name});
