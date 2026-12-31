@@ -48,7 +48,7 @@ export function BatchReview({rows,update,lock}:{rows:Entry[];update:(v:Entry[])=
  {r.done?'Đã tạo · Tạm dừng':c?.error||(r.hold?'Cần đối chiếu lịch sử, không tự gửi lại':c?.drive?(c.drive.selection?'Cần tải video lên Meta':'Meta đang xử lý video, kiểm tra lại sau'):issue(r.p)||'')}
  {r.p.metaResources.filter(x=>x.kind==='flows').map(x=><small key={x.id}>Luồng chào Meta · {x.name}</small>)}
  {p&&<details><summary>{p.mode==='sales'?'Website':'Messenger'} · {p.cbo?'CBO':'ABO'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} đ · Xem thiết lập gửi</summary>
- <p>{p.link} {p.event} {p.pixel} · {p.postId}</p><pre>{JSON.stringify({target:p.target,story:p.story,flow:p.flowId,utm:p.tags},null,2)}</pre></details>}</div>
+ <p>{p.link} {p.event} {p.pixel} · {p.postId}</p><small className="break-all">{p.tags}</small><pre>{JSON.stringify({target:p.target,story:p.story,flow:p.flowId,utm:p.tags},null,2)}</pre></details>}</div>
  })}</div>
  <div className="bar"><button disabled={!!progress||!pending.length} onClick={()=>run('review')}>Kiểm tra với Meta</button>
  {pending.some(r=>checks[r.item]?.drive?.selection)&&<button disabled={!!progress} onClick={()=>run('upload')}>Tải video còn thiếu lên Meta</button>}

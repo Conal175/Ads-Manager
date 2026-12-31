@@ -59,3 +59,23 @@ test('greetings stay bound to account and page across multi-account batches',()=
  assert.equal(scopedResources(rows,['123','456'],'99',true).length,0);
  assert.equal(scopedResources(rows,['123','456'],'56',false).length,0);
 });
+import {sendPausedAdStep} from '../src/lib/meta-ad-create-transport';
+import {websiteTags} from '../src/lib/launcher-utm';
+test('auto UTM survives form encoding and is sent only with creative', async()=>{
+ const s={...b.advancedSettings,trackingUrl:'',destinationUrl:'https://example.com/?utm_source=kept'};
+ const p=plan({...b,advancedSettings:s,productCode:'GI Joint',mediaCode:'M204&A'});
+ assert.equal(p.tags,websiteTags(s,'GI Joint','M204&A'));
+ assert.equal(p.tags,'utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_term={{adset.id}}&utm_content={{ad.id}}&product=GI%20Joint&media_code=M204%26A');
+ for(const stage of ['campaign','adset','ad'] as const)assert.equal(pausedStep(p,stage,ids).params.url_tags,undefined);
+ let posted='';
+ await sendPausedAdStep('test','v24.0',pausedStep(p,'creative',ids),async(_,init)=>{
+  posted=new URLSearchParams(String(init?.body)).get('url_tags')||'';
+  return Response.json({id:'123'});
+ });
+ assert.equal(posted,p.tags);
+});
+test('UTM respects manual, off, and Messenger',()=>{
+ assert.equal(plan({...b,advancedSettings:{...b.advancedSettings,utmMode:'off'}}).tags,'');
+ assert.equal(websiteTags({...b.advancedSettings,trackingUrl:'utm_source=one&utm_source=two'},'GI','M204'),'utm_source=one');
+ assert.equal(websiteTags(quickDefaults(),'GI','M204'),'');
+});

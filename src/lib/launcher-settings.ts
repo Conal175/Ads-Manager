@@ -48,12 +48,13 @@ export const launcherFields = [
  {key:'groupTotal',label:'Ngân sách trọn đời / nhóm (VNĐ)',kind:'text'},
 ] as const;
 export type LauncherSettingKey=typeof launcherFields[number]['key'];
-export type LauncherSettings=Record<LauncherSettingKey,string> & {campaignAccountId:string};
+export type LauncherSettings=Record<LauncherSettingKey,string> & {campaignAccountId:string;utmMode?:'manual'|'auto'|'off'};
 export function emptyLauncherSettings():LauncherSettings {return {...Object.fromEntries(launcherFields.map(f=>[f.key,''])),campaignAccountId:''} as LauncherSettings;}
 export function restoreLauncherSettings(value:unknown):LauncherSettings {
  const result=emptyLauncherSettings();
  if(!value || typeof value!=='object'||Array.isArray(value))return result;
  const input=value as Record<string,unknown>;
+ if(input.utmMode==='manual'||input.utmMode==='off'||input.utmMode==='auto')result.utmMode=input.utmMode;
  if(typeof input.campaignAccountId==='string')result.campaignAccountId=input.campaignAccountId;
  for(const field of launcherFields){const v=input[field.key];if(typeof v==='string')result[field.key]=v;}
  return result;

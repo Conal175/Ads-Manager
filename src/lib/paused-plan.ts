@@ -1,3 +1,4 @@
+import {websiteTags,trackingMode} from './launcher-utm';
 import {restoreLauncherSettings} from './launcher-settings';
 import {postAdStep,validatePostAdPlan,type PostAdPlan,type AdCreateStep} from './meta-post-ad-plan';
 import {validId} from './meta-ad-management';
@@ -7,7 +8,7 @@ export function salesErrors(s:ReturnType<typeof restoreLauncherSettings>){
  try{const url=new URL(s.destinationUrl);if(url.protocol!=='https:'||url.username||url.password)throw Error()}catch{issues.push({field:'destinationUrl',message:'Nhập URL website HTTPS hợp lệ.'})}
  if(!validId(s.pixelOrDatasetId))issues.push({field:'pixelOrDatasetId',message:'Chọn Pixel của tài khoản quảng cáo.'});
  if(!Object.hasOwn(events,s.conversionEvent))issues.push({field:'conversionEvent',message:'Chọn sự kiện chuyển đổi.'});
- if(s.trackingUrl&&!/^[^?&#=\s]+=[^&#\s]*(?:&[^?&#=\s]+=[^&#\s]*)*$/.test(s.trackingUrl))issues.push({field:'trackingUrl',message:'Nhập UTM dạng utm_source=facebook&utm_medium=paid.'});
+ if(trackingMode(s)==='manual'&&s.trackingUrl&&!/^[^?&#=\s]+=[^&#\s]*(?:&[^?&#=\s]+=[^&#\s]*)*$/.test(s.trackingUrl))issues.push({field:'trackingUrl',message:'Nhập UTM dạng utm_source=facebook&utm_medium=paid.'});
  return issues;
 }
 export class PlanError extends Error {}
@@ -39,7 +40,7 @@ export function makePlan(b:Record<string,unknown>,accountId:string,cap:number,ta
  const link=sales?s.destinationUrl:'https://m.me/'+pageId;
  requirePlan(post||(sales?['SHOP_NOW','LEARN_MORE','ORDER_NOW','SIGN_UP'].includes(String(b.ctaType)):b.ctaType==='SEND_MESSAGE'),'Chọn nút phù hợp với đích quảng cáo.');
  const story=post?null:{page_id:pageId,video_data:{video_id:video,image_url:thumbnail,message:String(b.primaryText),title:String(b.headline||''),link_description:s.description||undefined,call_to_action:{type:sales?b.ctaType:'MESSAGE_PAGE',value:{link,...(!sales?{app_destination:'MESSENGER'}:{})}},page_welcome_message:!sales&&greeting?greeting:undefined}};
- const p:Plan={accountId,pageId,postId,country:target.geo_locations&&/^[A-Z]{2}$/.test(country)?country:'MN',dailyBudgetMinor,campaignName:String(b.generatedCampaignName||''),adsetName:String(b.generatedAdsetName||''),adName:String(b.generatedAdName||''),mode:sales?'sales':'messages',cbo,target,story,link,tags:sales?s.trackingUrl:'',pixel:sales?s.pixelOrDatasetId:'',event:sales?events[s.conversionEvent]:''};
+ const p:Plan={accountId,pageId,postId,country:target.geo_locations&&/^[A-Z]{2}$/.test(country)?country:'MN',dailyBudgetMinor,campaignName:String(b.generatedCampaignName||''),adsetName:String(b.generatedAdsetName||''),adName:String(b.generatedAdName||''),mode:sales?'sales':'messages',cbo,target,story,link,tags:sales?websiteTags(s,b.productCode,b.mediaCode||(post?b.effectiveObjectStoryId:video)):'',pixel:sales?s.pixelOrDatasetId:'',event:sales?events[s.conversionEvent]:''};
  const problem=validatePostAdPlan(p);requirePlan(!problem,problem||'Kiểm tra cấu hình.');return p;
 }
 export function pausedStep(p:Plan,stage:AdCreateStep['stage'],ids:Parameters<typeof postAdStep>[2]){

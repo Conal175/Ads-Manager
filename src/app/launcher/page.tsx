@@ -329,11 +329,12 @@ function LauncherInner() {
     ? mediaAdName(productCode, nameCreative.creativeCode, nameCreative.mediaType, nameCreative.fileName) ?? "Chưa xác định được tên quảng cáo từ file Drive"
     : "Chọn media có tên file Drive để tạo tên quảng cáo");
 
+  const mediaCode=flowType==='flow2_post_id'?nameCreative?.creativeCode||effectiveObjectStoryId:videoActive?advancedSettings.metaVideoId:nameCreative?.creativeCode;
   const buildPayload = useCallback(() => {
     const prod = productsList.find((p) => p.code === productCode);
     return {
       flowType,
-      productId: prod?.id,
+      productId: prod?.id,mediaCode,
       productCode,
       objective,
       editorStep: selectedStep, editorMode:"quick",
@@ -366,7 +367,7 @@ function LauncherInner() {
       generatedAdName,
     };
   }, [
-    productsList,
+    productsList,mediaCode,
     productCode,
     selectedStep,
     flowType,
@@ -694,7 +695,7 @@ function LauncherInner() {
         <div className={selectedStep===5?"mx-auto max-w-5xl":"quick-layout"}>
         <div className="min-w-0 space-y-4">
         <div>
-        <LauncherFormSection activeStep={selectedStep} quick={{templates,remember,audienceName:audienceSelections.map(r=>r.name).join(', '),apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
+        <LauncherFormSection activeStep={selectedStep} quick={{templates,remember,mediaCode,audienceName:audienceSelections.map(r=>r.name).join(', '),apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
           videoPanel={videoPanel} pixelPanel={pixelPanel} audiencePanel={audiencePanel} messagePanel={messagePanel}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}

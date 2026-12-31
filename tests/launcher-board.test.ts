@@ -43,3 +43,8 @@ test('only explicit content templates retain the copy',()=>{
  assert.equal(personalTemplate(base).primaryText,undefined);
  assert.equal(personalTemplate({...base,templateScope:'item'}).primaryText,'Message');
 });
+import {websiteTags} from '../src/lib/launcher-utm';
+test('batch tags follow each selected creative across copy variants',()=>{
+ const rows=distribute({...base,advancedSettings:quickDefaults(true)},media.slice(0,2),['a','b'],true,5,1);
+ assert.deepEqual(rows.map(({p})=>new URLSearchParams(websiteTags(p.advancedSettings,p.productCode,p.mediaCode)).get('media_code')),['M0','M0','M1','M1']);
+});

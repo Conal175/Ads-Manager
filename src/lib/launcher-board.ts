@@ -24,7 +24,7 @@ export function totals(rows:Entry[]){
  return {campaigns:c.size,groups:g.size,budget,unknown};
 }
 export function mediaDraft(p:Draft,m:CreativeDTO):Draft{
- return {...p,creativeId:m.id,flowType:'flow1_drive',effectiveObjectStoryId:'',generatedAdName:m.creativeCode,
+ return {...p,mediaCode:m.creativeCode,creativeId:m.id,flowType:'flow1_drive',effectiveObjectStoryId:'',generatedAdName:m.creativeCode,
  metaResources:p.metaResources.filter(x=>x.kind!=='videos'),advancedSettings:{...p.advancedSettings,metaVideoId:'',videoAccount:''}};
 }
 export function distribute(base:Draft,media:CreativeDTO[],texts:string[],cross:boolean,perGroup:number,perCampaign:number){
@@ -71,7 +71,7 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
  const fields={
  campaign:['objective','budgetLevel','budgetType','budgetAmount'],
  group:['targetPresetCodes','dailyBudget','groupPeriod','groupTotal','endTime','pageMetaId'],
- item:['creativeId','flowType','primaryText','headline','ctaType','copyVersion','effectiveObjectStoryId','messagePresetCode','inactiveSourceInputs']
+ item:['mediaCode','creativeId','flowType','primaryText','headline','ctaType','copyVersion','effectiveObjectStoryId','messagePresetCode','inactiveSourceInputs']
  };
  const campaign=['campaignMode','campaignId','campaignAccountId','campaignName','specialCategories','budgetLevel','budgetType','budgetAmount','spendingLimit','buyingType'];
  const item=['metaVideoId','videoAccount','adName','description','creativeFormat','creativeNotes','instagramId','trackingUrl'];
@@ -83,6 +83,7 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
   for(const [k,v] of Object.entries(draft.advancedSettings)){
    if((campaign.includes(k)?'campaign':item.includes(k)?'item':'group')===level)Object.assign(next.advancedSettings,{[k]:v});
   }
+  if(level==='item')next.advancedSettings.utmMode=draft.advancedSettings.utmMode;
   if(level==='campaign'&&(row.p.objective!==draft.objective||row.p.advancedSettings.destinationType!==draft.advancedSettings.destinationType)){
    next.ctaType=draft.ctaType;
    for(const k of ['destinationType','messagingChannel','optimization','conversionEvent'] as const)next.advancedSettings[k]=draft.advancedSettings[k];

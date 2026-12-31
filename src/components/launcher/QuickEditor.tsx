@@ -1,4 +1,5 @@
 'use client';
+import {websiteTags,trackingMode} from '@/lib/launcher-utm';
 import React,{useState} from 'react';
 import type {LauncherBuilderFormProps} from './LauncherFormSection';
 import {AccountCombobox} from './AccountCombobox';
@@ -10,6 +11,7 @@ import type {AdPresetDTO} from '@/types/domain';
 
 export type QuickOptions={
  templates:AdPresetDTO[];
+ mediaCode?:string;
  audienceName?:string;
 
  remember?:React.ReactNode;
@@ -37,6 +39,8 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  const savedPost=p.postsList.find(x=>x.effectiveObjectStoryId===p.effectiveObjectStoryId);
  const videos=p.creativesList.filter(x=>x.mediaType.toLowerCase()==='video' && (!p.productCode||!x.product||x.product.code===p.productCode) && (x.fileName+' '+x.creativeCode).toLowerCase().includes(query.trim().toLowerCase()));
  const route=(item:typeof videos[number])=>videoReadyForAccounts(item.mediaCache,p.multiAccountIds)?'flow3_video_id':'flow1_drive';
+ const mode=trackingMode(s);
+ const tags=websiteTags(s,p.productCode,q.mediaCode);
  const web=s.destinationType==='website';
  const messenger=s.destinationType==='messaging'&&!post;
  const advanced=(keys:string[])=><table className="w-full"><tbody><AdvancedSettingRows settings={s} onChange={v=>change(v)} flowType={p.flowType} objective={p.objective} keys={keys}/></tbody></table>;
@@ -98,7 +102,18 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    {message}
    {s.destinationType==='website'&&<><label>Website<input type="url" placeholder="https://…" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label><div>{p.pixelPanel}<details open={!p.pixelPanel} className="mt-1"><summary className="cursor-pointer">Nhập ID Pixel thủ công</summary><label>Pixel / Dataset<input inputMode="numeric" value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value.trim()})}/></label></details></div>
    <label>Sự kiện chuyển đổi<select value={s.conversionEvent} onChange={e=>change({conversionEvent:e.target.value})}><option value="">Chọn sự kiện</option><option value="Purchase">Mua hàng</option><option value="AddToCart">Thêm vào giỏ</option><option value="InitiateCheckout">Bắt đầu thanh toán</option><option value="ViewContent">Xem nội dung</option><option value="Lead">Khách hàng tiềm năng</option><option value="CompleteRegistration">Hoàn tất đăng ký</option></select></label>
-   <label>Tham số UTM (tùy chọn)<input placeholder="utm_source=facebook&utm_medium=paid" value={s.trackingUrl} onChange={e=>change({trackingUrl:e.target.value})}/></label>
+   <div className="sm:col-span-2">
+    <div className="flex items-center justify-between gap-2">
+     <label htmlFor="ad-setting-trackingUrl">Tham số UTM</label>
+     <div><select aria-label="Chế độ UTM" value={mode} onChange={e=>{
+      const v=e.target.value as 'manual'|'auto'|'off';
+      change({utmMode:v,trackingUrl:v==='manual'?s.trackingUrl||websiteTags({...s,utmMode:'auto'},p.productCode,q.mediaCode):''});
+     }}><option value="auto">Tự động</option><option value="manual">Tự nhập</option><option value="off">Tắt</option></select></div>
+    </div>
+    {mode!=='off'&&<textarea rows={3} id="ad-setting-trackingUrl" spellCheck={false} readOnly={mode==='auto'} value={mode==='auto'?tags:s.trackingUrl} onChange={e=>change({trackingUrl:e.target.value})}/>}
+    {mode==='auto'&&<small>Meta điền ID khi phân phối. Mỗi bài dùng mã media riêng.</small>}
+    {mode==='manual'&&tags!==s.trackingUrl&&<small>Tham số trùng sẽ được bỏ qua. Ưu tiên giá trị đã có trên URL.</small>}
+   </div>
    <span>Tối ưu lượt chuyển đổi · {post?'Bài cũ giữ nguyên URL gốc':'Kiểm tra URL và nút Mua ngay ở bước nội dung'}</span></>}
   </div>
   {q.remember}
