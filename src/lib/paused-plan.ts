@@ -90,7 +90,14 @@ export function pausedStep(p:Plan,stage:AdCreateStep['stage'],ids:Parameters<typ
    requirePlan(p.mode==='messages'&&!!p.story&&validId(p.flowId),'Luồng chào không hợp lệ.');
    params.asset_feed_spec=JSON.stringify({additional_data:{partner_app_welcome_message_flow_id:p.flowId}});
   }
-  if(p.story&&p.disableEnhancements)params.degrees_of_freedom_spec=JSON.stringify({creative_features_spec:{standard_enhancements:{enroll_status:'OPT_OUT'}}});
+  if(p.story&&p.disableEnhancements){
+   // Meta rejects the retired aggregate even for OPT_OUT (3858504).
+   const features=['text_optimizations','inline_comment','generate_cta','site_extensions',
+    ...(p.story.video_data?['video_highlights','video_to_image']:['image_touchups','image_templates','image_animation'])];
+   params.degrees_of_freedom_spec=JSON.stringify({
+    creative_features_spec:Object.fromEntries(features.map(key=>[key,{enroll_status:'OPT_OUT'}]))
+   });
+  }
   if(p.tags)params.url_tags=p.tags;
  }
  return step;
