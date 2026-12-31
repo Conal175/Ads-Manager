@@ -1,5 +1,15 @@
 /** Draft fields. Only the supported subset is mapped in paused-plan. */
 export const launcherFields = [
+ {key:'enhancements',label:'Cải thiện nội dung',kind:'text'},
+ {key:'imageHashes',label:'Ảnh đã chọn',kind:'text'},
+ {key:'imageAccount',label:'Tài khoản chứa ảnh',kind:'text'},
+ {key:'formId',label:'ID mẫu tức thì',kind:'text'},
+ {key:'appId',label:'ID ứng dụng',kind:'text'},
+ {key:'storeUrl',label:'URL cửa hàng',kind:'text'},
+ {key:'deepLink',label:'Liên kết sâu',kind:'text'},
+ {key:'frequencyDays',label:'Số ngày',kind:'text'},
+ {key:'frequencyCount',label:'Số lần',kind:'text'},
+
  {key:'campaignMode',label:'Chiến dịch',kind:'select',options:[['','Chưa chọn'],['new','Tạo mới'],['existing','Dùng chiến dịch hiện có']]},
  {key:'campaignId',label:'ID chiến dịch hiện có',kind:'text'},
  {key:'campaignName',label:'Tên chiến dịch mong muốn (nếu khác tên tự động)',kind:'text'},

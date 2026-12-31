@@ -13,7 +13,7 @@ export function ScopedPicker({kind,account='',page='',label,selected,onSelect}:{
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>pending.current?.abort(),[]);
  useEffect(()=>{
-  if(kind!=='flows')return;
+  if(kind!=='flows'&&kind!=='forms')return;
   const timer=setTimeout(()=>void load(),200);
   return()=>clearTimeout(timer);
  },[kind,page,account]);
@@ -32,7 +32,7 @@ export function ScopedPicker({kind,account='',page='',label,selected,onSelect}:{
    const list=[...new Map([...(cursor?items:[]),...next].map(x=>[x.id,x])).values()];
 
    setItems(list);setAfter(data.after);setQuery('');
-   setNote(data.truncated?'Danh sách chưa đầy đủ.':!list.length?data.after?'Chưa thấy trong đợt này. Hãy tải tiếp.':kind==='flows'?'Fanpage chưa trả về luồng chào Meta.':'Không tìm thấy mục phù hợp.':
+   setNote(data.truncated?'Danh sách chưa đầy đủ.':!list.length?data.after?'Chưa thấy trong đợt này. Hãy tải tiếp.':kind==='flows'?'API welcome_message_flows chưa trả về luồng cho Trang này. Mẫu đã lưu trong Ads Manager có thể không có trong API.':'Không tìm thấy mục phù hợp.':
     selected&&!data.after&&!list.some(x=>x.id===selected.id)?'Không tìm thấy mục đã chọn. Hãy kiểm tra lại.':'');
   }catch(e){if(!controller.signal.aborted)setNote(e instanceof Error?e.message:'Không tải được dữ liệu.');}
   finally{pending.current=null;setBusy(false);}
@@ -49,6 +49,6 @@ export function ScopedPicker({kind,account='',page='',label,selected,onSelect}:{
   </select>}
   {after&&<button type="button" className="mt-2 text-blue-700" disabled={busy} onClick={()=>load(after)}>Tải thêm</button>}
   {note&&<p role="status" className="mt-1 text-xs text-amber-800">{note}</p>}
-  {selected?.text&&<details><summary>Xem lời chào</summary><p className="whitespace-pre-wrap">{selected.text}</p></details>}
+  {selected&&items.find(x=>x.id===selected.id)?.text&&<details><summary>Xem lời chào</summary><p className="whitespace-pre-wrap">{items.find(x=>x.id===selected.id)?.text}</p></details>}
  </div>;
 }

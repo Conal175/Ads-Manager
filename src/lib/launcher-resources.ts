@@ -1,4 +1,4 @@
-export type ResourceKind='audiences'|'flows'|'greetings'|'videos'|'pixels';
+export type ResourceKind='forms'|'audiences'|'flows'|'greetings'|'videos'|'pixels';
 export type Resource={kind:ResourceKind;account:string;page:string;id:string;name:string;text:string;adId?:string};
 const numeric=(v:unknown):v is string=>typeof v==='string'&&/^\d{1,30}$/.test(v);
 function object(x:unknown):Record<string,unknown>{
@@ -11,8 +11,12 @@ export function parseResources(rows:unknown[],kind:ResourceKind,account:string,p
  const result:Resource[]=[];
  for(const raw of rows){
   const r=object(raw);const row={...r,id:kind==='flows'?r.flow_id??r.id:r.id??r.flow_id,name:r.name??r.flow_name??r.title} as Record<string,unknown>;
-  if(!numeric(row.id))continue;
+  if(!numeric(row.id)||kind==='forms'&&row.status!=='ACTIVE')continue;
   let text='';
+  if(kind==='flows'){
+   const welcome=object(row.welcome_message);
+   text=clean(welcome.text||row.welcome_message||row.greeting).slice(0,2000);
+  }
   if(kind==='greetings'){
    let spec=object(row.object_story_spec);
    if(typeof row.object_story_spec==='string')try{spec=object(JSON.parse(row.object_story_spec))}catch{continue}

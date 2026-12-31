@@ -1,7 +1,7 @@
 import React,{useState,useRef} from 'react';
 import {issue,single,totals,type Entry} from '@/lib/launcher-board';
 import type {Plan} from '@/lib/paused-plan';
-type Check={id?:string;plan?:Plan;accountName?:string;drive?:{selection?:string;name:string};error?:string;result?:{status:string}};
+type Check={id?:string;plan?:Plan;accountName?:string;drive?:{selection?:string;name:string};error?:string;result?:{status:string;stage?:string};history?:{stage:string;error_code?:number}[]};
 async function request(row:Entry,action:string,check?:Check):Promise<Check>{
  const {campaign,group,item,p}=row;
  const res=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -33,22 +33,26 @@ export function BatchReview({rows,update,lock}:{rows:Entry[];update:(v:Entry[])=
      const done=result.result?.status==='completed';
      list=list.map(x=>x.item===id?{...x,done,hold:!done}:x);
      update(list);
-     if(!done){set(o=>({...o,[id]:{error:result.error||'Đối chiếu lịch sử Meta trước khi tiếp tục.'}}));break}
+     if(!done){
+      const failure=result.history?.[0];
+      const message=[result.result?.stage||failure?.stage,failure?.error_code?'Meta #'+failure.error_code:'',result.error||'Đối chiếu lịch sử Meta trước khi tiếp tục.'].filter(Boolean).join(' · ');
+      set(o=>({...o,[id]:{error:message}}));break
+     }
     }else set(o=>({...o,[id]:result}));
    }
   }finally{lock(false);busy.current=false;tell('')}
  }
  return <>
  <p>{summary.campaigns} chiến dịch · {summary.groups} nhóm · {rows.length} bài · {summary.budget.toLocaleString('vi-VN')} đ/ngày {summary.unknown?'(chưa đủ)':''}</p>
- <p>Chỉ gửi chiến dịch mới, ngân sách ngày, Messenger hoặc Doanh số Website. Cả 3 cấp đều tạm dừng. Mỗi phiên kiểm tra có hiệu lực 10 phút.</p>
+ <p>Chiến dịch mới · Ngân sách ngày · Kiểm tra quyền và tài nguyên trước khi gửi. Cả 3 cấp đều tạm dừng. Mỗi phiên kiểm tra có hiệu lực 10 phút.</p>
  <div className="mediaList">{rows.map(r=>{
  const c=checks[r.item],p=c?.plan;
  return <div key={r.item}><strong>{r.p.generatedAdName}</strong> · {c?.accountName} {r.p.adAccountIds[0]}
  <small>{r.p.generatedCampaignName} / {r.p.generatedAdsetName} · Trang {r.p.pageMetaId}</small>
  {r.done?'Đã tạo · Tạm dừng':c?.error||(r.hold?'Cần đối chiếu lịch sử, không tự gửi lại':c?.drive?(c.drive.selection?'Cần tải video lên Meta':'Meta đang xử lý video, kiểm tra lại sau'):issue(r.p)||'')}
  {r.p.metaResources.filter(x=>x.kind==='flows').map(x=><small key={x.id}>Luồng chào Meta · {x.name}</small>)}
- {p&&<details><summary>{p.mode==='sales'?'Website':'Messenger'} · {p.cbo?'CBO':'ABO'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} đ · Xem thiết lập gửi</summary>
- <p>{p.link} {p.event} {p.pixel} · {p.postId}</p><small className="break-all">{p.tags}</small><pre>{JSON.stringify({target:p.target,story:p.story,flow:p.flowId,utm:p.tags},null,2)}</pre></details>}</div>
+ {p&&<details><summary>{p.label||p.mode} · {p.cbo?'CBO':'ABO'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} đ · Xem thiết lập gửi</summary>
+ <p>{p.link} {p.event} {p.pixel} · {p.imageFormat||p.postId}</p><small className="break-all">{p.tags}</small><pre>{JSON.stringify({objective:p.objective,optimization:p.goal,destination:p.destination,promoted:p.promoted,frequency:p.frequency,clickDays:p.clickDays,target:p.target,story:p.story,flow:p.flowId,utm:p.tags},null,2)}</pre></details>}</div>
  })}</div>
  <div className="bar"><button disabled={!!progress||!pending.length} onClick={()=>run('review')}>Kiểm tra với Meta</button>
  {pending.some(r=>checks[r.item]?.drive?.selection)&&<button disabled={!!progress} onClick={()=>run('upload')}>Tải video còn thiếu lên Meta</button>}

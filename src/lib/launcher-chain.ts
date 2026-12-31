@@ -12,8 +12,8 @@ export function parents(plan:Stored['plan'],rows:Stored[]){
  requirePlan(!rows.some(r=>r.plan.batch.item===plan.batch.item),'Bài đã được tạo. Kiểm tra lịch sử.');
  const first=shared[0];
  if(!first)return {};
- const campaign=(p:Plan)=>[p.accountId,p.campaignName,p.mode,p.cbo,p.cbo?p.dailyBudgetMinor:null];
- const group=(p:Plan)=>[p.adsetName,p.target,p.pixel,p.event,p.pageId,p.dailyBudgetMinor];
+ const campaign=(p:Plan)=>[p.accountId,p.campaignName,p.objective,p.cbo,p.cbo?p.dailyBudgetMinor:null];
+ const group=(p:Plan)=>[p.mode,p.goal,p.promoted,p.frequency,p.clickDays,p.adsetName,p.target,p.pixel,p.event,p.pageId,p.dailyBudgetMinor];
  requirePlan(isDeepStrictEqual(campaign(plan),campaign(first.plan)),'Thiết lập chiến dịch đã thay đổi. Hãy nhân bản thành chiến dịch mới.');
  const match=shared.find(r=>r.plan.batch.group===plan.batch.group);
  requirePlan(!match||isDeepStrictEqual(group(plan),group(match.plan)),'Nhóm đã thay đổi. Hãy nhân bản nhóm mới.');

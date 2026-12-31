@@ -7,8 +7,8 @@ function nativeResult(ad:Raw){
  const {indicator,values}=ad.results[0]??{};
  if(!indicator||!Array.isArray(values))return;
  const code=String(indicator).replace(/^actions?:/,'');
- const labels:Record<string,string>={'onsite_conversion.lead_grouped':'Khách tiềm năng',estimated_ad_recallers:'Ghi nhớ ước tính','onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
- const objective=labels[code]||(/add_to_cart$/.test(code)?'Thêm vào giỏ':/\.lead$/.test(code)?'Khách tiềm năng':/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
+ const labels:Record<string,string>={mobile_app_install:'Cài đặt ứng dụng',omni_app_install:'Cài đặt ứng dụng',app_install:'Cài đặt ứng dụng','onsite_conversion.lead_grouped':'Khách tiềm năng',estimated_ad_recallers:'Ghi nhớ ước tính','onsite_conversion.messaging_conversation_started_7d':'Hội thoại','onsite_conversion.messaging_first_reply':'Phản hồi đầu tiên',link_click:'Nhấp liên kết',landing_page_view:'Xem trang đích',lead:'Khách tiềm năng',post_engagement:'Tương tác bài viết',reach:'Tiếp cận',impressions:'Hiển thị',video_view:'Xem 3 giây',video_thruplay_watched_actions:'ThruPlay'};
+ const objective=labels[code]||(/initiate[d]?_checkout$/.test(code)?'Bắt đầu thanh toán':/view_content$/.test(code)?'Xem nội dung':'')||(/add_to_cart$/.test(code)?'Thêm vào giỏ':/\.lead$/.test(code)?'Khách tiềm năng':/(^|[._])purchase$/.test(code)?'Mua hàng':/complete_registration$/.test(code)?'Đăng ký':code);
  const chosen=values.length===1?values:values.filter(x=>x.attribution_windows?.includes('default'));
  const v=chosen.length===1?chosen[0]?.value:null;
  return {objective,indicator:String(indicator),results:v!=null&&/^\d+(\.\d+)?$/.test(String(v))?Number(v):null};
@@ -16,11 +16,20 @@ function nativeResult(ad:Raw){
 export function reportLine(ad:Raw,product?:string){
  const r=readMetrics(ad,{},undefined);
  const opt=String(ad.optimization_goal||''),event=String(ad.custom_event_type||''),campaignGoal=String(ad.objective||'');
+ const action=(...keys:string[])=>{
+  if(!Array.isArray(ad.actions))return null;
+  for(const key of keys){
+   const v=ad.actions.find(x=>x?.action_type===key)?.value;
+   if(v!=null&&v!==''&&Number.isFinite(+v))return +v;
+  }
+  return null;
+ };
  const metrics:Record<string,[string,number|null]>={
+ APP_INSTALLS:['Cài đặt ứng dụng',action('omni_app_install','mobile_app_install','app_install')],
  REPLIES:['Hội thoại',r.messages],CONVERSATIONS:['Hội thoại',r.messages],LINK_CLICKS:['Nhấp liên kết',r.linkClicks],LANDING_PAGE_VIEWS:['Xem trang đích',r.landing],
  POST_ENGAGEMENT:['Tương tác bài viết',r.engagement],LEAD_GENERATION:['Khách tiềm năng',r.leads],REACH:['Tiếp cận',r.reach],IMPRESSIONS:['Hiển thị',r.impressions],THRUPLAY:['ThruPlay',r.thruplay],VIDEO_VIEWS:['Xem 3 giây',r.views]};
  const cart=Array.isArray(ad.actions)?['offsite_conversion.fb_pixel_add_to_cart','add_to_cart','omni_add_to_cart'].map(k=>(ad.actions as any[]).find(a=>a.action_type===k)?.value).find(v=>v!=null):null;
- const events:typeof metrics={ADD_TO_CART:['Thêm vào giỏ',cart!=null&&Number.isFinite(+cart)?+cart:null],PURCHASE:['Mua hàng',r.purchases],LEAD:metrics.LEAD_GENERATION,COMPLETE_REGISTRATION:['Đăng ký',r.registrations]};
+ const events:typeof metrics={INITIATED_CHECKOUT:['Bắt đầu thanh toán',action('offsite_conversion.fb_pixel_initiate_checkout','initiate_checkout','omni_initiated_checkout')],CONTENT_VIEW:['Xem nội dung',action('offsite_conversion.fb_pixel_view_content','view_content','omni_view_content')],ADD_TO_CART:['Thêm vào giỏ',cart!=null&&Number.isFinite(+cart)?+cart:null],PURCHASE:['Mua hàng',r.purchases],LEAD:metrics.LEAD_GENERATION,COMPLETE_REGISTRATION:['Đăng ký',r.registrations]};
  const selected=Object.hasOwn(metrics,opt)?metrics[opt]:['','OFFSITE_CONVERSIONS','VALUE','QUALITY_LEAD','CONVERSIONS'].includes(opt)&&Object.hasOwn(events,event)?events[event]:undefined;
  const native=nativeResult(ad);
  const incompatible=ad.destination_type==='WEBSITE'&&opt==='CONVERSATIONS';

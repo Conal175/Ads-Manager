@@ -6,6 +6,7 @@ import {PersonalTemplates} from '@/components/launcher/PersonalTemplates';
 
 import "./launcher.css";
 import {MetaSubmit} from "@/components/launcher/MetaSubmit";
+import {ctas,imageProblem,isImage,destinations,setupProblem,strategy} from '@/lib/launcher-options';
 import {salesErrors} from "@/lib/paused-plan";
 
 import {ScopedPicker} from "@/components/launcher/ScopedPicker";
@@ -116,6 +117,17 @@ function LauncherInner() {
   const [loading, setLoading] = useState(true);
 
   const [productCode, setProductCode] = useState("");
+  useEffect(()=>{
+    if(!productsList.length)return;
+    let recent='';
+    try{recent=localStorage.getItem('launcher:product')||''}catch{}
+    if(!productCode&&!draftDirty){
+      const chosen=productsList.length===1?productsList[0]:productsList.find(x=>x.code===recent);
+      if(chosen)setProductCode(chosen.code);
+    }else if(productCode&&productsList.some(x=>x.code===productCode)){
+      try{localStorage.setItem('launcher:product',productCode)}catch{}
+    }
+  },[productsList,productCode,draftDirty]);
   const [objective, setObjective] = useState<LauncherObjective>("OUTCOME_ENGAGEMENT");
   const [multiAccountIds, setMultiAccountIds] = useState<string[]>([]);
   const adAccountMetaId = multiAccountIds[0] || "";
@@ -131,7 +143,7 @@ function LauncherInner() {
   const [headline, setHeadline] = useState("");
   const [ctaType, setCtaType] = useState("SEND_MESSAGE");
   const [dailyBudget, setDailyBudget] = useState(0);
-  const [advancedSettings, setAdvancedSettings] = useState(()=>quickDefaults());
+  const [advancedSettings, setAdvancedSettings] = useState(()=>({...quickDefaults(),placementMode:'manual',placements:'facebook',devices:'mobile'}));
 
   const [preflightChecks, setPreflightChecks] = useState<PreflightCheckItem[]>(
     []
@@ -290,14 +302,18 @@ function LauncherInner() {
     ? {...advancedSettings,locations:'',ageMin:'',ageMax:'',genders:''}
     : advancedSettings;
   const advancedIssues = getAdvancedDraftIssues(reviewSettings, flowType, objective);
-  const stepChecks: PreflightCheckItem[] = preflightChecks.filter(c=>c.id!=='target_missing'||(!allScoped&&!advancedSettings.locations));
+  const image=flowType!=='flow2_post_id'&&isImage(advancedSettings);
+  const stepChecks: PreflightCheckItem[] = preflightChecks.filter(c=>!image||c.field!=='creativeId').filter(c=>c.id!=='target_missing'||(!allScoped&&!advancedSettings.locations));
   if(audienceSelections.length&&!allScoped)stepChecks.push({id:'missing_scope',field:'targetPresetCodes',level:'error',title:'Thiếu đối tượng',detail:'Chọn đối tượng cho từng tài khoản hoặc dùng mẫu chung.'});
-  if(flowType!=='flow2_post_id' && selectedCreative?.product && productCode && selectedCreative.product.code!==productCode)
+  if(!image&&flowType!=='flow2_post_id' && selectedCreative?.product && productCode && selectedCreative.product.code!==productCode)
     stepChecks.push({id:'productMismatch',field:'creativeId',level:'error',title:'Video khác sản phẩm',detail:'Chọn lại sản phẩm hoặc video trước khi sử dụng.'});
   if(flowType==='flow2_post_id' && pageMetaId && effectiveObjectStoryId.includes('_') && effectiveObjectStoryId.split('_')[0]!==pageMetaId)
     stepChecks.push({id:'pageMismatch',field:'effectiveObjectStoryId',level:'error',title:'Bài viết khác Trang',detail:'Kiểm tra lại Page và Post ID.'});
-  if(objective==='OUTCOME_SALES'&&advancedSettings.destinationType==='website'){
-    for(const i of salesErrors(advancedSettings))if(!advancedIssues.some(x=>x.field===i.field))stepChecks.push({field:i.field,id:'web-'+i.field,level:'error',title:'Doanh số website',detail:i.message});
+  const problem=(image&&imageProblem(advancedSettings,accounts.length===1?accounts[0]:''))||setupProblem(objective,advancedSettings);
+  if(flowType!=='flow2_post_id'&&!ctas(advancedSettings.destinationType,objective).includes(ctaType))stepChecks.push({id:'goal-cta',field:'ctaType',level:'error',title:'Nút hành động',detail:'Chọn lại nút theo đích đến.'});
+  if(problem)stepChecks.push({id:'goal-setup',field:'destinationType',level:'error',title:'Cấu hình nhóm',detail:problem});
+  if(advancedSettings.destinationType==='website'){
+    for(const i of salesErrors(advancedSettings,strategy(objective,advancedSettings)?.goal==="OFFSITE_CONVERSIONS"))if(!advancedIssues.some(x=>x.field===i.field))stepChecks.push({field:i.field,id:'web-'+i.field,level:'error',title:'Website',detail:i.message});
     if(flowType!=='flow2_post_id'&&ctaType==='SEND_MESSAGE')stepChecks.push({field:'ctaType',id:'web-cta',level:'error',title:'Nút cho website',detail:'Chọn Mua ngay hoặc Tìm hiểu thêm.'});
   }
   const reviewChecks=[...stepChecks];
@@ -328,11 +344,11 @@ function LauncherInner() {
   const nameCreative = flowType === "flow2_post_id"
     ? creativesList.find((c) => c.id === postCreativeId)
     : eligibleCreative;
-  const generatedAdName = advancedSettings.adName.trim() || (videoActive?productCode+'_Video_'+advancedSettings.metaVideoId:flowType==='flow2_post_id'?productCode+'_Post_'+effectiveObjectStoryId:'') || (nameCreative
+  const generatedAdName = advancedSettings.adName.trim() || (image?productCode+'_'+advancedSettings.creativeFormat+'_'+advancedSettings.imageHashes.slice(0,8):videoActive?productCode+'_Video_'+advancedSettings.metaVideoId:flowType==='flow2_post_id'?productCode+'_Post_'+effectiveObjectStoryId:'') || (nameCreative
     ? mediaAdName(productCode, nameCreative.creativeCode, nameCreative.mediaType, nameCreative.fileName) ?? "Chưa xác định được tên quảng cáo từ file Drive"
     : "Chọn media có tên file Drive để tạo tên quảng cáo");
 
-  const mediaCode=flowType==='flow2_post_id'?nameCreative?.creativeCode||effectiveObjectStoryId:videoActive?advancedSettings.metaVideoId:nameCreative?.creativeCode;
+  const mediaCode=image?advancedSettings.imageHashes.slice(0,12):flowType==='flow2_post_id'?nameCreative?.creativeCode||effectiveObjectStoryId:videoActive?advancedSettings.metaVideoId:nameCreative?.creativeCode;
   const buildPayload = useCallback(() => {
     const prod = productsList.find((p) => p.code === productCode);
     return {
@@ -435,6 +451,30 @@ function LauncherInner() {
     setTranslatedError(null);setLaunchSteps([]);setMainTab("builder");
   };
 
+  const resumed=useRef(false);
+  useEffect(()=>{
+    if(resumed.current||loading||recoveryState!=='ready'||draftDirty||editSignal||searchParams.toString()||autosave.state!=='choose'||!autosave.remote)return;
+    resumed.current=true;
+    const saved=autosave.restore();
+    if(saved){applyDraft(saved.flowType,saved);setBanner('Đã mở bản đang soạn · '+new Date(autosave.remote.updated_at).toLocaleString('vi-VN'))}
+  },[loading,recoveryState,autosave.state,autosave.remote,editSignal,draftDirty,searchParams]);
+  const initTemplate=useRef(false);
+  useEffect(()=>{
+    if(initTemplate.current||!productCode||loading||recoveryState!=='ready'||autosave.state!=='ready'||editSignal||draftDirty||board.length||searchParams.toString())return;
+    let id='';
+    try{id=localStorage.getItem('launcher:pinned:'+productCode)||''}catch{}
+    if(!id)return;
+    const controller=new AbortController();
+    fetch('/api/launcher/templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list'}),signal:controller.signal})
+     .then(res=>res.ok?res.json():null).then(data=>{
+       if(controller.signal.aborted||editRevision.current||initTemplate.current)return;
+       const match=data?.items?.find((x:{id:string})=>x.id===id);
+       if(!match||match.config.productCode!==productCode||match.config.templateScope&&match.config.templateScope!=='all')return;
+       initTemplate.current=true;
+       applyDraft(match.config.flowType,match.config);setTemplateLabel(match.name);
+     }).catch(()=>{});
+    return()=>controller.abort();
+  },[loading,recoveryState,autosave.state,productCode,editSignal,draftDirty,board.length,searchParams]);
   const preferenceKey=autosave.owner&&productCode?'launcher:last:'+autosave.owner+':'+productCode+':'+objective+':'+advancedSettings.destinationType:'';
   const [savedKey,refreshKey]=useState(0);
   const lastSetup=useMemo(()=>{
@@ -593,7 +633,7 @@ function LauncherInner() {
     if(product && preferred && templates.some(t=>t.code===preferred&&t.configJson?.productCode===product)
       && window.confirm("Dùng mẫu mặc định của sản phẩm này? Cấu hình và ngân sách hiện tại sẽ thay đổi."))applyTemplate(preferred,true);
     if(product && selectedCreative?.product && selectedCreative.product.code!==product)setCreativeId("");
-    setAdvancedSettings(s=>({...s,metaVideoId:'',videoAccount:''}));setProductCode(product);markEdited();
+    setAdvancedSettings(s=>({...s,metaVideoId:'',videoAccount:'',imageAccount:'',imageHashes:''}));setProductCode(product);markEdited();
   }
   async function saveTemplate(name:string){
     if(!productCode||!name || !window.confirm("Lưu mẫu dùng chung cho sản phẩm "+productCode+"? Người có quyền xem mẫu sẽ thấy cấu hình này."))return false;
@@ -650,7 +690,7 @@ function LauncherInner() {
       </header>
 
       <details className="rounded-xl border bg-white px-4 py-2 text-sm space-y-2">
-        <summary className="cursor-pointer text-slate-600"><Lock className="inline h-4 w-4" /> Lưu nháp trên web · Gửi Meta sau xác nhận <span className="sm:float-right max-sm:block">Dữ liệu đã lưu trên web</span></summary>
+        <summary className="cursor-pointer text-slate-600"><Lock className="inline h-4 w-4" /> Dữ liệu và lịch sử · Chỉ gửi Meta khi xác nhận</summary>
         <p>Đang dùng {productsList.length} sản phẩm · {creativesList.length} media · {adAccounts.length} tài khoản · {fanpages.length} Fanpage · {postsList.length} bài viết · {presetsList.length} mẫu đã lưu. Đây là số lượng đã lưu, không bao gồm danh sách Meta vừa tải; dữ liệu có thể chưa mới.</p>
         <button type="button" disabled={loading} onClick={() => { setLoading(true); void loadAll(); }} className="rounded-lg border p-2 disabled:opacity-50" aria-label="Làm mới dữ liệu đã lưu" title="Làm mới dữ liệu đã lưu"><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}/></button>
         <p className="text-xs text-slate-500">Làm mới chỉ đọc dữ liệu ứng dụng; không đồng bộ hay tạo quảng cáo trên Meta.</p>
@@ -663,14 +703,14 @@ function LauncherInner() {
 
       {recoveryState === "prompt" && recovery && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-2">
         <p>Có bản khôi phục tạm trong tab này ({new Date(recovery.savedAt).toLocaleString('vi-VN')}). Đây không phải bản nháp đã lưu trên máy chủ. Khôi phục sẽ thay thế biểu mẫu hiện tại.</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { if (!window.confirm('Thay biểu mẫu hiện tại bằng bản khôi phục tạm?')) return; applyDraft(recovery.flowType, recovery.payload); setRecovery(null); markEdited(); setRecoveryState('ready'); }}>Khôi phục</button>
+        <div className="flex flex-wrap gap-2"><button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { if (!window.confirm('Dùng bản khôi phục trong tab và tự lưu thay bản đang soạn trên máy chủ?')) return; applyDraft(recovery.flowType, recovery.payload); if(autosave.state==='choose')autosave.keep(); setRecovery(null); markEdited(); setRecoveryState('ready'); }}>Khôi phục</button>
         <button type="button" className="rounded border bg-white px-3 py-2" onClick={() => { try { sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY); setRecovery(null); setRecoveryState('ready'); } catch { setRecoveryState('unavailable'); } }}>Bỏ bản khôi phục</button></div>
       </div>}
-      {autosave.state === 'choose' && autosave.remote && <div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm space-y-2">
+      {recoveryState!=='prompt' && autosave.state === 'choose' && autosave.remote && <div role="status" className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm space-y-2">
         <p>Có bản đang soạn ({new Date(autosave.remote.updated_at).toLocaleString('vi-VN')}). Chọn bản để bật tự lưu.</p>
-        <div className="flex flex-wrap gap-2"><button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Tiếp tục bản đang soạn</button>
-        <button type="button" disabled={recoveryState==='prompt'} className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu?'))return;autosave.keep();markEdited();}}>Dùng biểu mẫu hiện tại</button></div>
-        {recoveryState==='prompt'&&<p>Hãy xử lý bản khôi phục trong tab trước.</p>}
+        <div className="flex flex-wrap gap-2"><button type="button" className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Thay biểu mẫu hiện tại bằng bản tự lưu?'))return;const payload=autosave.restore();if(payload){applyDraft(payload.flowType,payload);setRecoveryDirty(false);try {sessionStorage.removeItem(LAUNCHER_RECOVERY_KEY);}catch{setRecoveryState('unavailable');}setDraftDirty(false);setSaveState('saved');}}}>Tiếp tục bản đang soạn</button>
+        <button type="button" className="rounded border bg-white px-3 py-2 disabled:opacity-50" onClick={()=>{if(!window.confirm('Giữ biểu mẫu hiện tại và cập nhật bản tự lưu?'))return;autosave.keep();markEdited();}}>Dùng biểu mẫu hiện tại</button></div>
+
       </div>}
       {(autosave.state==='conflict'||autosave.state==='unknown'||autosave.state==='unavailable') && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p>{autosave.state==='conflict'?'Bản tự lưu đã thay đổi ở tab khác. Tạm dừng lưu để tránh ghi đè.':autosave.state==='unknown'?'Chưa rõ máy chủ đã lưu hay chưa. Không tự gửi lại.':'Không thể tải hoặc lưu bản tự động trên máy chủ.'}</p><button type="button" className="mt-2 rounded border bg-white px-3 py-2" onClick={()=>void autosave.load()}>Đối chiếu bản máy chủ</button><p className="mt-1 text-xs">Bạn vẫn có thể dùng Lưu nháp thủ công; bản khôi phục trong tab chỉ là dự phòng.</p></div>}
       {recoveryState === "unavailable" && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Không thể lưu bản khôi phục trong tab. Hãy dùng nút Lưu nháp; kiểm tra quyền lưu trữ của trình duyệt.</p>}
@@ -687,7 +727,7 @@ function LauncherInner() {
               const current=buildPayload();
               if(c.productCode!==current.productCode||c.adAccountIds.join(',')!==accounts.join(',')){window.alert('Chọn cùng tài khoản và sản phẩm trước khi dùng mẫu từng cấp.');return}
               const level=c.templateScope as Level;
-              const source={...current,...c,flowType:current.flowType,creativeId:current.creativeId,advancedSettings:{...c.advancedSettings,metaVideoId:current.advancedSettings.metaVideoId,videoAccount:current.advancedSettings.videoAccount},metaResources:[...c.metaResources.filter(x=>x.kind!=='videos'),...current.metaResources.filter(x=>x.kind==='videos')]};
+              const source={...current,...c,flowType:current.flowType,creativeId:current.creativeId,advancedSettings:{...c.advancedSettings,imageAccount:current.advancedSettings.imageAccount,imageHashes:current.advancedSettings.imageHashes,creativeFormat:current.advancedSettings.creativeFormat,metaVideoId:current.advancedSettings.metaVideoId,videoAccount:current.advancedSettings.videoAccount},metaResources:[...c.metaResources.filter(x=>x.kind!=='videos'),...current.metaResources.filter(x=>x.kind==='videos')]};
               const next=changeScope([{campaign:'current',group:'current',item:'current',p:current}],level,'current',source)[0].p;
               applyDraft(next.flowType,next);
             }else applyDraft(c.flowType,c);
@@ -703,9 +743,7 @@ function LauncherInner() {
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
           onChangeAdvancedSettings={value=>{markEdited();
-            if(value.destinationType!==advancedSettings.destinationType&&value.destinationType==='website'&&objective==='OUTCOME_SALES'){
-              setCtaType('SHOP_NOW');setAdvancedSettings({...value,conversionEvent:value.conversionEvent||'Purchase',optimization:'Lượt chuyển đổi'});return;
-            }
+            if(value.destinationType!==advancedSettings.destinationType)setResources(old=>old.filter(x=>x.kind!=='flows'&&x.kind!=='greetings'));
             setAdvancedSettings(value);}}
           copiesPanel={<AdDraftCopies getSource={buildPayload} creatives={creativesList} posts={postsList} onSaved={loadAll} onBusyChange={setCopySaving}/>}
           campaignMode={advancedSettings.campaignMode}
@@ -729,7 +767,7 @@ function LauncherInner() {
             productCode={productCode}
             onChangeProductCode={selectProduct}
             objective={objective}
-            onChangeObjective={value=>{markEdited();setObjective(value);setTemplateLabel(value==='OUTCOME_SALES'?'Chuyển đổi Website':value==='OUTCOME_ENGAGEMENT'?'Messenger':'Chỉ lưu nháp')}}
+            onChangeObjective={value=>{markEdited();setObjective(value);setTemplateLabel('Tùy chỉnh')}}
             dailyBudget={dailyBudget}
             onChangeDailyBudget={value=>{markEdited();setDailyBudget(value);}}
             adAccounts={liveAccounts ?? adAccounts}
@@ -747,7 +785,7 @@ function LauncherInner() {
             fanpages={livePages ?? fanpages}
             pageMetaId={pageMetaId}
             onChangePageMetaId={id=>{markEdited();
-              if (id !== pageMetaId) {setEffectiveObjectStoryId("");setResources(old=>old.filter(x=>x.kind==="audiences"));}
+              if (id !== pageMetaId) {setAdvancedSettings(s=>({...s,formId:''}));setEffectiveObjectStoryId("");setResources(old=>old.filter(x=>x.kind==="audiences"));}
               setPageMetaId(id);
             }}
             ctaType={ctaType}
@@ -789,11 +827,12 @@ function LauncherInner() {
         <details id="ad-review" className="scroll-mt-4 rounded-xl border border-slate-200 bg-white p-5"><summary className="cursor-pointer font-semibold">Chi tiết cấu hình</summary><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">{[
           ['Tài khoản',accounts.map(accountLabel).join(', ')],
           ['Fanpage',(livePages??fanpages).find(x=>x.metaId===pageMetaId)?.name||pageMetaId],
-          ['Mục tiêu',messenger?'Messenger':advancedSettings.destinationType==='website'?'Website · '+advancedSettings.conversionEvent:objective],
+          ['Mục tiêu',destinations[advancedSettings.destinationType]+' · '+advancedSettings.optimization],
+          ['Vị trí',advancedSettings.placementMode==='manual'?'Facebook · Di động · '+advancedSettings.placements:'Tự động / Theo đối tượng'],
           ['Ngân sách', (advancedSettings.budgetLevel==='campaign'?advancedSettings.budgetAmount:lifetimeGroup?advancedSettings.groupTotal:dailyBudget)+' ₫'+(lifetimeGroup||advancedSettings.budgetLevel==='campaign'&&advancedSettings.budgetType==='lifetime'?' trọn đời':'/ngày')],
           ...activeResources.map(x=>[x.kind==='audiences'?'Đối tượng · '+accountLabel(x.account):'Luồng chào Meta',x.name]),
           ...(audienceSelections.length?[]:[['Đối tượng',selectedTargetCodes.join(', ')||[advancedSettings.locations,advancedSettings.ageMin||18,advancedSettings.ageMax||65].join(' · ')]]),
-          [flowType==='flow2_post_id'?'Post ID':'Video',flowType==='flow2_post_id'?effectiveObjectStoryId:videoActive?advancedSettings.metaVideoId:eligibleCreative?.fileName],
+          [image?'Ảnh':flowType==='flow2_post_id'?'Post ID':'Video',image?advancedSettings.imageHashes:flowType==='flow2_post_id'?effectiveObjectStoryId:videoActive?advancedSettings.metaVideoId:eligibleCreative?.fileName],
         ].map(([label,value])=><div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value||'Chưa thiết lập'}</dd></div>)}</dl></details>
             <div id="launcher-checks" tabIndex={-1} className="scroll-mt-5"><PreflightAndNamingPanel
               generatedCampaignName={generatedCampaignName}

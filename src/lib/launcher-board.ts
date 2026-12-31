@@ -1,3 +1,4 @@
+import {ctas,imageProblem,isImage,setupProblem} from './launcher-options';
 import type {CreativeDTO} from '../types/domain';
 import type {Resource} from './launcher-resources';
 import {restoreLauncherSettings} from './launcher-settings';
@@ -25,7 +26,7 @@ export function totals(rows:Entry[]){
 }
 export function mediaDraft(p:Draft,m:CreativeDTO):Draft{
  return {...p,mediaCode:m.creativeCode,creativeId:m.id,flowType:'flow1_drive',effectiveObjectStoryId:'',generatedAdName:m.creativeCode,
- metaResources:p.metaResources.filter(x=>x.kind!=='videos'),advancedSettings:{...p.advancedSettings,metaVideoId:'',videoAccount:''}};
+ metaResources:p.metaResources.filter(x=>x.kind!=='videos'),advancedSettings:{...p.advancedSettings,metaVideoId:'',videoAccount:'',imageHashes:'',imageAccount:'',creativeFormat:''}};
 }
 export function distribute(base:Draft,media:CreativeDTO[],texts:string[],cross:boolean,perGroup:number,perCampaign:number){
  const rows:Entry[]=[];
@@ -57,10 +58,13 @@ export function issue(p:Draft){
  const s=p.advancedSettings;
  if(!p.productCode||!p.pageMetaId||!p.adAccountIds[0])return 'Thiếu sản phẩm, Trang hoặc tài khoản';
  if(s.campaignMode!=='new')return 'Chiến dịch có sẵn chỉ lưu nháp';
- if(!(p.objective==='OUTCOME_SALES'&&s.destinationType==='website'||p.objective==='OUTCOME_ENGAGEMENT'&&s.destinationType==='messaging'))return 'Mục tiêu chỉ lưu nháp';
- if(s.specialCategories||s.spendingLimit||s.devices||s.attribution||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId||s.placements||s.placementMode==='manual')return 'Thiết lập nâng cao chỉ lưu nháp';
+ const problem=setupProblem(p.objective,s);
+ if(problem)return problem;
+ if(s.specialCategories||s.spendingLimit||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId)return 'Thiết lập nâng cao chỉ lưu nháp';
  if(s.startTime||s.endTime||totals([{campaign:'',group:'',item:'',p}]).unknown)return 'Kiểm tra lịch và ngân sách ngày';
  if(p.flowType==='flow2_post_id')return p.effectiveObjectStoryId?'':'Thiếu Post ID';
+ if(p.ctaType&&!ctas(s.destinationType,p.objective).includes(String(p.ctaType)))return 'Nút hành động không phù hợp với đích đến';
+ if(isImage(s))return imageProblem(s,single(p.adAccountIds[0]))||(!p.primaryText.trim()?'Thiếu nội dung':'');
  return !(p.creativeId||s.metaVideoId)?'Thiếu video':!p.primaryText.trim()?'Thiếu nội dung':'';
 }
 export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
@@ -74,7 +78,7 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
  item:['mediaCode','creativeId','flowType','primaryText','headline','ctaType','copyVersion','effectiveObjectStoryId','messagePresetCode','inactiveSourceInputs']
  };
  const campaign=['campaignMode','campaignId','campaignAccountId','campaignName','specialCategories','budgetLevel','budgetType','budgetAmount','spendingLimit','buyingType'];
- const item=['metaVideoId','videoAccount','adName','description','creativeFormat','creativeNotes','instagramId','trackingUrl'];
+ const item=['enhancements','imageHashes','imageAccount','metaVideoId','videoAccount','adName','description','creativeFormat','creativeNotes','instagramId','trackingUrl'];
  return rows.map(row=>{
   if(row[level]!==key)return row;
   if(row.done||row.hold)throw Error('Đã gửi hoặc cần đối chiếu. Nhân bản để chỉnh sửa.');
@@ -86,8 +90,9 @@ export function changeScope(rows:Entry[],level:Level,key:string,draft:Draft){
   if(level==='item')next.advancedSettings.utmMode=draft.advancedSettings.utmMode;
   if(level==='campaign'&&(row.p.objective!==draft.objective||row.p.advancedSettings.destinationType!==draft.advancedSettings.destinationType)){
    next.ctaType=draft.ctaType;
-   for(const k of ['destinationType','messagingChannel','optimization','conversionEvent'] as const)next.advancedSettings[k]=draft.advancedSettings[k];
+   for(const k of ['destinationType','messagingChannel','optimization','conversionEvent','pixelOrDatasetId','destinationUrl','formId','appId','storeUrl','deepLink','frequencyDays','frequencyCount','attribution'] as const)next.advancedSettings[k]=draft.advancedSettings[k];
   }
+  if(level==='group'&&row.p.advancedSettings.destinationType!==draft.advancedSettings.destinationType)next.ctaType=draft.ctaType;
   if(level==='item'&&row.p.advancedSettings.destinationType!=='messaging')next.pageMetaId=draft.pageMetaId;
   const matches=(x:Resource)=>level==='item'?['videos','flows','greetings'].includes(x.kind):level==='group'&&['pixels','audiences'].includes(x.kind);
   next.metaResources=[...row.p.metaResources.filter(x=>!matches(x)),...draft.metaResources.filter(matches)];

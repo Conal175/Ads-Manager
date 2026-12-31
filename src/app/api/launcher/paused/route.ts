@@ -1,5 +1,6 @@
+import {isImage,setupProblem,strategy} from '@/lib/launcher-options';
 import {chainKeys,parents} from '@/lib/launcher-chain';
-import {createPageReader} from '@/lib/meta-pages';
+import {createPageReader,MetaPagesError} from '@/lib/meta-pages';
 import {prepareDriveVideo} from '@/services/launcher-drive';
 import {NextResponse} from 'next/server';
 import {authClient,sameOrigin} from '@/lib/auth/server';
@@ -37,7 +38,7 @@ export async function POST(req:Request){
    requirePlan(b.confirm==='PAUSED'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id),'Thiếu xác nhận tạm dừng.');
    const check=await pool.query("select plan from public.meta_post_ad_requests where id=$1 and actor_id=$2 and account_id=$3 and status='review' and expires_at>now()",[b.id,actor,account]);
    const plan=check.rows[0]?.plan;
-   requirePlan(plan&&plan.accountId===account&&['sales','messages'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
+   requirePlan(plan&&plan.accountId===account&&['sales','messages','social','form','app'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
    const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status='completed' and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
    const reused=plan.batch?parents(plan,prior):{};
    if(reused.campaign){
@@ -83,10 +84,35 @@ export async function POST(req:Request){
   requirePlan(Array.isArray(codes)&&codes.length<=1&&!(a&&codes.length),'Chọn một đối tượng duy nhất.');
   const target=a?(await find('saved_audiences','id,targeting',a.id)).targeting:codes.length?await preset(codes[0],'target'):null;
   requirePlan(!(codes.length||a)||target?.geo_locations,'Không đọc được nhắm chọn của mẫu. Chọn lại đối tượng.');
+  const problem=setupProblem(b.objective,s);
+  requirePlan(!problem,problem);
+  const route=strategy(b.objective,s);
+  if(route?.mode==='form'){
+   requirePlan(validId(page),'Chọn Fanpage hợp lệ.');
+   const dedicated=(!process.env.META_PAGE_ID||process.env.META_PAGE_ID===page)?process.env.META_PAGE_ACCESS_TOKEN?.trim():undefined;
+   const reader=await createPageReader(dedicated||process.env.META_READ_ACCESS_TOKEN||token,version,fetch,dedicated?page:undefined);
+   let cursor:string|undefined,active=false;
+   for(let i=0;i<10;i++){
+    const forms=await reader.leadForms(page,cursor);
+    if(Array.isArray(forms.data)&&parseResources(forms.data,'forms','',page).some(x=>x.id===s.formId)){active=true;break}
+    const next=forms.paging?.cursors?.after;
+    if(!forms.paging?.next||typeof next!=='string'||next===cursor)break;
+    cursor=next;
+   }
+   requirePlan(active,'Không tìm thấy mẫu đang hoạt động trên Trang trong 500 mẫu đầu.');
+  }
+  // Reject invalid settings before uploading any video.
+  makePlan({...b,advancedSettings:{...s,metaVideoId:s.metaVideoId||'1'}},account,cap,target,'preflight','');
+  if(route?.mode==='sales'&&route.goal==='OFFSITE_CONVERSIONS')await find('adspixels','id,name',s.pixelOrDatasetId);
   let thumbnail='';
   if(b.flowType!=='flow2_post_id'){
    const drive=b.flowType==='flow1_drive'||(b.flowType==='flow3_video_id'&&!s.metaVideoId&&b.creativeId);
-   if(drive){
+   if(isImage(s)){
+    const hashes=s.imageHashes.split(',');
+    const raw=await read('act_'+account+'/adimages','hash',{hashes:JSON.stringify(hashes),limit:'50'});
+    const known=new Set(Array.isArray(raw.data)?raw.data.map(x=>x.hash):[]);
+    requirePlan(hashes.every(h=>known.has(h)),'Ảnh không thuộc tài khoản hoặc đã bị xóa.');
+   }else if(drive){
     const prepared=await prepareDriveVideo({
      creativeId:b.creativeId,product:b.productCode,account,actor,token,version,
      raw:settings?.googleServiceAccountJson?.trim()||process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()||'',
@@ -122,12 +148,12 @@ export async function POST(req:Request){
   const plan=makePlan(b,account,cap,target,thumbnail,'');
   if(m?.kind==='flows'&&plan.story&&plan.mode==='messages')plan.flowId=m.id;
   if(b.batch)Object.assign(plan,{batch:chainKeys(b.batch)});
-  if(plan.pixel)await find('adspixels','id,name',plan.pixel);
+
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);
   return reply({id,plan,accountName:acc.name});
  }catch(e){
-  if(e instanceof PlanError||e instanceof MetaAdsError)return reply({error:e.message},400);
+  if(e instanceof MetaPagesError||e instanceof PlanError||e instanceof MetaAdsError)return reply({error:e.message},400);
   return reply({error:sending?'Chưa xác định kết quả. Đối chiếu lịch sử và Meta, không gửi lại.':'Không thể chuẩn bị giao dịch. Kiểm tra quyền, lịch sử và cấu hình máy chủ.'},502);
  }
 }

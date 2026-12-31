@@ -11,6 +11,7 @@ async function read(action:string){
  if(!res.ok)throw Error();return res.json();
 }
 export function BatchMedia({base,media,add}:{base:Draft;media:CreativeDTO[];add:(v:Entry[])=>void}){
+ const [titles,setTitles]=useState('');
  const [chosen,pick]=useState<number[]>([]),[query,search]=useState(''),[status,filter]=useState(''),[content,write]=useState(''),[cross,mix]=useState(false);
  const [per,divide]=useState(5),[groups,split]=useState(10),[account,setAccount]=useState(single(base.adAccountIds[0]||'')),[goal,choose]=useState('');
  const [records,set]=useState<(Row&{grade:string})[]>([]),[period,note]=useState('');
@@ -35,7 +36,8 @@ export function BatchMedia({base,media,add}:{base:Draft;media:CreativeDTO[];add:
  const texts=content.split(/\n\s*---\s*\n/).map(t=>t.trim()).filter(Boolean);
  const count=selected.length*(cross&&texts.length?texts.length:1)*base.adAccountIds.length;
  const plan=count>0&&count<=50&&Number.isInteger(per)&&Number.isInteger(groups)&&per>=1&&groups>=1?distribute(base,selected,texts,cross,per,groups):[];
- const rows=image?plan.map(r=>({...r,p:{...r.p,flowType:'flow2_post_id',creativeId:undefined,effectiveObjectStoryId:posts[r.p.creativeId!]||'',primaryText:'',headline:'',messagePresetCode:'',metaResources:r.p.metaResources.filter(t=>t.kind==='audiences'||t.kind==='pixels')}})):plan;
+ const headlines=titles.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const rows=image?plan.map(r=>({...r,p:{...r.p,flowType:'flow2_post_id',creativeId:undefined,effectiveObjectStoryId:posts[r.p.creativeId!]||'',primaryText:'',headline:'',messagePresetCode:'',metaResources:r.p.metaResources.filter(t=>t.kind==='audiences'||t.kind==='pixels')}})):headlines.length?plan.map((row,i)=>({...row,p:{...row.p,headline:headlines[i%headlines.length]}})):plan;
  const summary=totals(rows);
  return <>
  <div className="bar"><select aria-label="Định dạng" value={+image} onChange={e=>{mode(!!+e.target.value);pick([]);write('');mix(false)}}><option value="0">Video</option><option value="1">Ảnh · Bài có sẵn</option></select><input type="search"  placeholder="Tìm mã, tên, hook" value={query} onChange={e=>search(e.target.value)}/>
@@ -59,6 +61,7 @@ export function BatchMedia({base,media,add}:{base:Draft;media:CreativeDTO[];add:
  <div className="bar"><label>Bài/nhóm <input type="number" min="1" value={per} onChange={e=>divide(+e.target.value)}/></label>
  <label>Nhóm/chiến dịch <input type="number" min="1" value={groups} onChange={e=>split(+e.target.value)}/></label>
  <select disabled={image} value={+cross} onChange={e=>mix(!!+e.target.value)}><option value="0">Nội dung lần lượt</option><option value="1">Mọi tổ hợp</option></select></div>
+ <textarea hidden={image} placeholder="Tiêu đề lần lượt · mỗi dòng một tiêu đề, để trống để giữ tiêu đề gốc" value={titles} onChange={e=>setTitles(e.target.value)}/>
  <textarea hidden={image} placeholder="Giữ nội dung mẫu hoặc nhập các phiên bản cách nhau bằng một dòng ---" value={content} onChange={e=>write(e.target.value)}/>
  <div className="bar"><strong>{count>50?'Tối đa 50 bài/lần':summary.campaigns+' chiến dịch · '+summary.groups+' nhóm · '+rows.length+' bài · '+fmt(summary.budget)+' đ/ngày'+(summary.unknown?' (thiếu ngân sách)':'')}</strong>
  <button className="mint" disabled={!rows.length} onClick={()=>add(rows)}>Thêm vào bảng</button></div></>

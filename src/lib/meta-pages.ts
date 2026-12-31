@@ -70,6 +70,9 @@ export async function createPageReader(token:string, version:string, fetcher:typ
    return pageToken;
  }
  return {
+  async leadForms(pageId:string,after?:string){
+   return get(pageId+'/leadgen_forms',{fields:'id,name,status',limit:'50',...(after?{after}:{})},await tokenForPage(pageId));
+  },
   async welcomeFlows(pageId:string,after?:string){
    const pageToken=await tokenForPage(pageId);
    return get(`${pageId}/welcome_message_flows`,{limit:'50',...(after?{after}:{})},pageToken);

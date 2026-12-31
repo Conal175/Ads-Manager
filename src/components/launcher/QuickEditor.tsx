@@ -6,7 +6,10 @@ import {AccountCombobox} from './AccountCombobox';
 import {DriveVideoPreviewModal} from '../creatives/CreativeModals';
 import {videoReadyForAccounts} from '@/lib/launcher-account-selection';
 import {AdvancedSettingRows} from './AdvancedAdSettings';
-import {metaObjectives} from '@/lib/launcher-objectives';
+import {GoalSettings,ActionButton} from './GoalSettings';
+import {ScopedPicker} from './ScopedPicker';
+import {MetaImages} from './MetaImages';
+import {buttons,destinations,isImage} from '@/lib/launcher-options';
 import type {AdPresetDTO} from '@/types/domain';
 
 export type QuickOptions={
@@ -45,14 +48,9 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  const messenger=s.destinationType==='messaging'&&!post;
  const advanced=(keys:string[])=><table className="w-full"><tbody><AdvancedSettingRows settings={s} onChange={v=>change(v)} flowType={p.flowType} objective={p.objective} keys={keys}/></tbody></table>;
  const message=messenger?(p.messagePanel||<div><strong>Luồng chào Meta</strong><small>Chọn Fanpage để tải luồng chào.</small></div>):null;
- const goal=web&&p.objective==='OUTCOME_SALES'?'web':s.destinationType==='messaging'&&p.objective==='OUTCOME_ENGAGEMENT'&&['','messenger'].includes(s.messagingChannel.toLowerCase())?'message':p.objective;
- function selectGoal(value:string){
-  const website=value==='web',chat=value==='message';
-  p.onChangeObjective(website?'OUTCOME_SALES':chat?'OUTCOME_ENGAGEMENT':value as typeof p.objective);
-  change({destinationType:website?'website':chat?'messaging':'',messagingChannel:chat?'messenger':'',
-   optimization:website?'Lượt chuyển đổi':chat?'Cuộc trò chuyện':'',conversionEvent:website?s.conversionEvent||'CompleteRegistration':''});
-  p.onChangeCtaType(website?'SHOP_NOW':chat?'SEND_MESSAGE':'');
- }
+ const [format,setFormat]=useState('Bảng tin');
+ const image=isImage(s);
+ const pixel=!s.optimization||s.optimization==='Lượt chuyển đổi'||s.optimization==='Giá trị chuyển đổi';
  if(p.activeStep===5)return null;
  if(p.activeStep===3)return <section className="quick-card">
   <h2>Nội dung quảng cáo</h2>
@@ -61,6 +59,8 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    <div className="min-w-0 space-y-4">
    {post?<><label>Bài viết trên Trang<select value={savedPost?.effectiveObjectStoryId||''} onChange={e=>p.onChangeEffectiveObjectStoryId(e.target.value)}><option value="">Chọn bài đã lưu</option>{p.postsList.filter(x=>x.pageMetaId===p.pageMetaId).map(x=><option key={x.id} value={x.effectiveObjectStoryId}>{x.headline||x.primaryText.slice(0,55)||x.effectiveObjectStoryId}</option>)}</select></label>
    <label>Post ID<input placeholder="PageID_PostID" value={p.effectiveObjectStoryId} onChange={e=>p.onChangeEffectiveObjectStoryId(e.target.value.trim())}/></label>{p.metaPostsPanel}</>:<>
+   <div className="quick-switch">{[['','Video'],['image','Ảnh'],['carousel','Quay vòng']].map(([key,label])=><button type="button" key={label} aria-pressed={key===s.creativeFormat||!key&&!image} disabled={key==='carousel'&&!web} onClick={()=>{if(key!==s.creativeFormat)change({creativeFormat:key,imageHashes:'',imageAccount:''})}}>{label}</button>)}</div>
+   {image?<MetaImages key={p.multiAccountIds.join()} account={p.multiAccountIds.length===1?p.multiAccountIds[0].replace(/^act_/,''):''} s={s} change={change}/>:<>
    {p.videoPanel&&<details open={!!s.metaVideoId} className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-medium">Dùng video có sẵn trên Meta</summary>{p.videoPanel}</details>}
    <label>Video từ Drive<input type="search" placeholder="Tìm tên hoặc mã video" value={query} onChange={e=>{setQuery(e.target.value);setLimit(12);}}/></label>
    <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto sm:grid-cols-3">
@@ -70,16 +70,25 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
    {!videos.length&&!s.metaVideoId&&<p className="col-span-full">Không có video phù hợp. Kiểm tra sản phẩm hoặc đồng bộ từ Thư viện nội dung.</p>}
    {videos.length>limit&&<button onClick={()=>setLimit(limit+12)}>Xem thêm</button>}</div>
    {selected?.product && p.productCode && selected.product.code!==p.productCode && <p role="alert">Video thuộc sản phẩm khác. Hãy chọn lại video.</p>}
+   </>}
    <label>Nội dung<textarea rows={4} value={p.primaryText} onChange={e=>p.onChangePrimaryText(e.target.value)}/></label>
    <label>Tiêu đề<input value={p.headline} onChange={e=>p.onChangeHeadline(e.target.value)}/></label>
-   <label>Nút hành động<select value={p.ctaType} onChange={e=>p.onChangeCtaType(e.target.value)}><option value="">Chọn nút</option>{web?<><option value="SHOP_NOW">Mua ngay</option><option value="LEARN_MORE">Tìm hiểu thêm</option><option value="ORDER_NOW">Đặt ngay</option><option value="SIGN_UP">Đăng ký</option></>:<option value="SEND_MESSAGE">Gửi tin nhắn</option>}</select></label>
+   <label>Cải thiện nội dung tiêu chuẩn<select value={s.enhancements} onChange={e=>change({enhancements:e.target.value})}><option value="">Theo mặc định của Meta</option><option value="off">Yêu cầu tắt trên Meta</option></select></label>
+   <ActionButton destination={s.destinationType} objective={p.objective} value={p.ctaType} onChange={p.onChangeCtaType}/>
+   {web&&<label>URL trang web<input type="url" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label>}
+   {message}
+   {s.destinationType==='instant_form'&&p.pageMetaId&&<ScopedPicker key={p.pageMetaId} kind="forms" label="Mẫu tức thì của Fanpage" page={p.pageMetaId} selected={s.formId?{kind:'forms',page:p.pageMetaId,account:'',id:s.formId,name:s.formId,text:''}:undefined} onSelect={item=>change({formId:item?.id||''})}/>}
    </>}
    <details><summary>Thiết lập nâng cao của bài</summary>{!post&&<label>Phiên bản nội dung<input value={p.copyVersion} onChange={e=>p.onChangeCopyVersion(e.target.value)}/></label>}{advanced(['adName','description'])}</details>
    </div>
    <div className="self-start overflow-hidden rounded-xl border border-slate-200 bg-white">
-   <div className="p-4"><small>Mô phỏng bảng tin</small><h3 className="font-semibold">{page?.name||p.pageMetaId||'Chưa chọn Fanpage'}</h3><p className="mt-3 whitespace-pre-wrap">{post?savedPost?.primaryText||p.effectiveObjectStoryId:p.primaryText}</p></div>
-   {!post&&<button className="block w-full bg-slate-100 p-5" disabled={!selected?.driveFileId} onClick={()=>setPreview(true)}>{s.metaVideoId?'Video Meta · '+s.metaVideoId:selected?'▶ '+selected.fileName:'Chưa chọn video'}</button>}
-   <div className="flex flex-wrap justify-between gap-2 p-4"><b>{post?savedPost?.headline:p.headline}</b><span>{post?savedPost?.ctaType:({SEND_MESSAGE:'Gửi tin nhắn',SHOP_NOW:'Mua ngay',LEARN_MORE:'Tìm hiểu thêm'} as Record<string,string>)[p.ctaType]}</span></div>
+   <div className="p-4"><small>{destinations[s.destinationType]} · {s.optimization}</small>
+    <select aria-label="Mô phỏng bảng tin và vị trí khác" value={format} onChange={e=>setFormat(e.target.value)}>{['Bảng tin','Reels','Tin'].map(v=><option key={v}>{v}</option>)}</select>
+    {format!=='Bảng tin'&&<small>Kiểm tra khung dọc 9:16 và vùng chữ trước khi gửi.</small>}
+    {!post&&!image&&selected?.thumbnailUrl?.startsWith('https://')&&<img alt="Mô phỏng bố cục" referrerPolicy="no-referrer" className="w-full rounded-lg object-cover" style={{aspectRatio:format==='Bảng tin'?'4 / 5':'9 / 16'}} src={selected.thumbnailUrl}/>}<h3 className="font-semibold">{page?.name||p.pageMetaId||'Chưa chọn Fanpage'}</h3><p className="mt-3 whitespace-pre-wrap">{post?savedPost?.primaryText||p.effectiveObjectStoryId:p.primaryText}</p></div>
+   {!post&&image&&<small>{s.imageHashes?s.imageHashes.split(',').length:0} ảnh đã chọn · Xem trong thư viện</small>}
+   {!post&&!image&&<button className="block w-full bg-slate-100 p-5" disabled={!selected?.driveFileId} onClick={()=>setPreview(true)}>{s.metaVideoId?'Video Meta · '+s.metaVideoId:selected?'▶ '+selected.fileName:'Chưa chọn video'}</button>}
+   <div className="flex flex-wrap justify-between gap-2 p-4"><b>{post?savedPost?.headline:p.headline}</b><span>{post?savedPost?.ctaType:buttons[p.ctaType]}</span></div>
    </div>
   </div>
   {preview&&<DriveVideoPreviewModal creative={selected||null} onClose={()=>setPreview(false)}/>}
@@ -87,21 +96,18 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  return <section className="quick-card">
   <h2>Cấu hình chiến dịch</h2>
   <div className="quick-grid">
-   <label>Sản phẩm<select id="draft-product" value={p.productCode} onChange={e=>p.onChangeProductCode(e.target.value)}><option value="">Chọn sản phẩm</option>{p.productsList.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>
+   {p.productsList.length===1&&p.productsList[0].code===p.productCode?<div><small>Sản phẩm</small><strong>{p.productsList[0].name}</strong></div>:<label>Sản phẩm · tự ghi nhớ<select id="draft-product" value={p.productCode} onChange={e=>p.onChangeProductCode(e.target.value)}><option value="">Chọn sản phẩm</option>{p.productsList.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>}
    <div><strong>Tài khoản quảng cáo</strong><AccountCombobox accounts={p.adAccounts} value="" onChange={p.onChangeAdAccountMetaId}/><div className="flex flex-wrap gap-1">{p.multiAccountIds.map(id=><button key={id} className="rounded bg-blue-50 px-2 py-1 text-xs" onClick={()=>p.onToggleMultiAccount(id)}>{p.adAccounts.find(x=>x.metaId.replace(/^act_/,'')===id.replace(/^act_/,''))?.name||id} ×</button>)}</div></div>
    <label>Fanpage<select id="draft-page" value={p.pageMetaId} onChange={e=>p.onChangePageMetaId(e.target.value)}><option value="">Chọn Trang</option>{!page&&p.pageMetaId&&<option value={p.pageMetaId}>{p.pageMetaId} · cần xác minh</option>}{p.fanpages.map(x=><option key={x.metaId} value={x.metaId}>{x.name}</option>)}</select></label>
-   <label>Mục tiêu quảng cáo<select id="draft-destination" value={goal} onChange={e=>selectGoal(e.target.value)}>
-   <option value="message">Tin nhắn · Messenger</option><option value="web">Chuyển đổi · Website</option>
-   {metaObjectives.filter(([id])=>!['OUTCOME_SALES','OUTCOME_ENGAGEMENT'].includes(id)||id===goal).map(([id,name])=><option key={id} value={id}>{name} · Chỉ lưu nháp</option>)}
-   {!['web','message'].includes(goal)&&!metaObjectives.some(([id])=>id===goal)&&<option value={goal}>Chọn lại mục tiêu</option>}</select></label>
+   <GoalSettings s={s} objective={p.objective} update={(next,o,cta)=>{if(o!==p.objective)p.onChangeObjective(o);change(next);if(cta)p.onChangeCtaType(cta)}}/>
    <label>Ngân sách<select id="ad-setting-budgetLevel" value={s.budgetLevel} onChange={e=>change({budgetLevel:e.target.value,budgetType:s.budgetType||'daily'})}><option value="">Chọn cấp</option><option value="adset">Theo nhóm (ABO)</option><option value="campaign">Theo chiến dịch (CBO)</option></select></label>
    <label>{lifetime?'Trọn đời':'Hằng ngày'} · VNĐ<input id={campaign?'ad-setting-budgetAmount':'draft-budget'} type="number"  min="1" value={amount} placeholder="Nhập ngân sách" onChange={e=>campaign?change({budgetAmount:e.target.value}):lifetime?change({groupTotal:e.target.value}):p.onChangeDailyBudget(Number(e.target.value))}/></label>
    <div><label>Mẫu đối tượng<select id="draft-targets" value={q.audienceName?'__meta':p.selectedTargetCodes[0]||''} onChange={e=>q.targets(e.target.value?[e.target.value]:[])}><option value="">Broad · Không dùng mẫu</option>{q.audienceName&&<option disabled value="__meta">{q.audienceName}</option>}{p.targetPresets.map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select></label>
    {q.audienceName||p.selectedTargetCodes.length?null:<small>{s.locations||'Chưa chọn quốc gia'} · {s.ageMin||18}–{s.ageMax||65} · {s.genders==='women'?'Nữ':s.genders==='men'?'Nam':'Tất cả'}</small>}
    <details><summary>Đối tượng đã lưu trên Meta</summary>{p.audiencePanel||<small>Chọn tài khoản trước.</small>}</details></div>
-   {message}
-   {s.destinationType==='website'&&<><label>Website<input type="url" placeholder="https://…" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label><div>{p.pixelPanel}<details open={!p.pixelPanel} className="mt-1"><summary className="cursor-pointer">Nhập ID Pixel thủ công</summary><label>Pixel / Dataset<input inputMode="numeric" value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value.trim()})}/></label></details></div>
-   <label>Sự kiện chuyển đổi<select value={s.conversionEvent} onChange={e=>change({conversionEvent:e.target.value})}><option value="">Chọn sự kiện</option><option value="Purchase">Mua hàng</option><option value="AddToCart">Thêm vào giỏ</option><option value="InitiateCheckout">Bắt đầu thanh toán</option><option value="ViewContent">Xem nội dung</option><option value="Lead">Khách hàng tiềm năng</option><option value="CompleteRegistration">Hoàn tất đăng ký</option></select></label>
+   {messenger&&<small>Chọn Luồng chào Meta ở bước Nội dung.</small>}
+   {s.destinationType==='website'&&<><label>Website<input type="url" placeholder="https://…" value={s.destinationUrl} onChange={e=>change({destinationUrl:e.target.value})}/></label>{pixel&&<><div>{p.pixelPanel}<details open={!p.pixelPanel} className="mt-1"><summary className="cursor-pointer">Nhập ID Pixel thủ công</summary><label>Pixel / Dataset<input inputMode="numeric" value={s.pixelOrDatasetId} onChange={e=>change({pixelOrDatasetId:e.target.value.trim()})}/></label></details></div>
+   <label>Sự kiện chuyển đổi<select value={s.conversionEvent} onChange={e=>change({conversionEvent:e.target.value})}><option value="">Chọn sự kiện</option><option value="Purchase">Mua hàng</option><option value="AddToCart">Thêm vào giỏ</option><option value="InitiateCheckout">Bắt đầu thanh toán</option><option value="ViewContent">Xem nội dung</option><option value="Lead">Khách hàng tiềm năng</option><option value="CompleteRegistration">Hoàn tất đăng ký</option></select></label></>}
    <div className="sm:col-span-2">
     <div className="flex items-center justify-between gap-2">
      <label htmlFor="ad-setting-trackingUrl">Tham số UTM</label>
@@ -114,16 +120,16 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
     {mode==='auto'&&<small>Meta điền ID khi phân phối. Mỗi bài dùng mã media riêng.</small>}
     {mode==='manual'&&tags!==s.trackingUrl&&<small>Tham số trùng sẽ được bỏ qua. Ưu tiên giá trị đã có trên URL.</small>}
    </div>
-   <span>Tối ưu lượt chuyển đổi · {post?'Bài cũ giữ nguyên URL gốc':'Kiểm tra URL và nút Mua ngay ở bước nội dung'}</span></>}
+   {post&&<span>Bài cũ giữ nguyên URL gốc</span>}</>}
   </div>
   {q.remember}
-  {(s.startTime||s.endTime||lifetime||s.campaignMode==='existing'||!['web','message'].includes(goal))&&<p role="alert">Chỉ lưu nháp. Để gửi, chọn chiến dịch mới, ngân sách ngày, không hẹn lịch và mục tiêu Messenger hoặc Website.</p>}
+  {(s.startTime||s.endTime||lifetime||s.campaignMode==='existing')&&<p role="alert">Chỉ lưu nháp. Để gửi, chọn chiến dịch mới, ngân sách ngày, không hẹn lịch.</p>}
   {!q.audienceName&&!p.selectedTargetCodes.length&&<details id="setup-advanced"><summary>Thiết lập nâng cao</summary>
    {advanced(['campaignName','adsetName','locations','ageMin','ageMax','genders'])}
   </details>}
-  {(s.campaignMode==='existing'||s.startTime||s.endTime||lifetime||s.placementMode==='manual'||s.spendingLimit||s.devices||s.attribution||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId||s.placements||s.specialCategories)&&<details>
+  {(s.campaignMode==='existing'||s.startTime||s.endTime||lifetime||s.spendingLimit||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId||s.specialCategories)&&<details>
     <summary>Thiết lập cũ chỉ lưu nháp</summary>
-    {advanced(['campaignMode','campaignId','budgetType','groupPeriod','groupTotal','startTime','endTime','timeZone','deliverySchedule','spendingLimit','specialCategories','languages','excludedLocations','interests','includedAudiences','excludedAudiences','placementMode','placements','devices','bidStrategy','bidAmount','attribution','instagramId'])}
+    {advanced(['campaignMode','campaignId','budgetType','groupPeriod','groupTotal','startTime','endTime','timeZone','deliverySchedule','spendingLimit','specialCategories','languages','excludedLocations','interests','includedAudiences','excludedAudiences','bidStrategy','bidAmount','instagramId'])}
   </details>}
   <details><summary>Mẫu chiến dịch và đồng bộ</summary>
   <select aria-label="Dùng mẫu chiến dịch" value="" onChange={e=>q.apply(e.target.value)}><option value="">Dùng mẫu đã lưu</option>{q.templates.filter(x=>x.configJson?.productCode===p.productCode).map(x=><option key={x.id} value={x.code}>{x.name}</option>)}</select>

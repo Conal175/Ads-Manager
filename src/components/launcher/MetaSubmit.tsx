@@ -64,8 +64,8 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     <strong>{review.accountName} · {p.accountId} · Trang {p.pageId}</strong>
     <p>{p.campaignName} → {p.adsetName} → {p.adName}</p>
     <p>{p.cbo?'Chiến dịch':'Nhóm'} · {p.dailyBudgetMinor.toLocaleString('vi-VN')} ₫/ngày · Đấu giá · Không thuộc danh mục đặc biệt</p>
-    <p>{p.mode==='sales'?'Doanh số · Website · '+p.pixel+' · '+p.event:'Messenger · Cuộc trò chuyện'}</p>
-    <p>{p.story?'Video '+p.postId+' · '+p.link:'Bài viết '+p.pageId+'_'+p.postId+' · Giữ nguyên liên kết, nút và nội dung gốc'}</p>
+    <p>{[p.objective,p.label,p.destination,p.pixel,p.event].filter(Boolean).join(' · ')}</p>
+    <p>{p.story?(p.imageFormat?'Ảnh · '+p.imageFormat:'Video '+p.postId)+' · '+p.link:'Bài viết '+p.pageId+'_'+p.postId+' · Giữ nguyên liên kết, nút và nội dung gốc'}</p>
     {p.mode==='messages'&&p.story&&<p>{p.flowId?'Luồng chào Meta · '+((payload as {metaResources?:{id:string;kind:string;name:string}[]}).metaResources?.find(r=>r.kind==='flows'&&r.id===p.flowId)?.name||p.flowId):'Không sử dụng luồng chào'}</p>}
     {p.tags&&<p>{p.tags}</p>}
     <details><summary>Chi tiết đối tượng gửi sang Meta</summary>
