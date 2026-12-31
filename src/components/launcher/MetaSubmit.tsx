@@ -2,7 +2,17 @@
 import {useState,useRef,useEffect} from 'react';
 import type {Plan} from '@/lib/paused-plan';
 
-type Entry={available:boolean;mode:string;single:boolean;name:string;created_at:string;id:string;status:string;stage:string;campaign_id:string;adset_id:string;ad_id:string;error_code:number};
+import {describeMeta,type MetaDetail} from '@/lib/launcher-diagnostics';
+function ErrorInfo({info}:{info:MetaDetail}){
+ return <div className="break-words space-y-1">
+  <p className="text-amber-500">{describeMeta(info)}</p>
+  <details><summary>Chi tiết kỹ thuật</summary>
+   <p>HTTP {info.http_status} · API {info.api_version} · {info.type} {info.is_transient===true?'· Lỗi tạm thời':''}</p>
+   {info.fbtrace_id&&<p>Mã truy vết Meta · {info.fbtrace_id}</p>}
+  </details>
+ </div>
+}
+type Entry={meta_error?:MetaDetail;group_name?:string;available:boolean;mode:string;single:boolean;name:string;created_at:string;id:string;status:string;stage:string;campaign_id:string;adset_id:string;ad_id:string;error_code:number};
 type Review={id:string;accountName:string;plan:Plan};
 type Drive={state:'review'|'processing';name:string;id?:string;selection?:string;size:number};
 export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:object;account:string;scheduled:boolean;clearSchedule:()=>void}){
@@ -92,7 +102,9 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
    {history.map(x=><section key={x.id} className="my-2 space-y-2 rounded-lg border p-3">
     <strong className="break-all">{x.name}</strong>
     <p>{new Date(x.created_at).toLocaleString('vi-VN')} · {({needs_attention:'Cần xử lý',completed:'Đã tạo',rejected:'Đã dừng',sending:'Đang gửi hoặc chưa rõ kết quả'} as Record<string,string>)[x.status]} · {({campaign:'Chiến dịch',adset:'Nhóm',creative:'Nội dung',ad:'Quảng cáo'} as Record<string,string>)[x.stage]}</p>
-    {x.error_code&&<p className="text-amber-500">Meta #{x.error_code} · {x.error_code===100?'Kiểm tra tham số ở bước này.':x.error_code===190?'Kiểm tra phiên truy cập.':'Kiểm tra quyền truy cập.'}</p>}
+    {x.group_name&&<p>Nhóm · {x.group_name}</p>}
+    {x.meta_error&&<ErrorInfo info={x.meta_error}/>}
+    {!x.meta_error&&x.error_code&&<p className="text-amber-500">Meta #{x.error_code} · {x.error_code===100?'Kiểm tra tham số ở bước này.':x.error_code===190?'Kiểm tra phiên truy cập.':'Kiểm tra quyền truy cập.'}</p>}
     <p>Chiến dịch {x.campaign_id||'—'} · Nhóm {x.adset_id||'—'} · Quảng cáo {x.ad_id||'—'}</p>
     {x.campaign_id&&<button disabled={busy} type="button" onClick={()=>verify(x.id)}>Đối chiếu với Meta</button>}
     {x.campaign_id&&<a className="block text-blue-500" target="_blank" rel="noreferrer" href={'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(account)+'&selected_campaign_ids='+x.campaign_id}>Đối chiếu chiến dịch ↗</a>}

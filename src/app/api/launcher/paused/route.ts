@@ -25,7 +25,7 @@ export async function POST(req:Request){
   if(error||!user||!identity.authenticated||identity.role!=='admin')return reply({error:'Cần quản trị viên để tạo quảng cáo trên Meta.'},403);
   const actor=user.id,b=await req.json(),account=String(b.account||'').replace(/^act_/,'');
   requirePlan(validId(account),'Chọn đúng một TKQC để tạo trên Meta.');
-  const history=async()=> (await pool.query("select id,status,stage,(plan->'recoveryUsed' is null) as available,plan->>'mode' as mode,plan->>'campaignName' as name,(plan->'batch' is null) as single,campaign_id,adset_id,creative_id,ad_id,error_code,created_at from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status<>'review' order by created_at desc limit 5",[actor,account])).rows;
+  const history=async()=> (await pool.query("select id,status,stage,(plan->'recoveryUsed' is null) as available,plan->>'mode' as mode,plan->>'campaignName' as name,(plan->'batch' is null) as single,campaign_id,adset_id,creative_id,ad_id,error_code,meta_error,last_validation,plan->>'adsetName' as group_name,created_at from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and status<>'review' order by created_at desc limit 5",[actor,account])).rows;
   if(b.action==='history')return reply({history:await history()});
   if(b.action==='closeFailure'){
    requirePlan(b.confirm==='KEEP_PARENTS'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id)&&await closeCreativeFailure(pool,actor,account,b.id),'Không thể đóng lần gửi này. Kiểm tra lịch sử.');

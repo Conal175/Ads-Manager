@@ -1,7 +1,8 @@
+import {describeMeta,type MetaDetail} from '@/lib/launcher-diagnostics';
 import React,{useState,useRef} from 'react';
 import {issue,single,totals,type Entry} from '@/lib/launcher-board';
 import type {Plan} from '@/lib/paused-plan';
-type Check={id?:string;plan?:Plan;accountName?:string;drive?:{selection?:string;name:string};error?:string;result?:{status:string;stage?:string;field?:string;subcode?:number};history?:{stage:string;error_code?:number}[]};
+type Check={id?:string;plan?:Plan;accountName?:string;drive?:{selection?:string;name:string};error?:string;result?:{status:string;detail?:MetaDetail;stage?:string;field?:string;subcode?:number};history?:{stage:string;error_code?:number}[]};
 async function request(row:Entry,action:string,check?:Check):Promise<Check>{
  const {campaign,group,item,p}=row;
  const res=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -38,7 +39,7 @@ export function BatchReview({rows,update,lock}:{rows:Entry[];update:(v:Entry[])=
      if(!done){
       const failure=result.history?.[0];
       if(result.result?.status==='rejected')result.error='Meta đã từ chối. Sửa bài rồi kiểm tra lại. Các cấp đã tạo sẽ được dùng lại.';
-      const message=[result.result?.field,result.result?.subcode,result.result?.stage||failure?.stage,failure?.error_code?'Meta #'+failure.error_code:'',result.error||'Đối chiếu lịch sử Meta trước khi tiếp tục.'].filter(Boolean).join(' · ');
+      const message=describeMeta(result.result?.detail)||[result.result?.field,result.result?.subcode,result.result?.stage||failure?.stage,failure?.error_code?'Meta #'+failure.error_code:'',result.error||'Đối chiếu lịch sử Meta trước khi tiếp tục.'].filter(Boolean).join(' · ');
       set(o=>({...o,[id]:{error:message}}));break
      }
     }else set(o=>({...o,[id]:result}));

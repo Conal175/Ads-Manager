@@ -29,7 +29,7 @@ async function acceptStage(db:Db,actor:string,id:string,stage:Stage,metaId:strin
 }
 async function failStage(db:Db,actor:string,id:string,stage:Stage,result:Exclude<CreateResult,{status:'accepted'}>){
  const status=result.status==='rejected'&&stage==='campaign'?'rejected':'needs_attention';
- const saved=await db.query(`update public.meta_post_ad_requests set status=case when $5::integer is not null and plan->'batch' is not null and plan->>'v3'='true' then 'rejected' else $4 end,error_code=$5,updated_at=now() where id=$1 and actor_id=$2 and status='sending' and stage=$3 returning id`,[id,actor,stage,status,result.status==='rejected'?result.code??null:null]);return saved.rows.length===1;
+ const saved=await db.query(`update public.meta_post_ad_requests set status=case when $5::integer is not null and plan->'batch' is not null and plan->>'v3'='true' then 'rejected' else $4 end,error_code=$5,meta_error=$6::jsonb,updated_at=now() where id=$1 and actor_id=$2 and status='sending' and stage=$3 returning id`,[id,actor,stage,status,result.status==='rejected'?result.code??null:null,result.detail?JSON.stringify(result.detail):null]);return saved.rows.length===1;
 }
 /**
  * Only call with a just-claimed review after checking actor and manage permission.
@@ -49,7 +49,7 @@ export async function runClaimedAdReview(db:Db,actor:string,id:string,send:(step
    const existing=stage==='campaign'||stage==='adset'?reused[stage]:undefined;
    result=existing?{status:'accepted',id:existing}:await send(step,created.campaign);
   }catch{result={status:'unknown'};}
-  if(result.status!=='accepted'){if(!await failStage(db,actor,id,stage,result))return {status:'unknown' as const,stage};return {status:result.status,stage,...(result.status==='rejected'&&result.field?{field:result.field}:{}),...(result.status==='rejected'&&result.subcode?{subcode:result.subcode}:{})};}
+  if(result.status!=='accepted'){if(!await failStage(db,actor,id,stage,result))return {status:'unknown' as const,stage};return {status:result.status,stage,detail:result.detail,...(result.status==='rejected'&&result.field?{field:result.field}:{}),...(result.status==='rejected'&&result.subcode?{subcode:result.subcode}:{})};}
   if(!await acceptStage(db,actor,id,stage,result.id))return {status:'unknown' as const,stage};
   if(stage!=='ad')created[stage]=result.id;
  }
