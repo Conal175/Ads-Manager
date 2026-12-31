@@ -95,6 +95,7 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
  </section>;
  return <section className="quick-card">
   <h2>Cấu hình chiến dịch</h2>
+  <div aria-label="Làm mới tài khoản và Fanpage">{p.sourcesPanel}</div>
   <details><summary>Tùy chỉnh tên · mặc định theo Sheet</summary>
    {([['campaignName','Chiến dịch'],['adsetName','Nhóm'],['adName','Quảng cáo']] as const).map(([k,title])=><label key={k}>{title}<input placeholder="Tự động" maxLength={200} value={s[k]} onChange={e=>change({[k]:e.target.value})}/></label>)}</details>
   <div className="quick-grid">

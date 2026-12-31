@@ -110,3 +110,13 @@ test('saved Meta audiences and presets hide manual setup, Broad restores it',()=
   assert.match(html,/Mẫu đối tượng/);
  }
 });
+
+test('quick setup exposes Meta refresh controls next to account selection',()=>{
+ const quick={templates:[],apply:noop,save:async()=>true,edit:noop,targets:noop};
+ const html=render({activeStep:0,quick,advancedSettings:emptyLauncherSettings(),onChangeAdvancedSettings:noop});
+ assert.match(html,/aria-label="Làm mới tài khoản và Fanpage"/);
+ assert.match(html,/NGUỒN META/);
+ assert.match(html,/id="draft-account"/);
+ const content=render({activeStep:3,quick,advancedSettings:emptyLauncherSettings(),onChangeAdvancedSettings:noop});
+ assert.doesNotMatch(content,/NGUỒN META/);
+});
