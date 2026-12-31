@@ -31,7 +31,7 @@ export function AppShell({children}:{children:React.ReactNode}){
  const [role,setRole]=useState<AppRole|null>(null);
  const [failed,setFailed]=useState(false);
  const current=workspaceFor(pathname);
- const standalone=['/login','/register','/no-access'].includes(pathname)||pathname.startsWith('/auth/');
+ const standalone=['/login','/register','/no-access','/privacy-policy','/terms-of-service','/data-deletion'].includes(pathname)||pathname.startsWith('/auth/');
  useEffect(()=>{
   if(standalone){verify({id:'',path:'',mounted:false});return;}
   const abort=new AbortController();

@@ -1,3 +1,4 @@
+import {launcherAccess} from '@/lib/meta-launcher-access';
 import {validateAdset} from '@/lib/validate-adset';
 import {pausedStep} from '@/lib/paused-plan';
 import {isImage,setupProblem,strategy} from '@/lib/launcher-options';
@@ -80,6 +81,7 @@ export async function POST(req:Request){
     }
     if(x.plan.tags)check('UTM',cr?.url_tags,x.plan.tags);
    }else flags.push('Chưa có ID quảng cáo');
+   flags.push(...await launcherAccess(token,version));
    return reply({verification:flags.join(' • ')});
   }
   const acc=await read('act_'+account,'account_id,name,currency,account_status');

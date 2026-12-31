@@ -31,6 +31,7 @@ export default function LoginPage() {
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <button disabled={busy} className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-200 hover:bg-indigo-700 disabled:opacity-50">{busy ? "Đang đăng nhập…" : "Đăng nhập"}</button>
         <p className="text-center text-sm text-slate-500">Chưa có tài khoản? <Link href="/register" className="font-semibold text-indigo-700 hover:underline">Đăng ký</Link></p>
+      <p className="text-center text-xs"><Link href="/privacy-policy">Quyền riêng tư</Link> · <Link href="/terms-of-service">Điều khoản</Link> · <Link href="/data-deletion">Xóa dữ liệu</Link></p>
       </form>
     </div>
   </main>;

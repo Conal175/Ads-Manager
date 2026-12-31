@@ -5,7 +5,7 @@ import { canViewPage } from "@/lib/auth/policy";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  if (path === "/login" || path === "/register" || path === "/no-access" || path.startsWith("/auth/")) return NextResponse.next();
+  if (['/privacy-policy','/terms-of-service','/data-deletion'].includes(path) || path === "/login" || path === "/register" || path === "/no-access" || path.startsWith("/auth/")) return NextResponse.next();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return new NextResponse("Không thể xác thực yêu cầu.", { status: 503 });
