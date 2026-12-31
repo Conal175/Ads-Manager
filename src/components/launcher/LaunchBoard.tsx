@@ -1,4 +1,5 @@
 'use client';
+import {stale,repairSlots} from '@/lib/launcher-placement';
 import {buttons,ctas} from '@/lib/launcher-options';
 import {allocate,sheetNames} from '@/lib/board-names';
 import {MetaSubmit} from './MetaSubmit';
@@ -12,8 +13,8 @@ import './board.css';
 const labels={campaign:'Chiến dịch',group:'Nhóm',item:'Bài'};
 const names={campaign:'generatedCampaignName',group:'generatedAdsetName',item:'generatedAdName'} as const;
 const columns=['Tên','Media','Tài khoản','Mục tiêu','Ngân sách/ngày','Đối tượng / Nội dung','Kiểm tra','Thao tác'];
-type Props={base:Draft;media:CreativeDTO[];rows:Entry[];update:(r:Entry[])=>void;label:(s:string)=>string;open:(p?:Draft,step?:number)=>void;children:React.ReactNode;save:()=>void;state:string;locked:boolean};
-export function LaunchBoard({base,media,rows,update,label,open,children,save,state,locked}:Props){
+type Props={repairBase:()=>void;base:Draft;media:CreativeDTO[];rows:Entry[];update:(r:Entry[])=>void;label:(s:string)=>string;open:(p?:Draft,step?:number)=>void;children:React.ReactNode;save:()=>void;state:string;locked:boolean};
+export function LaunchBoard({repairBase,base,media,rows,update,label,open,children,save,state,locked}:Props){
  const [modal,show]=useState(''),[edit,setEdit]=useState<{key:string;level:Level}>(),[busy,lock]=useState(false);
  const [selected,pick]=useState<string[]>([]),[fold,toggle]=useState<string[]>([]),[hide,omit]=useState<number[]>([]),[q,search]=useState(''),[notice,note]=useState('');
  const [copy,setCopy]=useState<{items:Entry[],level:Level}>();
@@ -94,7 +95,12 @@ export function LaunchBoard({base,media,rows,update,label,open,children,save,sta
    {!leaf&&(!collapsed||q)&&tree(items.filter(x=>x[level]===key),level==='campaign'?'group':'item')}</React.Fragment>
   })
  }
+ const outdated=rows.filter(r=>!r.hold&&!r.done&&stale(r.p.advancedSettings));
  return <section className="launchBoard">
+ {outdated.length>0&&<div className="bar" role="alert">
+ <span className="warn">{new Set(outdated.map(x=>x.group)).size} nhóm có vị trí cũ. Bỏ Bảng tin video Facebook, Khám phá Instagram nếu có và cập nhật mã Threads. Kiểm tra lại vị trí còn lại.</span>
+ <button type="button" disabled={locked||busy||allocating} onClick={()=>{repairBase();update(rows.map(r=>outdated.includes(r)?{...r,p:{...r.p,advancedSettings:repairSlots(r.p.advancedSettings)}}:r))}}>Cập nhật vị trí trong bản nháp</button>
+ </div>}
  <div className="bar"><button onClick={()=>configure()}>{enabled?base.productCode+' · '+base.adAccountIds.length+' TK · Thiết lập':'Thiết lập chung'}</button>
  {base.adAccountIds.length>0&&<MetaSubmit key={base.adAccountIds[0]} scheduled={false} clearSchedule={()=>{}} account={base.adAccountIds[0]} payload={base}/>}
  <button disabled={!enabled} onClick={()=>show('Chọn media và phân bổ')}>Chọn media</button>
@@ -116,7 +122,7 @@ export function LaunchBoard({base,media,rows,update,label,open,children,save,sta
  {!rows.length&&<><p>Chọn tài khoản và mục tiêu. Sau đó thêm một bài hoặc phân bổ nhiều video.</p><button className="mint" onClick={()=>configure()}>Bắt đầu thiết lập</button></>}</div>}</div>
  <div className="bar footV3"><strong style={{marginRight:'auto'}}>{stats.campaigns} chiến dịch · {stats.groups} nhóm · {rows.length} bài · {stats.budget.toLocaleString('vi-VN')} ₫/ngày</strong>
  <span>Chiến dịch tắt · Nhóm và bài bật</span>
- <button className="mint" disabled={!rows.length||locked||allocating||!rows.some(r=>!r.done&&!r.hold)} onClick={()=>show('Tạo quảng cáo trên Meta')}>Tạo quảng cáo trên Meta</button></div>
+ <button className="mint" disabled={!rows.length||locked||allocating||!rows.some(r=>!r.done&&!r.hold)} onClick={()=>show('Kiểm tra trước khi tạo')}>Kiểm tra trước khi tạo</button></div>
  {modal&&<dialog ref={dialog} onCancel={e=>{e.preventDefault();close()}} className={modal==='Thiết lập'?'drawer':''}>
  {allocating&&<p role="status">Đang cấp số chiến dịch…</p>}
  <div className="bar dialogHead"><strong style={{marginRight:'auto'}}>{edit?'Chỉnh sửa · '+labels[edit.level]:modal}</strong>
@@ -141,7 +147,7 @@ export function LaunchBoard({base,media,rows,update,label,open,children,save,sta
  void commit(distinctNames(rows,copies));
  }}><label>Số bản sao<input type="number" name="count" min={1} max={100} defaultValue={1}/></label>
  {copy.level==='item'&&<select name="to"><option value="">Giữ nhóm gốc</option>{rows.filter((r,i)=>!r.done&&!r.hold&&copy.items.every(x=>x.campaign===r.campaign&&x.p.pageMetaId===r.p.pageMetaId)&&rows.findIndex(x=>x.group===r.group)===i).map(r=><option key={r.group} value={r.group}>{r.p.generatedAdsetName}</option>)}</select>}
- <label><input type="checkbox" name="replace"/> Chọn lại media sau khi nhân bản</label><label><input type="checkbox" name="clear"/> Để trống nội dung và tiêu đề mới</label><button disabled={allocating}>Nhân bản {labels[copy.level]}</button></form>:modal==='Thiết lập'?children:modal==='Tạo quảng cáo trên Meta'?<BatchReview rows={rows} update={update} lock={lock}/>:modal==='Tùy chỉnh bảng'?columns.map((c,i)=>i>0&&<label key={c}><input type="checkbox" checked={!hide.includes(i)} onChange={()=>omit(hide.includes(i)?hide.filter(x=>x!==i):[...hide,i])}/> {c}</label>):modal==='Nội dung chung'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);
+ <label><input type="checkbox" name="replace"/> Chọn lại media sau khi nhân bản</label><label><input type="checkbox" name="clear"/> Để trống nội dung và tiêu đề mới</label><button disabled={allocating}>Nhân bản {labels[copy.level]}</button></form>:modal==='Thiết lập'?children:modal==='Kiểm tra trước khi tạo'?<BatchReview rows={rows} update={update} lock={lock}/>:modal==='Tùy chỉnh bảng'?columns.map((c,i)=>i>0&&<label key={c}><input type="checkbox" checked={!hide.includes(i)} onChange={()=>omit(hide.includes(i)?hide.filter(x=>x!==i):[...hide,i])}/> {c}</label>):modal==='Nội dung chung'?<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);
  const fill=(key:string,old:string)=>String(f.get(key)||'').trim()&&(!old||f.has('overwrite'))?String(f.get(key)):old;
  commit(rows.map(x=>selected.includes(x.item)?{...x,p:{...x.p,primaryText:fill('text',x.p.primaryText),headline:fill('headline',x.p.headline),ctaType:fill('cta',String(x.p.ctaType||'')),advancedSettings:{...x.p.advancedSettings,description:fill('desc',x.p.advancedSettings.description),destinationUrl:fill('url',x.p.advancedSettings.destinationUrl)}}}:x))}}>
  <p>Để trống để giữ nguyên. Mặc định chỉ điền phần còn thiếu.</p>

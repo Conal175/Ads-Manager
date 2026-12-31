@@ -1,5 +1,5 @@
 "use client";
-import {placementLabel} from '@/lib/launcher-placement';
+import {placementLabel,repairSlots,stale} from '@/lib/launcher-placement';
 import {LaunchBoard} from '@/components/launcher/LaunchBoard';
 import {changeScope,type Entry,type Level} from '@/lib/launcher-board';
 import {generatedName} from '@/lib/report-identity';
@@ -696,7 +696,7 @@ function LauncherInner() {
       {(autosave.state==='conflict'||autosave.state==='unknown'||autosave.state==='unavailable') && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm"><p>{autosave.state==='conflict'?'Bản tự lưu đã thay đổi ở tab khác. Tạm dừng lưu để tránh ghi đè.':autosave.state==='unknown'?'Chưa rõ máy chủ đã lưu hay chưa. Không tự gửi lại.':'Không thể tải hoặc lưu bản tự động trên máy chủ.'}</p><button type="button" className="mt-2 rounded border bg-white px-3 py-2" onClick={()=>void autosave.load()}>Đối chiếu bản máy chủ</button><p className="mt-1 text-xs">Bạn vẫn có thể dùng Lưu nháp thủ công; bản khôi phục trong tab chỉ là dự phòng.</p></div>}
       {recoveryState === "unavailable" && <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">Không thể lưu bản khôi phục trong tab. Hãy dùng nút Lưu nháp; kiểm tra quyền lưu trữ của trình duyệt.</p>}
       {mainTab === "builder" && (
-        <LaunchBoard base={buildPayload()} rows={board} update={updateBoard} label={accountLabel} media={creativesList}
+        <LaunchBoard repairBase={()=>setAdvancedSettings(s=>stale(s)?repairSlots(s):s)} base={buildPayload()} rows={board} update={updateBoard} label={accountLabel} media={creativesList}
          save={handleSaveDraft} locked={copySaving||loading||saveState==='saving'||autosave.state==='choose'||recoveryState==='prompt'}
          state={saveState==='saving'?'Đang lưu…':draftDirty?'Đang soạn':saveState==='saved'?'Đã lưu':''}
          open={(p,step)=>{if(p)applyDraft(p.flowType,{...p,editorMode:'advanced',editorStep:step});else setSelectedStep(0)}}>

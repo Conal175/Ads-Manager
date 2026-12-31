@@ -24,7 +24,7 @@ export function ctas(d:string,o:string){
  if(d==='instant_form'||d==='chatForm')return ['SIGN_UP','LEARN_MORE'];
  return [({on_ad:'NONE',app:'INSTALL_MOBILE_APP',messaging:'SEND_MESSAGE',calls:'CALL_NOW',whatsapp:'WHATSAPP_MESSAGE'} as Record<string,string>)[d]||'LEARN_MORE'];
 }
-export const slots:Record<string,string>={feed:'Bảng tin',facebook_reels:'Reels',story:'Tin',marketplace:'Marketplace',search:'Tìm kiếm',video_feeds:'Bảng tin video'};
+export const slots:Record<string,string>={feed:'Bảng tin',facebook_reels:'Reels',story:'Tin',marketplace:'Marketplace',search:'Tìm kiếm'};
 import {placementError} from './launcher-placement';
 export {placementError,targetWithPlacement} from './launcher-placement';
 const goals:Record<string,string>={'Lượt chuyển đổi':'OFFSITE_CONVERSIONS','Cuộc trò chuyện':'CONVERSATIONS','Lượt nhấp liên kết':'LINK_CLICKS','Lượt xem trang đích':'LANDING_PAGE_VIEWS','Tiếp cận':'REACH','Lượt hiển thị':'IMPRESSIONS','ThruPlay':'THRUPLAY','Tương tác bài viết':'POST_ENGAGEMENT','Khách hàng tiềm năng':'LEAD_GENERATION','Cài đặt ứng dụng':'APP_INSTALLS','Lượt mua qua tin nhắn':'OFFSITE_CONVERSIONS'};

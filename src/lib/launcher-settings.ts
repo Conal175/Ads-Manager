@@ -35,7 +35,7 @@ export const launcherFields = [
  {key:'includedAudiences',label:'Đối tượng tùy chỉnh hoặc tương tự được bao gồm',kind:'textarea'},
  {key:'excludedAudiences',label:'Đối tượng cần loại trừ',kind:'textarea'},
  {key:'placements',label:'Vị trí hiển thị mong muốn',kind:'textarea',hint:'Ví dụ Facebook Feed, Instagram Stories; cần kiểm tra hỗ trợ theo mục tiêu.'},
- {key:'placementMode',label:'Cách chọn vị trí',kind:'select',options:[['','Chưa chọn'],['automatic','Tự động'],['manual','Thủ công']]},
+ {key:'placementMode',label:'Cách chọn vị trí',kind:'select',options:[['','Chưa chọn'],['automatic','Tự động'],['saved','Theo đối tượng đã lưu'],['manual','Thủ công']]},
  {key:'destinationType',label:'Điểm đến / nơi chuyển đổi',kind:'text'},
  {key:'metaVideoId',label:'ID video Meta',kind:'text'},
  {key:'videoAccount',label:'TKQC video',kind:'text'},

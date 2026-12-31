@@ -92,6 +92,8 @@ export async function POST(req:Request){
    const plan=check.rows[0]?.plan;
    requirePlan(plan&&plan.accountId===account&&['sales','messages','social','form','app'].includes(plan.mode)&&plan.dailyBudgetMinor<=cap,'Phiên đã dùng, hết hạn hoặc vượt hạn mức. Xem lại lịch sử.');
    const prior=plan.batch?(await pool.query(`select plan,campaign_id,adset_id,status from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and (status='completed' or (status='rejected' and campaign_id is not null and error_code is not null and plan->>'v3'='true')) and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,plan.batch.campaign,plan.batch.item])).rows:[];
+   requirePlan(!plan.target?.facebook_positions?.includes('video_feeds'),'Bảng tin video đã ngừng hoạt động. Kiểm tra lại vị trí.');
+   requirePlan(!plan.target?.instagram_positions?.includes('explore')&&!plan.target?.threads_positions?.includes('stream'),'Cập nhật vị trí Instagram hoặc Threads trước khi gửi.');
    const reused=plan.recovery?{campaign:plan.recovery.campaign,adset:plan.recovery.adset}:plan.batch?parents(plan,prior):{};
    if(reused.campaign){
     const c=await read(reused.campaign,'account_id,status');
@@ -231,9 +233,24 @@ export async function POST(req:Request){
     recovery:{newGroup,id:pending.id,campaign:pending.campaign_id,adset:pending.adset_id}});
   }
   Object.assign(plan,{v3:true});
+  let groupCheck='Chưa có ID chiến dịch · Chưa kiểm tra nhóm với Meta';
+  if(b.batch){
+   const checked={...plan,batch:chainKeys(b.batch)};
+   const prior=checked.batch?(await pool.query(`select plan,campaign_id,adset_id,status from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and (status='completed' or (status='rejected' and campaign_id is not null and error_code is not null and plan->>'v3'='true')) and (plan->'batch'->>'campaign'=$3 or plan->'batch'->>'item'=$4)`,[actor,account,checked.batch.campaign,checked.batch.item])).rows:[];
+   const existing=parents(checked,prior);
+   if(existing.adset)groupCheck='Dùng lại nhóm đã tạo · Đối chiếu khi xác nhận';
+   else if(existing.campaign){
+    const campaign=existing.campaign;
+    const parent=await read(campaign,'account_id,status,objective');
+    requirePlan(parent.account_id===account&&parent.status==='PAUSED'&&parent.objective===plan.objective,'Cần chiến dịch tắt, đúng tài khoản và mục tiêu.');
+    const validation=await validateAdset(token,version,account,campaign,pausedStep(plan,'adset',{campaign}));
+    if(validation.status!=='valid')return reply({error:validation.status==='rejected'?'Meta từ chối nhóm':'Chưa xác minh được nhóm',validation},400);
+    groupCheck='Meta đã kiểm tra nhóm · Hợp lệ';
+   }
+  }
   const id=crypto.randomUUID();
   await createAdReview(pool,actor,id,plan);
-  return reply({id,plan,accountName:acc.name});
+  return reply({id,plan,groupCheck,accountName:acc.name});
  }catch(e){
   if(e instanceof MetaPagesError||e instanceof PlanError||e instanceof MetaAdsError)return reply({error:e.message},400);
   return reply({error:sending?'Chưa xác định kết quả. Đối chiếu lịch sử và Meta, không gửi lại.':'Không thể chuẩn bị giao dịch. Kiểm tra quyền, lịch sử và cấu hình máy chủ.'},502);

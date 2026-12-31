@@ -40,6 +40,9 @@ export function makePlan(b:Record<string,unknown>,accountId:string,cap:number,ta
  }
  requirePlan(target.geo_locations,'Đối tượng thiếu vị trí địa lý.');
  target=targetWithPlacement(target,s);
+ requirePlan(!Array.isArray(target.facebook_positions)||!target.facebook_positions.includes('video_feeds'),'Đối tượng có Bảng tin video đã ngừng hoạt động. Chọn thủ công hoặc tự động.');
+ requirePlan(!Array.isArray(target.instagram_positions)||!target.instagram_positions.includes('explore'),'Khám phá Instagram đã ngừng hỗ trợ. Chọn lại vị trí.');
+ requirePlan(!Array.isArray(target.threads_positions)||!target.threads_positions.includes('stream'),'Vị trí Threads cũ. Chọn lại vị trí thủ công.');
  requirePlan(validId(pageId),'Chọn Fanpage.');
  const image=!post&&isImage(s);
  if(image)requirePlan(!imageProblem(s,accountId),imageProblem(s,accountId));
