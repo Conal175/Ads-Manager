@@ -1,5 +1,5 @@
 import type {AdCreateStep} from './meta-post-ad-plan';
-export type CreateResult={status:'accepted';id:string}|{status:'rejected';code?:number;subcode?:number}|{status:'unknown'};
+export type CreateResult={status:'accepted';id:string}|{status:'rejected';code?:number;subcode?:number;field?:string}|{status:'unknown'};
 /** One request only. The caller is responsible for a durable single-use claim and recording before and after. */
 export async function sendPausedAdStep(token:string,version:string,step:AdCreateStep,fetcher:typeof fetch=fetch):Promise<CreateResult>{
  if(!token.trim()||!/^v\d{2}\.0$/.test(version)||!/^act_\d{1,30}\/(campaigns|adsets|adcreatives|ads)$/.test(step.path))throw Error('Cấu hình Meta không hợp lệ.');
@@ -15,6 +15,10 @@ export async function sendPausedAdStep(token:string,version:string,step:AdCreate
  // Only a well-formed Meta client-error rejection is definite. Timeouts, rate limits,
  // server failures and unexpected replies remain unknown and must never be retried automatically.
  const error=data.error && typeof data.error==='object'&&!Array.isArray(data.error)?data.error as Record<string,unknown>:null;
- if(response.status>=400&&response.status<500&&response.status!==429&&error&&typeof error.code==='number'&&[10,100,190,200].includes(error.code)&&error.is_transient!==true)return {status:'rejected',code:error.code,...(typeof error.error_subcode==='number'&&Number.isSafeInteger(error.error_subcode)?{subcode:error.error_subcode}:{})};
+ // Return only known field names, never the raw Graph error or submitted values.
+ const blame=(error?.error_data as {blame_field_specs?:unknown})?.blame_field_specs;
+ const fields=['object_story_spec','video_data','link_data','video_id','image_url','image_hash','call_to_action','page_id','asset_feed_spec','degrees_of_freedom_spec','message','title','targeting','facebook_positions'];
+ const field=Array.isArray(blame)&&Array.isArray(blame[0])?blame[0].filter(k=>fields.includes(k)).join('.'):'';
+ if(response.status>=400&&response.status<500&&response.status!==429&&error&&typeof error.code==='number'&&[10,100,190,200].includes(error.code)&&error.is_transient!==true)return {status:'rejected',code:error.code,...(field?{field}:{}),...(typeof error.error_subcode==='number'&&Number.isSafeInteger(error.error_subcode)?{subcode:error.error_subcode}:{})};
  return {status:'unknown'};
 }

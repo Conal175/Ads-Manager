@@ -14,7 +14,7 @@ export function salesErrors(s:ReturnType<typeof restoreLauncherSettings>,pixel=t
 }
 export class PlanError extends Error {}
 export function requirePlan(ok:unknown,message:string):asserts ok{if(!ok)throw new PlanError(message)}
-export type Plan=PostAdPlan & {recovery?:{id:string;campaign:string;adset:string};flowId?:string;imageFormat?:string;disableEnhancements?:boolean;mode:'sales'|'messages'|'app'|'form'|'social';objective?:string;goal?:string;label?:string;destination?:string;promoted?:Record<string,string>;frequency?:number[];clickDays?:number;cbo:boolean;target:Record<string,unknown>;story:Record<string,unknown>|null;tags:string;pixel:string;event:string;link:string};
+export type Plan=PostAdPlan & {recovery?:{newGroup?:boolean;id:string;campaign:string;adset:string};flowId?:string;imageFormat?:string;disableEnhancements?:boolean;mode:'sales'|'messages'|'app'|'form'|'social';objective?:string;goal?:string;label?:string;destination?:string;promoted?:Record<string,string>;frequency?:number[];clickDays?:number;cbo:boolean;target:Record<string,unknown>;story:Record<string,unknown>|null;tags:string;pixel:string;event:string;link:string};
 export function makePlan(b:Record<string,unknown>,accountId:string,cap:number,target:Record<string,unknown>|null,thumbnail:string,greeting:string){
  const s=restoreLauncherSettings(b.advancedSettings),objective=String(b.objective);
  const post=b.flowType==='flow2_post_id',pageId=String(b.pageMetaId||''),video=s.metaVideoId;

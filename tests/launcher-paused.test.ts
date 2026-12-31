@@ -79,3 +79,11 @@ test('UTM respects manual, off, and Messenger',()=>{
  assert.equal(websiteTags({...b.advancedSettings,trackingUrl:'utm_source=one&utm_source=two'},'GI','M204'),'utm_source=one');
  assert.equal(websiteTags(quickDefaults(),'GI','M204'),'');
 });
+test('quick messenger sends mobile Facebook only and preserves multiline copy',()=>{
+ const primaryText='Үе мөч\n💬 GI';
+ const p=plan({...b,primaryText,objective:'OUTCOME_ENGAGEMENT',ctaType:'SEND_MESSAGE',advancedSettings:{...quickDefaults(),metaVideoId:'44',videoAccount:'123'}});
+ const target=JSON.parse(pausedStep(p,'adset',ids).params.targeting);
+ assert.deepEqual(target.publisher_platforms,['facebook']);
+ assert.deepEqual(target.device_platforms,['mobile']);
+ assert.equal(JSON.parse(pausedStep(p,'creative',ids).params.object_story_spec).video_data.message,primaryText);
+});

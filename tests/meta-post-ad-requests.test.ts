@@ -21,7 +21,7 @@ test('reused parents are journaled without new campaign or group requests',async
   assert.equal(result.status,'completed');assert.deepEqual(sent,['creative','ad']);
  }finally{await pg.close()}
 });
-import {closeCreativeFailure} from '../src/lib/meta-post-ad-requests';
+import {closeCreativeFailure,reserveRecovery} from '../src/lib/meta-post-ad-requests';
 test('only owner can close definite creative rejection once, retaining IDs',async()=>{
  const {pg,db}=await fixture();
  try{
@@ -33,6 +33,7 @@ test('only owner can close definite creative rejection once, retaining IDs',asyn
  assert.equal(await close(),false);
  await pg.exec('update public.meta_post_ad_requests set error_code=100');
  assert.equal(await close(),true);assert.equal(await close(),false);
+ assert.equal(await reserveRecovery(db,other,plan.accountId,one),false);assert.equal(await reserveRecovery(db,actor,plan.accountId,one),true);assert.equal(await reserveRecovery(db,actor,plan.accountId,one),false);
  assert.deepEqual((await pg.query('select status,campaign_id,adset_id from public.meta_post_ad_requests')).rows,[{status:'rejected',campaign_id:'101',adset_id:'101'}]);
  }finally{await pg.close()}
 });

@@ -49,7 +49,7 @@ export async function runClaimedAdReview(db:Db,actor:string,id:string,send:(step
    const existing=stage==='campaign'||stage==='adset'?reused[stage]:undefined;
    result=existing?{status:'accepted',id:existing}:await send(step);
   }catch{result={status:'unknown'};}
-  if(result.status!=='accepted'){if(!await failStage(db,actor,id,stage,result))return {status:'unknown' as const,stage};return {status:result.status,stage,...(result.status==='rejected'&&result.subcode?{subcode:result.subcode}:{})};}
+  if(result.status!=='accepted'){if(!await failStage(db,actor,id,stage,result))return {status:'unknown' as const,stage};return {status:result.status,stage,...(result.status==='rejected'&&result.field?{field:result.field}:{}),...(result.status==='rejected'&&result.subcode?{subcode:result.subcode}:{})};}
   if(!await acceptStage(db,actor,id,stage,result.id))return {status:'unknown' as const,stage};
   if(stage!=='ad')created[stage]=result.id;
  }
@@ -62,5 +62,14 @@ export async function closeCreativeFailure(db:Db,actor:string,account:string,id:
  where actor_id=$1 and account_id=$2 and id=$3 and status='needs_attention'
  and stage='creative' and error_code in (10,100,190,200) and campaign_id is not null and adset_id is not null
  and creative_id is null and ad_id is null and plan->'batch' is null returning id`,[actor,account,id]);
+ return r.rows.length===1;
+}
+
+export async function reserveRecovery(db:Db,actor:string,account:string,id:string){
+ const r=await db.query(`update public.meta_post_ad_requests set status='rejected',updated_at=now(),
+ plan=plan||'{"recoveryUsed":true}'::jsonb
+ where actor_id=$1 and account_id=$2 and id=$3 and status in ('needs_attention','rejected')
+ and stage='creative' and error_code in (10,100,190,200) and campaign_id is not null and adset_id is not null
+ and creative_id is null and ad_id is null and plan->'batch' is null and plan->'recoveryUsed' is null returning id`,[actor,account,id]);
  return r.rows.length===1;
 }

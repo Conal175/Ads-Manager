@@ -9,7 +9,7 @@ export function quickIndex(step:number){return step===5?5:step===3?3:0;}
 export function quickDefaults(website=false){
  return {...emptyLauncherSettings(),buyingType:'AUCTION',campaignMode:'new',budgetLevel:'adset',budgetType:'daily',
   destinationType:website?'website':'messaging',messagingChannel:website?'':'messenger',
-  placementMode:'automatic',locations:'Mông Cổ',genders:'all',
+  placementMode:'manual',devices:'mobile',placements:'facebook',locations:'Mông Cổ',genders:'all',
   optimization:website?'Lượt chuyển đổi':'Cuộc trò chuyện',conversionEvent:website?'Purchase':''};
 }
 
