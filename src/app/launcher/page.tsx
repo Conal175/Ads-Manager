@@ -286,7 +286,10 @@ function LauncherInner() {
   </div>:null;
   const messagePanel=messenger&&pageMetaId?<ScopedPicker key={pageMetaId} kind="flows" page={pageMetaId} label="Luồng chào Meta"
     selected={activeResources.find(x=>x.kind==='flows')} onSelect={item=>selectResource('',false,item)}/>:null;
-  const advancedIssues = getAdvancedDraftIssues(advancedSettings, flowType, objective);
+  const reviewSettings = selectedTargetCodes.length || audienceSelections.length
+    ? {...advancedSettings,locations:'',ageMin:'',ageMax:'',genders:''}
+    : advancedSettings;
+  const advancedIssues = getAdvancedDraftIssues(reviewSettings, flowType, objective);
   const stepChecks: PreflightCheckItem[] = preflightChecks.filter(c=>c.id!=='target_missing'||(!allScoped&&!advancedSettings.locations));
   if(audienceSelections.length&&!allScoped)stepChecks.push({id:'missing_scope',field:'targetPresetCodes',level:'error',title:'Thiếu đối tượng',detail:'Chọn đối tượng cho từng tài khoản hoặc dùng mẫu chung.'});
   if(flowType!=='flow2_post_id' && selectedCreative?.product && productCode && selectedCreative.product.code!==productCode)
@@ -695,7 +698,7 @@ function LauncherInner() {
         <div className={selectedStep===5?"mx-auto max-w-5xl":"quick-layout"}>
         <div className="min-w-0 space-y-4">
         <div>
-        <LauncherFormSection activeStep={selectedStep} quick={{templates,remember,mediaCode,audienceName:audienceSelections.map(r=>r.name).join(', '),apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
+        <LauncherFormSection activeStep={selectedStep} quick={{templates,remember,mediaCode,audienceName:audienceSelections.map(r=>r.name||r.id).join(', '),apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
           videoPanel={videoPanel} pixelPanel={pixelPanel} audiencePanel={audiencePanel} messagePanel={messagePanel}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
           advancedSettings={advancedSettings}
@@ -804,7 +807,7 @@ function LauncherInner() {
               onFixField={fixField}
               onSaveDraft={handleSaveDraft}
               onLaunchPaused={handleLaunchPaused}
-              advancedChecks={advancedIssues.length>0 && <AdvancedAdSettings settings={advancedSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>}
+              advancedChecks={advancedIssues.length>0 && <AdvancedAdSettings settings={reviewSettings} onChange={setAdvancedSettings} flowType={flowType} objective={objective} onFixField={fixField}/>}
             /></div>
         </div>
         </div>

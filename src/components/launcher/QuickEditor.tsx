@@ -118,9 +118,9 @@ export function QuickEditor({p,q}:{p:LauncherBuilderFormProps;q:QuickOptions}){
   </div>
   {q.remember}
   {(s.startTime||s.endTime||lifetime||s.campaignMode==='existing'||!['web','message'].includes(goal))&&<p role="alert">Chỉ lưu nháp. Để gửi, chọn chiến dịch mới, ngân sách ngày, không hẹn lịch và mục tiêu Messenger hoặc Website.</p>}
-  <details id="setup-advanced"><summary>Thiết lập nâng cao</summary>
+  {!q.audienceName&&!p.selectedTargetCodes.length&&<details id="setup-advanced"><summary>Thiết lập nâng cao</summary>
    {advanced(['campaignName','adsetName','locations','ageMin','ageMax','genders'])}
-  </details>
+  </details>}
   {(s.campaignMode==='existing'||s.startTime||s.endTime||lifetime||s.placementMode==='manual'||s.spendingLimit||s.devices||s.attribution||s.deliverySchedule||s.bidAmount||s.bidStrategy||s.interests||s.languages||s.includedAudiences||s.excludedAudiences||s.excludedLocations||s.instagramId||s.placements||s.specialCategories)&&<details>
     <summary>Thiết lập cũ chỉ lưu nháp</summary>
     {advanced(['campaignMode','campaignId','budgetType','groupPeriod','groupTotal','startTime','endTime','timeZone','deliverySchedule','spendingLimit','specialCategories','languages','excludedLocations','interests','includedAudiences','excludedAudiences','placementMode','placements','devices','bidStrategy','bidAmount','attribution','instagramId'])}

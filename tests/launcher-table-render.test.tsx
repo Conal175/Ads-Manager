@@ -101,3 +101,12 @@ test('unified setup keeps target and greeting templates while filtering controls
  const web=render({quick,activeStep:0,objective:'OUTCOME_SALES',advancedSettings:{...emptyLauncherSettings(),destinationType:'website'}});
  assert.match(web,/Sự kiện chuyển đổi/);assert.match(web,/Mẫu đối tượng/);assert.doesNotMatch(web,/Mẫu tin nhắn|Luồng chào Meta/);
 });
+test('saved Meta audiences and presets hide manual setup, Broad restores it',()=>{
+ const quick={templates:[],apply:noop,edit:noop,targets:noop,save:async()=>true};
+ const props={quick,activeStep:0,advancedSettings:emptyLauncherSettings()};
+ assert.match(render(props),/setup-advanced/);
+ for(const html of [render({...props,selectedTargetCodes:['MN']}),render({...props,quick:{...quick,audienceName:'Broad MN'}})]){
+  assert.doesNotMatch(html,/setup-advanced|ad-setting-(campaignName|adsetName|ageMin|ageMax|genders|locations)/);
+  assert.match(html,/Mẫu đối tượng/);
+ }
+});
