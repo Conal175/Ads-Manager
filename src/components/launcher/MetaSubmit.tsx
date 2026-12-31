@@ -12,13 +12,23 @@ function ErrorInfo({info}:{info:MetaDetail}){
   </details>
  </div>
 }
-type Entry={meta_error?:MetaDetail;group_name?:string;available:boolean;mode:string;single:boolean;name:string;created_at:string;id:string;status:string;stage:string;campaign_id:string;adset_id:string;ad_id:string;error_code:number};
+type Entry={last_validation?:{at:string;status:string;detail?:MetaDetail};meta_error?:MetaDetail;group_name?:string;available:boolean;mode:string;single:boolean;name:string;created_at:string;id:string;status:string;stage:string;campaign_id:string;adset_id:string;ad_id:string;error_code:number};
 type Review={id:string;accountName:string;plan:Plan};
 type Drive={state:'review'|'processing';name:string;id?:string;selection?:string;size:number};
 export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:object;account:string;scheduled:boolean;clearSchedule:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),lock=useRef(false);
  const [busy,setBusy]=useState(false),[review,setReview]=useState<Review>(),[snapshot,setSnapshot]=useState('');
  const [message,setMessage]=useState(''),[history,setHistory]=useState<Entry[]>([]);
+ async function validateGroup(id:string){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setMessage('Đang kiểm tra nhóm đã lưu, không tạo quảng cáo…');
+  try{
+   const res=await fetch('/api/launcher/paused',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account,action:'validateAdset',id})});
+   const data=await res.json();
+   if(!res.ok||!data.validation){setMessage(data.error||'Chưa xác minh được kết quả.');return}
+   setHistory(data.history);setMessage('Đã kiểm tra bản gửi cũ · Chỉ kiểm tra, không tạo.');
+  }catch{setMessage('Chưa đọc được kết quả. Mở lại lịch sử để đối chiếu.')}finally{lock.current=false;setBusy(false)}
+ }
  async function verify(id:string){
   if(lock.current)return;
   lock.current=true;setBusy(true);
@@ -106,6 +116,15 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
     {x.meta_error&&<ErrorInfo info={x.meta_error}/>}
     {!x.meta_error&&x.error_code&&<p className="text-amber-500">Meta #{x.error_code} · {x.error_code===100?'Kiểm tra tham số ở bước này.':x.error_code===190?'Kiểm tra phiên truy cập.':'Kiểm tra quyền truy cập.'}</p>}
     <p>Chiến dịch {x.campaign_id||'—'} · Nhóm {x.adset_id||'—'} · Quảng cáo {x.ad_id||'—'}</p>
+    {x.last_validation&&<div className="rounded border p-2" role="status">
+     <strong>Kiểm tra nhóm · {x.last_validation.status==='valid'?'Hợp lệ':x.last_validation.status==='rejected'?'Meta từ chối':'Chưa xác định'}</strong>
+     <p>{new Date(x.last_validation.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})} (giờ VN)</p>
+     {x.last_validation.detail&&<ErrorInfo info={x.last_validation.detail}/>}
+    </div>}
+    {x.campaign_id&&!x.adset_id&&x.stage==='adset'&&x.status==='rejected'&&<div>
+     <button type="button" className="rounded border p-2 font-semibold" disabled={busy} onClick={()=>validateGroup(x.id)}>Kiểm tra nhóm với Meta · Không tạo</button>
+     <p>Dùng cấu hình ở lần gửi này, không dùng bản nháp hiện tại.</p>
+    </div>}
     {x.campaign_id&&<button disabled={busy} type="button" onClick={()=>verify(x.id)}>Đối chiếu với Meta</button>}
     {x.campaign_id&&<a className="block text-blue-500" target="_blank" rel="noreferrer" href={'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(account)+'&selected_campaign_ids='+x.campaign_id}>Đối chiếu chiến dịch ↗</a>}
     {x.available&&x.single&&['needs_attention','rejected'].includes(x.status)&&x.stage==='creative'&&!!x.error_code&&<div className="flex flex-wrap gap-3">

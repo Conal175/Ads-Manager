@@ -1,3 +1,5 @@
+import {validateAdset} from '@/lib/validate-adset';
+import {pausedStep} from '@/lib/paused-plan';
 import {isImage,setupProblem,strategy} from '@/lib/launcher-options';
 import {chainKeys,parents} from '@/lib/launcher-chain';
 import {createPageReader,MetaPagesError} from '@/lib/meta-pages';
@@ -34,6 +36,20 @@ export async function POST(req:Request){
   const token=process.env.META_SYSTEM_USER_TOKEN?.trim()||process.env.META_READ_ACCESS_TOKEN?.trim(),version=process.env.META_GRAPH_API_VERSION?.trim()||'v24.0';
   requirePlan(token&&/^v\d{2}\.0$/.test(version),'Thiếu token máy chủ Meta hoặc phiên bản API.');
   const read=(path:string,fields:string,params:Record<string,string>={})=>graphAds(token,version,path,{fields,...params});
+  if(b.action==='validateAdset'){
+   requirePlan(typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id),'Thiếu mã lần gửi.');
+   const x=(await pool.query(`select plan,campaign_id from public.meta_post_ad_requests
+    where actor_id=$1 and account_id=$2 and id=$3 and status='rejected' and stage='adset'
+    and adset_id is null and plan->>'v3'='true'`,[actor,account,b.id])).rows[0];
+   requirePlan(x?.campaign_id&&validId(x.campaign_id)&&x.plan.accountId===account,'Không tìm thấy nhóm lỗi phù hợp.');
+   const c=await read(x.campaign_id,'account_id,status');
+   requirePlan(c.account_id===account&&c.status==='PAUSED','Cần đúng tài khoản và chiến dịch đang tắt.');
+   const step=pausedStep(x.plan,'adset',{campaign:x.campaign_id});
+   const validation=await validateAdset(token,version,account,x.campaign_id,step);
+   await pool.query('update public.meta_post_ad_requests set last_validation=$4::jsonb where actor_id=$1 and account_id=$2 and id=$3',
+    [actor,account,b.id,JSON.stringify(validation)]);
+   return reply({validation,history:await history()});
+  }
   if(b.action==='verify'){
    const x=(await pool.query('select plan,campaign_id,adset_id,creative_id,ad_id from public.meta_post_ad_requests where actor_id=$1 and account_id=$2 and id=$3',[actor,account,b.id])).rows[0];
    requirePlan(x?.campaign_id,'Chưa có ID chiến dịch để kiểm tra.');
