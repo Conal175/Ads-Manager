@@ -7,6 +7,7 @@ import { formatDuration, LIFECYCLE_LABELS } from "@/lib/format";
 import type { CreativeDTO } from "@/types/domain";
 
 interface DriveCreativeGridProps {
+  table?:boolean;extra?:(c:CreativeDTO)=>React.ReactNode;
   creatives: CreativeDTO[];
   allCreativesCount: number;
   sizeWarningCount: number;
@@ -30,7 +31,7 @@ interface DriveCreativeGridProps {
 }
 
 export function DriveCreativeGrid({
-  creatives,
+  table,extra,creatives,
   allCreativesCount,
   sizeWarningCount,
   productsList,
@@ -92,8 +93,8 @@ export function DriveCreativeGrid({
       </div>
 
       {creatives.length === 0 && <p className="rounded-xl bg-white border border-slate-200 p-6 text-sm text-slate-500">Không có media phù hợp với bộ lọc.</p>}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {creatives.map((cr) => {
+      <div hidden={table} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {!table&&creatives.map((cr) => {
           const statusMeta =
             LIFECYCLE_LABELS[cr.lifecycleStatus] ?? LIFECYCLE_LABELS.cho_test;
 
@@ -104,7 +105,7 @@ export function DriveCreativeGrid({
                 cr.sizeWarning ? "border-amber-300" : "border-slate-200"
               }`}
             >
-              <div
+              {extra?.(cr)}<div
                 onClick={() => onOpenPreview(cr)}
                 className="relative h-40 bg-gradient-to-br from-slate-800 via-slate-900 to-blue-950 p-4 flex flex-col justify-between cursor-pointer group"
               >
@@ -183,3 +184,4 @@ export function DriveCreativeGrid({
     </div>
   );
 }
+

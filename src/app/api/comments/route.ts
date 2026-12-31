@@ -1,4 +1,5 @@
-import {authorizeApi} from '@/lib/auth/server';
+import {resolveInput} from '@/lib/seed-input';
+import {authClient,authorizeApi} from '@/lib/auth/server';
 import {createPageReader} from '@/lib/meta-pages';
 import {pool} from '@/db';
 import {validId} from '@/lib/meta-ad-management';
@@ -10,7 +11,7 @@ const fail=(error:string)=>Response.json({error},{status:400});
 export async function POST(req:Request){
  const denied=await authorizeApi('admin',true);if(denied)return denied;
  try{
-  const {action,page,post,account,after,comment,operation,when,message,name,tag,confirmed,id,attachment}=await req.json();
+  const body=await req.json();const {action,page,post,account,after,comment,operation,when,message,name,tag,confirmed,id,attachment}=body;
   if(action==='pages'){
    const direct=process.env.META_PAGE_ACCESS_TOKEN?.trim(),pid=process.env.META_PAGE_ID?.trim();
    const reader=await createPageReader(readToken()||direct||'',version,fetch,readToken()?undefined:pid);
@@ -18,7 +19,46 @@ export async function POST(req:Request){
    if(direct&&pid&&validId(pid)&&!list.pages.some(p=>p.id===pid))list.pages.push({id:pid,name:'Trang '+pid});
    return Response.json(list);
   }
-  if(!validId(page))return fail('Chọn Trang.');
+  if(action==='completed'){
+   const actor=(await (await authClient()).auth.getUser()).data.user?.id;
+   const keys=Array.isArray(body.items)?body.items.filter((v:unknown)=>typeof v==='string'&&/^[a-f0-9-]{36}$/.test(v)).slice(0,100):[];
+   if(body.items&&(!keys.length||keys.length!==body.items.length))return fail('Chọn tối đa 100 quảng cáo hợp lệ.');
+   const r=await pool.query(`select ad_id as ad,account_id as account,plan->>'pageId' as page, plan->>'campaignName' as campaign,plan->>'adsetName' as grp,plan->>'adName' as name from meta_post_ad_requests where actor_id=$1 and status='completed' and ad_id is not null and (cardinality($2::text[])=0 or plan#>>'{batch,item}'=any($2::text[])) order by created_at desc limit 200`,[actor,keys]);
+   return Response.json({items:r.rows})
+  }
+  if(action==='tick'){
+    const jobs=await pool.query("select scope,ref from ops_records where kind='comment' and data->>'state'='queued' and data->>'operation'='send' and data->>'channel'='seed2' and (data->>'when')::timestamptz<=now() order by data->>'when' limit 2");
+    for(const row of jobs.rows)await deliver(row.scope,row.ref);
+    return Response.json({count:jobs.rowCount})
+  }
+  if(!validId(page))return fail('Chọn Fanpage.');
+  if(action==='resolve'){
+    const input=String(body.input||'');
+    if(input.length>2000)return fail('Link quá dài.');
+    let resolved;
+    try{resolved=resolveInput(input,page)}catch(e){return fail((e as Error).message)}
+    let pid=resolved.post;
+    if(resolved.ad){
+      const ad=await graph(readToken(),resolved.ad,{fields:'id,creative{effective_object_story_id}'});
+      pid=ad.creative?.effective_object_story_id;
+    }
+    if(!pid||!postOwned(page,pid))return fail('Chưa có Post ID khớp Fanpage. Kiểm tra lại Trang hoặc chờ Meta đồng bộ.');
+    const {token}=await pageAccess(page);
+    const row=await graph(token,pid,{fields:'id,from,message,permalink_url'});
+    if(row.id!==pid||row.from?.id!==page)return fail('Chưa xác minh được chủ bài.');
+    if(resolved.ad)await saveRecord('verified_post',page,resolved.ad,{post:pid});
+    return Response.json({id:pid,title:row.message?.slice(0,150)||pid,url:row.permalink_url});
+  }
+  if(action==='bundle'){
+   if(!Array.isArray(body.steps)||!body.steps.length||body.steps.length>10||typeof name!=='string'||!name.trim()||name.length>100)return fail('Cần tên và 1–10 nội dung.');
+   const steps=[];
+   for(const s of body.steps){
+    if(typeof s.message!=='string'||!s.message.trim()||s.message.length>3000||typeof s.attachment!=='string'||s.attachment.length>2048||s.attachment&&!/^https:\/\//.test(s.attachment)||!Number.isInteger(s.delay)||s.delay<0||s.delay>43200)return fail('Kiểm tra nội dung, link ảnh và số phút.');
+    steps.push({message:s.message.trim(),attachment:s.attachment,delay:s.delay});
+   }
+   await saveRecord('template',page,crypto.randomUUID(),{name:name.trim(),message:steps[0].message,steps});
+   return Response.json({ok:true});
+  }
   if(action==='records'){
    const r=await pool.query("select ref,kind,data,updated_at from public.ops_records where scope=$1 and kind in ('template','comment','tag') order by updated_at desc limit 500",[page]);
    return Response.json({items:r.rows,cron:!!process.env.CRON_SECRET});
@@ -70,11 +110,12 @@ export async function POST(req:Request){
    const image=new URL(attachment);
    if(image.protocol!=='https:'||image.username||image.password||attachment.length>2048||operation!=='send')return fail('Chọn ảnh công khai dùng HTTPS.');
   }
-  const job:Job={post,attachment:attachment||undefined,comment:comment||'',operation,message:operation==='send'?message.trim():'',state:'queued',when:when||new Date().toISOString()};
+  const job:Job={channel:body.channel==='seed2'?'seed2':undefined,post,attachment:attachment||undefined,comment:comment||'',operation,message:operation==='send'?message.trim():'',state:'queued',when:when||new Date().toISOString()};
   const ref=createHash('sha256').update(JSON.stringify([post,job.comment,operation,job.message,job.attachment,operation==='send'?'':id])).digest('hex');
   const r=await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('comment',$1,$2,$3) on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now() where ops_records.data->>'state'='cancelled' returning ref`,[page,ref,JSON.stringify(job)]);
   if(!r.rowCount)return fail('Nội dung đã gửi hoặc chờ xử lý. Kiểm tra lịch sử để tránh trùng.');
   if(!when&&!await deliver(page,ref))return fail('Chưa xác nhận được kết quả. Kiểm tra quyền Trang và bài gốc trước khi tiếp tục.');
   return Response.json({ok:true});
- }catch{return fail('Không thể hoàn tất. Kiểm tra quyền Trang, token và lịch sử trước khi thử lại.')}
+ }catch(e){if(e instanceof Error&&/^Meta #/.test(e.message))return fail(e.message);return fail('Không thể hoàn tất. Kiểm tra quyền Trang, token và lịch sử trước khi thử lại.')}
 }
+

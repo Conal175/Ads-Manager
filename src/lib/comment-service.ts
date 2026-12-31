@@ -13,11 +13,11 @@ export async function graph(token:string,path:string,params:Record<string,string
  const body=new URLSearchParams(params);if(method==='GET')url.search=body.toString();
  const res=await fetch(url,{method,headers:{Authorization:'Bearer '+token},body:method==='POST'?body:undefined,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
  const d=await res.json();
- if(!res.ok||d.error)throw Error('meta');
+ if(!res.ok||d.error)throw Error('Meta #'+(Number(d.error?.code)||res.status)+(Number(d.error?.error_subcode)?' · '+Number(d.error.error_subcode):''));
  return d;
 }
 export function postOwned(page:string,id:string){return /^\d{1,30}_\d{1,30}$/.test(id)&&id.startsWith(page+'_')}
-export type Job={attachment?:string;post:string;message:string;comment:string;when:string;operation:'send'|'hide'|'unhide'|'delete';state:string;result?:string};
+export type Job={channel?:string;error?:string;attachment?:string;post:string;message:string;comment:string;when:string;operation:'send'|'hide'|'unhide'|'delete';state:string;result?:string};
 export async function deliver(page:string,id:string){
  const result=await pool.query(`update public.ops_records set data=data||'{"state":"sending"}'::jsonb,updated_at=now() where kind='comment' and scope=$1 and ref=$2 and data->>'state'='queued' and (data->>'when')::timestamptz<=now() returning data`,[page,id]);
  if(!result.rowCount)return false;
@@ -41,7 +41,8 @@ export async function deliver(page:string,id:string){
    if(ok!==true&&!ok?.success)throw Error();
   }
   job.state='done';
- }catch{job.state='verify'}
+ }catch(e){job.state='verify';job.error=e instanceof Error&&/^Meta #/.test(e.message)?e.message:'Kiểm tra quyền và đối chiếu bài gốc trước khi thử lại.'}
  await saveRecord('comment',page,id,job);
  return job.state==='done';
 }
+

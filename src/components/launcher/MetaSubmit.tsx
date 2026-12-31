@@ -125,6 +125,7 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
      <button type="button" className="rounded border p-2 font-semibold" disabled={busy} onClick={()=>validateGroup(x.id)}>Kiểm tra nhóm với Meta · Không tạo</button>
      <p>Dùng cấu hình ở lần gửi này, không dùng bản nháp hiện tại.</p>
     </div>}
+    {x.ad_id&&x.status==='completed'&&<a href={'/comments?history='+x.ad_id} target="_blank" rel="noreferrer">Seeding ↗</a>}
     {x.campaign_id&&<button disabled={busy} type="button" onClick={()=>verify(x.id)}>Đối chiếu với Meta</button>}
     {x.campaign_id&&<a className="block text-blue-500" target="_blank" rel="noreferrer" href={'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act='+encodeURIComponent(account)+'&selected_campaign_ids='+x.campaign_id}>Đối chiếu chiến dịch ↗</a>}
     {x.available&&x.single&&['needs_attention','rejected'].includes(x.status)&&x.stage==='creative'&&!!x.error_code&&<div className="flex flex-wrap gap-3">
@@ -141,3 +142,4 @@ export function MetaSubmit({payload,account,scheduled,clearSchedule}:{payload:ob
   </dialog>
  </>;
 }
+

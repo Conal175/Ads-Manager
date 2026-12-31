@@ -1,5 +1,6 @@
 "use client";
 import {placementLabel,repairSlots,stale} from '@/lib/launcher-placement';
+import {CopyPicker} from '@/components/CopyShelf';
 import {LaunchBoard} from '@/components/launcher/LaunchBoard';
 import {changeScope,type Entry,type Level} from '@/lib/launcher-board';
 import {generatedName} from '@/lib/report-identity';
@@ -719,6 +720,12 @@ function LauncherInner() {
         <div className={selectedStep===5?"mx-auto max-w-5xl":"quick-layout"}>
         <div className="min-w-0 space-y-4">
         <div>
+        {(selectedStep===3||searchParams.get('copy'))&&flowType!=='flow2_post_id'&&<CopyPicker current={{product:productCode,text:primaryText,headline,cta:ctaType,description:advancedSettings.description,link:advancedSettings.destinationUrl}} apply={c=>{
+          if(c.product&&c.product!==productCode){alert('Chọn đúng sản phẩm '+c.product+' trước khi dùng mẫu.');return}
+          if(c.cta&&!ctas(advancedSettings.destinationType,objective).includes(c.cta)){alert('CTA không khớp mục tiêu. Chọn mẫu khác hoặc điều chỉnh mục tiêu.');return}
+          markEdited();setPrimaryText(c.text);setHeadline(c.headline);if(c.cta)setCtaType(c.cta);
+          setAdvancedSettings(s=>({...s,description:c.description,destinationUrl:c.link&&s.destinationType==='website'?c.link:s.destinationUrl}));
+        }}/>}
         <LauncherFormSection activeStep={selectedStep} quick={{templates,remember,mediaCode,audienceName:audienceSelections.map(r=>r.name||r.id).join(', '),apply:applyTemplate,save:saveTemplate,edit:step=>switchEditor(step),targets:codes=>{setResources(old=>old.filter(x=>x.kind!=="audiences"));setSelectedTargetCodes(codes);markEdited();}}} onFixField={fixField} names={{campaign:generatedCampaignName,group:generatedAdsetName,ad:generatedAdName}}
           videoPanel={videoPanel} pixelPanel={pixelPanel} audiencePanel={audiencePanel} messagePanel={messagePanel}
           metaPostsPanel={/^\d{1,30}$/.test(pageMetaId)?<MetaPostPicker key={pageMetaId} pageId={pageMetaId} onChoose={value=>{markEdited();setEffectiveObjectStoryId(value);}}/>:<p className="text-xs text-slate-500">Chọn Fanpage để xem bài viết Meta đã lưu.</p>}
@@ -895,3 +902,4 @@ export default function LauncherPage() {
     </Suspense>
   );
 }
+

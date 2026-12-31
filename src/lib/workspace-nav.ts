@@ -8,7 +8,7 @@ export const destinations = [
 
  {href:'/creatives',label:'Thư viện nội dung',group:'Tài nguyên'},
  {href:'/pages',label:'Fanpage',group:'Tài nguyên'},
- {href:'/comments',label:'Bình luận & Seeding',group:'Tài nguyên'},
+ {href:'/comments',label:'Seeding',group:'Tài nguyên'},
  {href:'/products',label:'Sản phẩm',group:'Tài nguyên'},
  {href:'/assets',label:'Cài đặt & kết nối',group:'Hệ thống'},
 ] as const;
@@ -21,3 +21,4 @@ export function visibleGroups(role:AppRole|null){
  const items=destinations.filter(item=>canViewPage(role,item.href));
  return [...new Set(items.map(item=>item.group))].map(group=>({group,items:items.filter(item=>item.group===group)}));
 }
+

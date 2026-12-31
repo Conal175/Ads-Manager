@@ -34,6 +34,14 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
  const [posts,setPosts]=useState<Record<number,string>>({});
  const available=(m:CreativeDTO)=>m.posts.filter(p=>p.pageMetaId===base.pageMetaId&&p.effectiveObjectStoryId.startsWith(base.pageMetaId+'_'));
  const videos=media.filter(m=>m.product?.code===base.productCode&&m.mediaType.toLowerCase()===(image?'image':'video'));
+ const [hint,Hint]=useState('');
+ useEffect(()=>{
+  const param=new URLSearchParams(location.search).get('library');if(!param||fixed)return;
+  const ids=param.split(',').map(Number);const matches=media.filter(m=>ids.includes(m.id)&&m.product?.code===base.productCode);
+  const photo=matches[0]?.mediaType.toLowerCase()==='image';mode(photo);
+  if(!photo)pick(matches.filter(m=>m.mediaType.toLowerCase()==='video').map(m=>m.id));
+  Hint(photo?'Ảnh cần chọn bài viết có sẵn của đúng Trang.':'Đã khớp '+matches.length+'/'+ids.length+' media theo sản phẩm.');
+ },[]);
  const selected=chosen.map(id=>videos.find(m=>m.id===id)).filter((m):m is CreativeDTO=>!!m);
  const texts:string[]=[];
  const count=selected.length*(cross&&texts.length?texts.length:1)*base.adAccountIds.length;
@@ -49,7 +57,7 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
  <select aria-label="Vòng đời" value={status} onChange={e=>filter(e.target.value)}><option value="">Mọi trạng thái</option>{Object.entries(LIFECYCLE_LABELS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}<option value="good">Có bài hiệu quả</option><option value="poor">Kém hiệu quả</option><option value="normal">Bình thường</option><option value="unused">Chưa thấy trong báo cáo</option><option value="page">Có bài trên Trang</option></select>
  <select aria-label="Tài khoản tham chiếu" value={account} onChange={e=>{choose('');setAccount(e.target.value)}}>{base.adAccountIds.map(single).map(k=><option key={k}>{k}</option>)}</select>
  <select aria-label="Kết quả" value={goal} onChange={e=>choose(e.target.value)}><option value="">Mọi loại kết quả</option>{[...new Set(records.map(x=>x.objective).filter(Boolean))].map(g=><option key={g}>{g}</option>)}</select></div>
- <small>{period} · {base.productCode} · {chosen.length} đã chọn</small>
+ <small>{hint} {period} · {base.productCode} · {chosen.length} đã chọn</small>
  {image&&<p>Chọn bài ảnh đã đăng trên Fanpage {base.pageMetaId||'(chưa chọn)'}. Meta giữ nội dung gốc.</p>}
  <div className="mediaList libraryGrid">{videos.filter(m=>[m.fileName,m.creativeCode,m.hookAngle].join(' ').toLowerCase().includes(query.toLowerCase())).map(m=>{
  const ids=m.mediaCache.filter(c=>single(c.adAccountMetaId)===account).map(c=>c.metaVideoId);
@@ -73,3 +81,4 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
  <div className="bar"><strong>{count>50?'Tối đa 50 bài/lần':summary.campaigns+' chiến dịch · '+summary.groups+' nhóm · '+rows.length+' bài · '+fmt(summary.budget)+' đ/ngày'+(summary.unknown?' (thiếu ngân sách)':'')}</strong>
  <button className="mint" disabled={!rows.length} onClick={()=>add(rows)}>Thêm vào {fixed?'nhóm':'bảng'}</button></div></>
 }
+

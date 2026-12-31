@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import type { SelectedSheetChange } from "@/lib/selected-drive-sheet-plan";
-import { DriveCreativeGrid } from "@/components/creatives/DriveCreativeGrid";
-import { PostIdAndCacheSection } from "@/components/creatives/PostIdAndCacheSection";
+import {MediaBoard} from '@/components/creatives/MediaBoard';
+import {CopyShelf} from '@/components/CopyShelf';
+import '@/components/resources.css';
 import {
   AddDriveCreativeModal,
   DriveVideoPreviewModal,
-  PullFanpagePostModal,
   type NewCreativeFormState,
 } from "@/components/creatives/CreativeModals";
 import type { CreativeDTO, MediaCacheDTO, MetaPostDTO } from "@/types/domain";
@@ -17,15 +17,11 @@ import { filterAndSortCreatives } from "@/lib/creative-filters";
 import type { DriveSelection } from "@/lib/drive-import-plan";
 
 export default function CreativesHubPage() {
-  const [tab, setTab] = useState<"drive" | "cache_posts">("drive");
+ const [tab,setTab]=useState(0);
+ const [info,Info]=useState<React.ComponentProps<typeof MediaBoard>['info']>({usage:[],admin:false,days:[]});
   const [creativesList, setCreativesList] = useState<CreativeDTO[]>([]);
-  const [allPosts, setAllPosts] = useState<MetaPostDTO[]>([]);
-  const [allCache, setAllCache] = useState<MediaCacheDTO[]>([]);
   const [productsList, setProductsList] = useState<
     Array<{ id: number; code: string; name: string }>
-  >([]);
-  const [fanpages, setFanpages] = useState<
-    Array<{ metaId: string; name: string }>
   >([]);
   const [loading, setLoading] = useState(true);
   const [previewingDrive, setPreviewingDrive] = useState(false);
@@ -55,15 +51,7 @@ export default function CreativesHubPage() {
   const [previewCreative, setPreviewCreative] = useState<CreativeDTO | null>(
     null
   );
-  const [showPullPostModal, setShowPullPostModal] = useState(false);
   const [showAddCreativeModal, setShowAddCreativeModal] = useState(false);
-
-  const [pullForm, setPullForm] = useState({
-    pageMetaId: "109283746501",
-    creativeId: "",
-    copyVersion: "Bài Page Công Khai",
-    ctaType: "SEND_MESSAGE",
-  });
 
   const [newCreative, setNewCreative] = useState<NewCreativeFormState>({
     creativeCode: "",
@@ -78,24 +66,14 @@ export default function CreativesHubPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [crRes, assetsRes] = await Promise.all([
-        fetch("/api/creatives"),
-        fetch("/api/assets"),
-      ]);
-      if (!crRes.ok || !assetsRes.ok) throw new Error("Không tải đủ dữ liệu kho hoặc tài sản đã lưu.");
-      const crJson = await crRes.json();
-      const assetsJson = await assetsRes.json();
-      setCreativesList(crJson.creatives || []);
-      setAllPosts(crJson.posts || []);
-      setAllCache(crJson.mediaCache || []);
-      setProductsList(crJson.products || []);
-      const pages = (assetsJson.assets || []).filter(
-        (a: { assetType: string }) => a.assetType === "fanpage"
-      );
-      setFanpages(pages);
-      if (pages.length > 0) {
-        setPullForm((prev) => ({ ...prev, pageMetaId: pages[0].metaId }));
-      }
+      const crRes=await fetch('/api/creatives');
+      if(!crRes.ok)throw Error('Không tải được thư viện.');
+      const crJson=await crRes.json();
+      setCreativesList(crJson.creatives||[]);
+      setProductsList(crJson.products||[]);
+      const r=await fetch('/api/library?usage=1');
+      if(!r.ok)throw Error('Không đọc được lịch sử. Số liệu chưa xác minh.');
+      const d=await r.json();Info({...d,days:d.days||[]});
       if ((crJson.products || []).length > 0) {
         setNewCreative((prev) => ({
           ...prev,
@@ -190,27 +168,6 @@ export default function CreativesHubPage() {
     }
   };
 
-  const handlePullFromFanpage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/meta-posts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "pull_from_fanpage",
-        pageMetaId: pullForm.pageMetaId,
-        creativeId: pullForm.creativeId ? Number(pullForm.creativeId) : null,
-        copyVersion: pullForm.copyVersion,
-        ctaType: pullForm.ctaType,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setShowPullPostModal(false);
-      setBanner(json.message);
-      await loadData().catch(() => {});
-    }
-  };
-
   const handleAddManualCreative = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/creatives", {
@@ -229,56 +186,11 @@ export default function CreativesHubPage() {
     search, product: filterProduct, status: filterStatus, mediaType: filterType, size: filterSize, sort,
   });
 
-  const creativeMapById = new Map(creativesList.map((c) => [c.id, c]));
-
-  return (
-    <div className="space-y-6">
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Thư viện nội dung
-          </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Chọn video và ảnh từ Drive để đồng bộ vào kho và Sheet.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-slate-200/70 p-1">
-            <button
-              onClick={() => setTab("drive")}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
-                tab === "drive"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Video và ảnh ({creativesList.length})
-            </button>
-            <button
-              onClick={() => setTab("cache_posts")}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
-                tab === "cache_posts"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              ID bài viết và video đã lưu ({allPosts.length})
-            </button>
-          </div>
-          <a href="/api/creatives/export" download="danh-muc-media.csv"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
-            Xuất danh mục CSV
-          </a>
-          <button onClick={() => { setFolderPicker(true); void loadFolders(); }} disabled={previewingDrive || importingDrive || folderLoading}
-            className="inline-flex items-center px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60">
-            Chọn thư mục Drive
-          </button>
-        </div>
-      </div>
-
-      <FeedbackBanner message={banner} onClose={() => setBanner(null)} />
+ return (<div className="resourceV2 space-y-4">
+ <div className="rv-row"><h1>Thư viện nội dung</h1>{['Media','Content','Đồng bộ'].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}<a className="rv-btn" href="/api/creatives/export">Xuất CSV</a></div>
+ <FeedbackBanner message={banner} onClose={()=>setBanner(null)}/>
+ <div hidden={tab!==2}><section className="rv-panel space-y-3"><h2>Drive & Google Sheets</h2><p>Chọn thư mục, kiểm tra trùng và xem trước thay đổi trước khi ghi.</p>
+ <div className="rv-row"><button className="rv-primary" onClick={()=>{setFolderPicker(true);void loadFolders()}}>Chọn thư mục Drive</button><button onClick={()=>void loadData().catch(()=>{})}>Đọc lại kho & lịch sử Launcher</button><a className="rv-btn" href="/assets?tab=connections">Kết nối</a></div></section>
       {folderPicker && <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm space-y-3">
         <div className="flex justify-between gap-3"><h2 className="font-semibold">Chọn thư mục cần quét</h2><button type="button" onClick={() => setFolderPicker(false)} className="text-blue-700">Đóng</button></div>
         <p className="text-slate-500">Chọn sản phẩm và thư mục con trực tiếp. Quét media trong thư mục đã chọn và tất cả thư mục lồng bên trong.</p>
@@ -310,7 +222,9 @@ export default function CreativesHubPage() {
         {drivePreview.warnings.length > 0 && <details className="mt-3 text-amber-700"><summary>{drivePreview.warnings.length} mục bị bỏ qua</summary><ul className="max-h-40 overflow-auto">{drivePreview.warnings.slice(0,100).map((w,i)=><li key={i}>{w}</li>)}</ul></details>}
       </section>}
 
-
+</div>
+ <div hidden={tab!==1}><CopyShelf admin={info.admin}/></div>
+ <div hidden={tab!==0}>
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
@@ -320,8 +234,8 @@ export default function CreativesHubPage() {
             />
           ))}
         </div>
-      ) : tab === "drive" ? (
-        <DriveCreativeGrid
+      ) : (
+        <MediaBoard info={info}
           creatives={filteredCreatives}
           allCreativesCount={creativesList.length}
           sizeWarningCount={creativesList.filter((c) => c.sizeWarning).length}
@@ -337,32 +251,10 @@ export default function CreativesHubPage() {
           onOpenPreview={setPreviewCreative}
           onOpenAddModal={() => setShowAddCreativeModal(true)}
         />
-      ) : (
-        <PostIdAndCacheSection
-          allPosts={allPosts}
-          allCache={allCache}
-          creativeMapById={creativeMapById}
-          onOpenPullModal={() => setShowPullPostModal(true)}
-          onCopyPostId={(id) => {
-            navigator.clipboard?.writeText(id);
-            setBanner(`Đã sao chép Post ID ${id}`);
-          }}
-        />
-      )}
-
+ )}</div>
       <DriveVideoPreviewModal
         creative={previewCreative}
         onClose={() => setPreviewCreative(null)}
-      />
-
-      <PullFanpagePostModal
-        open={showPullPostModal}
-        fanpages={fanpages}
-        creativesList={creativesList}
-        form={pullForm}
-        onChange={setPullForm}
-        onSubmit={handlePullFromFanpage}
-        onClose={() => setShowPullPostModal(false)}
       />
 
       <AddDriveCreativeModal
@@ -376,3 +268,4 @@ export default function CreativesHubPage() {
     </div>
   );
 }
+

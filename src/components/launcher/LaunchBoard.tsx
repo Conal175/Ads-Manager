@@ -21,8 +21,9 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
  const [destination,place]=useState<Entry>(),[allocating,wait]=useState(false);
  const allocatingRef=useRef(false);
  const dialog=useRef<HTMLDialogElement>(null);
- useEffect(()=>{if(new URLSearchParams(location.search).has('adAccount'))show('Thiết lập')},[]);
+ useEffect(()=>{const p=new URLSearchParams(location.search);if(p.has('adAccount')||p.has('copy'))show('Thiết lập');if(p.has('library'))note('Đã nhận lựa chọn từ Thư viện. Kiểm tra sản phẩm, tài khoản rồi nhấn Chọn media.')},[]);
  useEffect(()=>{if(modal)dialog.current?.showModal()},[modal]);
+ const seedLink=(entries:Entry[])=>{const ids=entries.filter(e=>e.done).map(e=>e.item);return ids.length?<a href={'/comments?items='+ids.join(',')} target="_blank" rel="noreferrer">Seeding {ids.length}</a>:null};
  const stats=totals(rows),chosen=rows.filter(r=>selected.includes(r.item));
  const enabled=!!base.productCode&&!!base.adAccountIds.length;
  const visible=rows.filter(r=>[r.p.generatedCampaignName,r.p.generatedAdsetName,r.p.generatedAdName,label(r.p.adAccountIds[0])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
@@ -88,7 +89,7 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
     }}/>:leaf?'':level==='group'&&s.budgetLevel==='campaign'?'Theo CBO':money.unknown?'Cần kiểm tra':money.budget.toLocaleString('vi-VN')+' ₫',
     leaf?<span title={p.primaryText}>{p.primaryText||p.headline||'—'}</span>:level==='group'?p.metaResources.find(x=>x.kind==='audiences')?.name||(p.targetPresetCodes as string[])?.join(', ')||[s.locations,s.ageMin,s.ageMax].filter(Boolean).join(' · '):'',
     <button type="button" disabled={frozen} onClick={()=>configure(r,level)} key="check" className={errors?'warn':'ok'}>{children.every(x=>x.done)?'Đã tạo':errors?leaf?r.hold?'Cần đối chiếu':issue(p):errors+' cần kiểm tra':'Đủ thông tin'}</button>,
-    <div key="tools" className="bar"><button title={'Nhân bản '+labels[level]} disabled={frozen&&level!=='campaign'} onClick={()=>{setCopy({items:children,level});show('Nhân bản')}}>Nhân bản</button>
+    <div key="tools" className="bar">{seedLink(children)}<button title={'Nhân bản '+labels[level]} disabled={frozen&&level!=='campaign'} onClick={()=>{setCopy({items:children,level});show('Nhân bản')}}>Nhân bản</button>
     {level==='group'&&!frozen&&<button onClick={()=>{place(r);show('Chọn media và phân bổ')}}>+ Media</button>}
     {!leaf&&!frozen&&<button onClick={()=>commit(distinctNames(rows,duplicate([r],level==='campaign'?'group':'item')))}>{level==='campaign'?'+ Nhóm':'+ Bài'}</button>}</div>];
    return <React.Fragment key={key}><tr className={level} draggable={leaf&&!frozen} onDragStart={e=>e.dataTransfer.setData('text/plain',r.item)} onDragOver={e=>{if(level==='group')e.preventDefault()}} onDrop={e=>{if(level==='group'){e.preventDefault();move([e.dataTransfer.getData('text/plain')],r)}}}>{cells.map((v,i)=>!hide.includes(i)&&<td key={i}>{v}</td>)}</tr>
@@ -101,7 +102,7 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
  <span className="warn">{new Set(outdated.map(x=>x.group)).size} nhóm có vị trí cũ. Bỏ Bảng tin video Facebook, Khám phá Instagram nếu có và cập nhật mã Threads. Kiểm tra lại vị trí còn lại.</span>
  <button type="button" disabled={locked||busy||allocating} onClick={()=>{repairBase();update(rows.map(r=>outdated.includes(r)?{...r,p:{...r.p,advancedSettings:repairSlots(r.p.advancedSettings)}}:r))}}>Cập nhật vị trí trong bản nháp</button>
  </div>}
- <div className="bar"><button onClick={()=>configure()}>{enabled?base.productCode+' · '+base.adAccountIds.length+' TK · Thiết lập':'Thiết lập chung'}</button>
+ <div className="bar">{seedLink(chosen)}<button onClick={()=>configure()}>{enabled?base.productCode+' · '+base.adAccountIds.length+' TK · Thiết lập':'Thiết lập chung'}</button>
  {base.adAccountIds.length>0&&<MetaSubmit key={base.adAccountIds[0]} scheduled={false} clearSchedule={()=>{}} account={base.adAccountIds[0]} payload={base}/>}
  <button disabled={!enabled} onClick={()=>show('Chọn media và phân bổ')}>Chọn media</button>
  <button onClick={()=>configure()}>+ Chiến dịch</button>
@@ -157,3 +158,4 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
  </dialog>}
  </section>
 }
+
