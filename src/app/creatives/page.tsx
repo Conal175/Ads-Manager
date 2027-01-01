@@ -17,7 +17,7 @@ import { filterAndSortCreatives } from "@/lib/creative-filters";
 import type { DriveSelection } from "@/lib/drive-import-plan";
 
 export default function CreativesHubPage() {
- const [tab,setTab]=useState(0);
+ const [tab,setTab]=useState(0),[copyOpened,openCopy]=useState(false);
  const [info,Info]=useState<React.ComponentProps<typeof MediaBoard>['info']>({usage:[],admin:false,days:[]});
   const [creativesList, setCreativesList] = useState<CreativeDTO[]>([]);
   const [productsList, setProductsList] = useState<
@@ -187,7 +187,7 @@ export default function CreativesHubPage() {
   });
 
  return (<div className="resourceV2 space-y-4">
- <div className="rv-row"><h1>Thư viện nội dung</h1>{['Media','Content','Đồng bộ'].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>setTab(i)}>{name}</button>)}<a className="rv-btn" href="/api/creatives/export">Xuất CSV</a></div>
+ <div className="rv-row"><h1>Thư viện nội dung</h1>{['Media','Content','Đồng bộ'].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>{if(i===1)openCopy(true);setTab(i)}}>{name}</button>)}<a className="rv-btn" href="/api/creatives/export">Xuất CSV</a></div>
  <FeedbackBanner message={banner} onClose={()=>setBanner(null)}/>
  <div hidden={tab!==2}><section className="rv-panel space-y-3"><h2>Drive & Google Sheets</h2><p>Chọn thư mục, kiểm tra trùng và xem trước thay đổi trước khi ghi.</p>
  <div className="rv-row"><button className="rv-primary" onClick={()=>{setFolderPicker(true);void loadFolders()}}>Chọn thư mục Drive</button><button onClick={()=>void loadData().catch(()=>{})}>Đọc lại kho & lịch sử Launcher</button><a className="rv-btn" href="/assets?tab=connections">Kết nối</a></div></section>
@@ -223,7 +223,7 @@ export default function CreativesHubPage() {
       </section>}
 
 </div>
- <div hidden={tab!==1}><CopyShelf admin={info.admin}/></div>
+ <div hidden={tab!==1}>{copyOpened&&<CopyShelf admin={info.admin}/>}</div>
  <div hidden={tab!==0}>
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

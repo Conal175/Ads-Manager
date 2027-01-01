@@ -1,3 +1,4 @@
+import {catalogVersion} from "@/lib/catalog-version";
 import {campaignTemplate} from "@/lib/launcher-quick";
 import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
@@ -6,16 +7,18 @@ import { adPresets } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 
-export async function GET() {
+export async function GET(req:Request) {
   const denied = await authorizeApi("operator");
   if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('presets',req);
+    if(unchanged)return unchanged;
     const presets = await db
       .select()
       .from(adPresets)
       .orderBy(asc(adPresets.presetType), asc(adPresets.code));
-    return NextResponse.json({ presets });
+    return NextResponse.json({ presets },{headers});
   } catch (err) {
     console.error("GET /api/presets error:", err);
     return NextResponse.json({ error: "Lỗi tải danh sách mẫu cấu hình." }, { status: 500 });

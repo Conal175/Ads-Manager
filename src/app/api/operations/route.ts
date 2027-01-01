@@ -8,7 +8,7 @@ import {validRule} from '@/lib/campaign-advice';
 import {extraGoals} from '@/lib/report-identity';
 import {validSale} from '@/lib/ops-sales';
 import {authClient,sameOrigin} from '@/lib/auth/server';
-import {resolveIdentity} from '@/lib/auth/identity';
+import {resolveSession} from '@/lib/auth/identity';
 import {pool} from '@/db';
 import {graphAds,validId} from '@/lib/meta-ad-management';
 import {validMap} from '@/lib/ops-analysis';
@@ -20,12 +20,12 @@ const fail=(error:string)=>Response.json({error},{status:400});
 export async function POST(req:Request){
  try{
   if(!await sameOrigin())return fail('Nguồn không hợp lệ.');
-  const client=await authClient(),who=await resolveIdentity(client),{data:{user}}=await client.auth.getUser();
+  const client=await authClient(),who=await resolveSession(client),{user}=who;
   const admin=who.role==='admin';
   if(!user||!who.authenticated||(!admin&&who.role!=='operator'))return fail('Bạn chưa có quyền.');
   const started=new Date().toISOString();
   const {known,deliveryKnown,key,value,owner,rule,ruleKey,revision,selected,action,account,since,until,dimension,id,mapping,decision,schedule,sale,code,confirmation,market}=await req.json();
-  const available=await pool.query('select distinct account_id from public.meta_ad_account_grants where $1::boolean or user_id=$2',[admin,user.id]);
+  const available=admin&&action!=='bootstrap'&&action!=='list'?{rows:[]}:await pool.query('select distinct account_id from public.meta_ad_account_grants where $1::boolean or user_id=$2',[admin,user.id]);
   const all=available.rows.map(x=>String(x.account_id));
   if(action==='adviceRules'){
    const saved=await pool.query("select ref,data from public.ops_records where kind='advice_rule' and scope=$1",[user.id]);
@@ -86,7 +86,7 @@ export async function POST(req:Request){
     from versions`,[user.id,selected,since,until,JSON.stringify(known||{}),admin]);
    const checkStates=snapshots.rows.filter(r=>r.report||r.stamp!==deliveryKnown?.[r.scope]).map(r=>r.scope);
    const extra=await pool.query(`select kind,scope,ref,data from public.ops_records where scope=any($1) and
-    ((kind='decision' and ref like $2) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market') or
+    ((kind='decision' and ref like $2 and data->>'user'=$5) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market') or
     (kind='delivery_state' and scope=any($6) and updated_at >= (select (data->>'started')::timestamptz from public.ops_records r where r.kind='report_latest' and r.scope=ops_records.scope and r.ref=$5) - interval '5 minutes'))`,[selected,ref+':%',since,until+'~',user.id,checkStates]);
    return Response.json({parts:Object.fromEntries(snapshots.rows.map(r=>{
     const records=extra.rows.filter(x=>x.scope===r.scope&&(x.kind!=='decision'||x.data.user===user.id));
@@ -101,7 +101,7 @@ export async function POST(req:Request){
    return Response.json({ok:true});
   }
   if(action==='refreshMedia'&&account&&typeof revision==='string'){
-   const saved=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
+   const saved=await pool.query("select jsonb_build_object('since',data->'since','until',data->'until','started',data->'started','lines',data->'lines') as data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
    const current=saved.rows[0]?.data;
    if(!current||current.since!==since||current.until!==until)return fail('Báo cáo đã thay đổi. Tải lại trang.');
    const lines:Row[]=current.lines;
@@ -126,7 +126,7 @@ export async function POST(req:Request){
    return Response.json({version,lines:next,checked:raw.length,updated});
   }
   if(action==='dailySeries'&&account&&typeof revision==='string'){
-   const cached=await pool.query("select data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
+   const cached=await pool.query("select jsonb_build_object('since',data->'since','until',data->'until','started',data->'started','lines',data->'lines') as data from public.ops_records where kind='report_latest' and scope=$1 and ref=$2 and data->>'started'=$3",[account,user.id,revision]);
    const base=cached.rows[0]?.data;
    if(!base||base.since!==since||base.until!==until)return fail('Bản báo cáo đã thay đổi.');
    const daily=await dailyReport(account,since,until,base.lines);
@@ -161,7 +161,7 @@ export async function POST(req:Request){
    const back=(s:string)=>new Date(Date.parse(s)-offset).toISOString().slice(0,10);
    const previousRef=back(since)+'_'+back(until);
 
-   const records=await pool.query("select kind,scope,ref,data from public.ops_records where scope=any($1) and ((kind='decision' and ref like $2) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market'))",[accounts,ref+':%',since,until+'~']);
+   const records=await pool.query("select kind,scope,ref,data from public.ops_records where scope=any($1) and ((kind='decision' and ref like $2 and data->>'user'=$5) or (kind='sale' and ref between $3 and $4) or kind in ('schedule','market'))",[accounts,ref+':%',since,until+'~',user.id]);
    if(action==='read'){
     if(req.signal.aborted)return fail('Đã hủy.');
     const write=await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('report_latest',$1,$2,$3)

@@ -1,3 +1,4 @@
+import {catalogVersion} from "@/lib/catalog-version";
 import { scopedResources } from "@/lib/launcher-resources";
 import { authorizeApi } from "@/lib/auth/server";
 
@@ -19,17 +20,19 @@ import { jsonError } from "@/lib/api-utils";
 import { restoreObjective } from '@/lib/launcher-objectives';
 import type { LauncherFlowType } from "@/types/domain";
 
-export async function GET() {
+export async function GET(req:Request) {
   const denied = await authorizeApi("operator");
   if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('drafts',req);
+    if(unchanged)return unchanged;
     const drafts = await db
       .select()
       .from(adDrafts)
       .orderBy(desc(adDrafts.updatedAt))
       .limit(20);
-    return NextResponse.json({ drafts });
+    return NextResponse.json({ drafts },{headers});
   } catch (err) {
     console.error("GET /api/launcher error:", err);
     return jsonError("Lỗi tải lịch sử lên Ads.");

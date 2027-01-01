@@ -1,7 +1,7 @@
 import {pagePostDriveRoot} from '@/services/page-drive-inventory';
 import {randomUUID} from 'node:crypto';
 import {authClient,sameOrigin} from '@/lib/auth/server';
-import {resolveIdentity} from '@/lib/auth/identity';
+import {resolveSession} from '@/lib/auth/identity';
 import {pool,db} from '@/db';
 import {systemSettings} from '@/db/schema';
 import {resolveEffectiveSecrets} from '@/lib/api-utils';
@@ -21,7 +21,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export async function POST(req:Request){
  if(!(await sameOrigin()))return reply({error:'Nguồn yêu cầu không hợp lệ.'},403);
  let actor:string;
- try {const client=await authClient();const identity=await resolveIdentity(client);if(!identity.authenticated)return reply({error:'Vui lòng đăng nhập.'},401);if(identity.role!=='admin')return reply({error:'Chỉ quản trị viên được đăng bài.'},403);const {data:{user},error}=await client.auth.getUser();if(error||!user)return reply({error:'Vui lòng đăng nhập.'},401);actor=user.id;}catch{return reply({error:'Không thể xác thực.'},503);}
+ try {const client=await authClient();const identity=await resolveSession(client);if(!identity.authenticated)return reply({error:'Vui lòng đăng nhập.'},401);if(identity.role!=='admin')return reply({error:'Chỉ quản trị viên được đăng bài.'},403);const {user}=identity;if(!user)return reply({error:'Vui lòng đăng nhập.'},401);actor=user.id;}catch{return reply({error:'Không thể xác thực.'},503);}
  let body:any,upload:File|null=null;
  try{
   if(req.headers.get('content-type')?.startsWith('multipart/form-data')){

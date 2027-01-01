@@ -67,7 +67,7 @@ export function AppShell({children}:{children:React.ReactNode}){
       <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">{group}</h2>
       {items.map(item=>{
        const Icon=icons[item.href],active=current?.href===item.href;
-       return <Link title={item.label} aria-label={item.label} key={item.href} href={item.href} onNavigate={event=>{
+       return <Link prefetch={false} title={item.label} aria-label={item.label} key={item.href} href={item.href} onNavigate={event=>{
          if(launcher && (active||!window.dispatchEvent(new Event('launcher:leave',{cancelable:true}))))event.preventDefault();
          setMobileOpen(false);
         }} aria-current={active?'page':undefined}
@@ -90,3 +90,4 @@ export function AppShell({children}:{children:React.ReactNode}){
   </main>
  </div>
 }
+

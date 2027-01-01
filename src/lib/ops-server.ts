@@ -53,11 +53,13 @@ export async function fetchPeriod(account:string,since:string,until:string,dimen
 export async function liveReport(account:string,since:string,until:string){
  const accounts=[account];
  const data={rows:[{scope:account,data:{rows:await fetchPeriod(account,since,until)},updated_at:new Date().toISOString()}]};
- const maps=await pool.query("select scope,ref,data from public.ops_records where kind='map' and scope=any($1)",[accounts]);
+ const raw=data.rows[0].data.rows as Raw[];
+ const ids=(key:'campaign_id'|'ad_id'|'videoId'|'postId')=>[...new Set(raw.map(r=>r[key]).filter(Boolean).map(String))];
+ const maps=await pool.query("select scope,ref,data from public.ops_records where kind='map' and scope=any($1) and ref=any($2)",[accounts,ids('campaign_id')]);
  const lookup=new Map(maps.rows.map(m=>[m.scope+':'+m.ref,m.data]));
- const media=await pool.query("select scope,ref,data from public.ops_records where kind='code' and scope=any($1)",[accounts]);
- const library=await pool.query(`select replace(m.ad_account_meta_id,'act_','') account,m.meta_video_id id,min(c.creative_code) code from public.meta_media_cache m join public.creatives c on c.id=m.creative_id where replace(m.ad_account_meta_id,'act_','')=any($1) group by 1,2 having count(distinct c.creative_code)=1`,[accounts]);
- const postIds=data.rows.flatMap(s=>(s.data.rows as Raw[]).map(r=>r.postId).filter(Boolean));
+ const media=await pool.query("select scope,ref,data from public.ops_records where kind='code' and scope=any($1) and ref=any($2)",[accounts,ids('ad_id')]);
+ const library=await pool.query(`select replace(m.ad_account_meta_id,'act_','') account,m.meta_video_id id,min(c.creative_code) code from public.meta_media_cache m join public.creatives c on c.id=m.creative_id where replace(m.ad_account_meta_id,'act_','')=any($1) and m.meta_video_id=any($2) group by 1,2 having count(distinct c.creative_code)=1`,[accounts,ids('videoId')]);
+ const postIds=ids('postId');
  const posts=await pool.query("select p.effective_object_story_id id,c.creative_code code from public.meta_posts p join public.creatives c on c.id=p.creative_id where p.effective_object_story_id=any($1)",[postIds]);
  const lines:Row[]=data.rows.flatMap(s=>{
   const resolved=resolveMedia(s.data.rows,new Map(library.rows.filter(x=>x.account===s.scope).map(x=>[x.id,x.code])),new Map(posts.rows.map(x=>[x.id,x.code])),new Map(media.rows.filter(x=>x.scope===s.scope).map(m=>[m.ref,m.data.code])));
@@ -107,3 +109,4 @@ export async function dailyReport(account:string,since:string,until:string,lines
    results:row.objective===ad.objective&&row.indicator===ad.indicator?row.results:null}];
  });
 }
+

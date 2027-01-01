@@ -1,3 +1,4 @@
+import {catalogVersion} from "@/lib/catalog-version";
 import { authorizeApi } from "@/lib/auth/server";
 import { isDemoMode, demoOnlyError, resolveEffectiveSecrets } from "@/lib/api-utils";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,11 +17,13 @@ import { previewDriveInventory, driveFolderAccess } from "@/services/drive-inven
 import { matchDriveInventory } from "@/lib/drive-inventory";
 import { indexByCreative } from "@/lib/creative-index";
 
-export async function GET() {
+export async function GET(req:Request) {
   const denied = await authorizeApi("operator");
   if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('creatives',req);
+    if(unchanged)return unchanged;
     const [allCreatives, allProducts, allCache, allPosts] = await Promise.all([
       db.select().from(creatives).orderBy(desc(creatives.createdAt)),
       db.select().from(products),
@@ -44,7 +47,7 @@ export async function GET() {
       mediaCache: allCache,
       posts: allPosts,
       products: allProducts,
-    });
+    },{headers});
   } catch (err) {
     console.error("GET /api/creatives error:", err);
     return NextResponse.json({ error: "Lỗi tải kho Creative." }, { status: 500 });
@@ -214,3 +217,4 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Lỗi cập nhật Creative." }, { status: 500 });
   }
 }
+

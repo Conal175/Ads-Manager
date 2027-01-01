@@ -1,3 +1,4 @@
+import {catalogVersion} from "@/lib/catalog-version";
 import { authorizeApi } from "@/lib/auth/server";
 import { isDemoMode, demoOnlyError } from "@/lib/api-utils";
 import { NextRequest, NextResponse } from "next/server";
@@ -8,16 +9,18 @@ import { ensureSeeded } from "@/lib/seed";
 import { dispatchTelegramAlert } from "@/lib/telegram";
 import { getMetaAccountStatusInfo } from "@/lib/format";
 
-export async function GET() {
+export async function GET(req:Request) {
   const denied = await authorizeApi("operator");
   if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('assets',req);
+    if(unchanged)return unchanged;
     const assets = await db
       .select()
       .from(metaAssets)
       .orderBy(asc(metaAssets.assetType), asc(metaAssets.id));
-    return NextResponse.json({ assets });
+    return NextResponse.json({ assets },{headers});
   } catch (err) {
     console.error("GET /api/assets error:", err);
     return NextResponse.json({ error: "Lỗi tải danh sách tài sản Meta." }, { status: 500 });

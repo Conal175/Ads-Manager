@@ -38,7 +38,7 @@ export function ApiConnectionsForm({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              2. Google Drive (Kho Creative) & Google Sheets (Đối soát Lợi nhuận)
+              Google Drive và Google Sheets
             </h2>
             <p className="text-xs text-slate-500">
               Xác thực bằng Service Account JSON để quét siêu dữ liệu video và đọc trang tính đơn hàng thực tế.
@@ -135,7 +135,7 @@ export function ApiConnectionsForm({
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-base font-bold text-slate-900">
-              3. Telegram Bot (Cảnh báo 2 luồng)
+              Thông báo Telegram
             </h2>
             <button
               type="button"
@@ -183,11 +183,13 @@ export function ApiConnectionsForm({
         </div>
 
         <div className="bg-white rounded-xl border border-blue-200 p-5 shadow-xs space-y-4">
+          <h2 className="text-base font-bold">Ngân sách quảng cáo</h2>
+          <details><summary className="cursor-pointer text-sm font-semibold">Nâng cao · Gemini</summary>
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-blue-600" />
               <h2 className="text-base font-bold text-slate-900">
-                4. Google Gemini AI & Trần an toàn ngân sách
+                Google Gemini AI
               </h2>
             </div>
             <button
@@ -255,6 +257,7 @@ export function ApiConnectionsForm({
             </div>
           )}
 
+          </details>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Trần cảnh báo an toàn ngân sách ngày khi lên Ads (VNĐ)
@@ -281,7 +284,7 @@ export function ApiConnectionsForm({
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
         >
           <Save className="w-4 h-4" />
-          {saving ? "Đang lưu..." : "Lưu toàn bộ cấu hình API"}
+          {saving ? "Đang lưu..." : "Lưu kết nối"}
         </button>
       </div>
     </form>

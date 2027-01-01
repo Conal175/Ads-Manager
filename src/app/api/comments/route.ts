@@ -1,7 +1,8 @@
 import {blocked,limits,wake} from '@/lib/seed-control';
 import {timingError} from '@/lib/seed-timing';
 import {resolveInput} from '@/lib/seed-input';
-import {authClient,authorizeApi} from '@/lib/auth/server';
+import {resolveSession} from '@/lib/auth/identity';
+import {authClient,sameOrigin} from '@/lib/auth/server';
 import {createPageReader} from '@/lib/meta-pages';
 import {pool} from '@/db';
 import {validId} from '@/lib/meta-ad-management';
@@ -11,8 +12,10 @@ import {createHash} from 'node:crypto';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
 export async function POST(req:Request){
- const denied=await authorizeApi('admin',true);if(denied)return denied;
  try{
+  if(!await sameOrigin())return Response.json({error:'Nguồn không hợp lệ.'},{status:403});
+  const identity=await resolveSession(await authClient());
+  if(!identity.authenticated||!identity.user||identity.role!=='admin')return Response.json({error:'Cần quyền quản trị.'},{status:identity.authenticated?403:401});
   const body=await req.json();const {action,page,post,account,after,comment,operation,when,message,name,tag,confirmed,id,attachment}=body;
   if(action==='pages'){
    const direct=process.env.META_PAGE_ACCESS_TOKEN?.trim(),pid=process.env.META_PAGE_ID?.trim();
@@ -22,10 +25,10 @@ export async function POST(req:Request){
    return Response.json(list);
   }
   if(action==='completed'){
-   const actor=(await (await authClient()).auth.getUser()).data.user?.id;
+   const actor=identity.user.id;
    const keys=Array.isArray(body.items)?body.items.filter((v:unknown)=>typeof v==='string'&&/^[a-f0-9-]{36}$/.test(v)).slice(0,100):[];
    if(body.items&&(!keys.length||keys.length!==body.items.length))return fail('Chọn tối đa 100 quảng cáo hợp lệ.');
-   const r=await pool.query(`select ad_id as ad,account_id as account,plan->>'pageId' as page, plan->>'campaignName' as campaign,plan->>'adsetName' as grp,plan->>'adName' as name from meta_post_ad_requests where actor_id=$1 and status='completed' and ad_id is not null and (cardinality($2::text[])=0 or plan#>>'{batch,item}'=any($2::text[])) order by created_at desc limit 200`,[actor,keys]);
+   const r=await pool.query(`select ad_id as ad,account_id as account,plan->>'pageId' as page, plan->>'campaignName' as campaign,plan->>'adsetName' as grp,plan->>'adName' as name from meta_post_ad_requests where actor_id=$1 and status='completed' and ad_id is not null and ($3::text is null or ad_id=$3) and (cardinality($2::text[])=0 or plan#>>'{batch,item}'=any($2::text[])) order by created_at desc limit 200`,[actor,keys,typeof body.ad==='string'&&validId(body.ad)?body.ad:null]);
    return Response.json({items:r.rows})
   }
   if(action==='tick')return Response.json({count:0});
@@ -78,9 +81,23 @@ export async function POST(req:Request){
    await saveRecord('template',page,crypto.randomUUID(),{name:name.trim(),message:steps[0].message,steps,spacing});
    return Response.json({ok:true});
   }
-  if(action==='records'){
+  if(action==='seen'){
+   if(!Array.isArray(body.posts)||body.posts.length>250||!body.posts.every((v:string)=>typeof v==='string'&&postOwned(page,v)))return fail('Kiểm tra danh sách bài.');
+   const r=await pool.query("select distinct data->>'post' post from public.ops_records where scope=$1 and kind='comment' and data->>'state'<>'cancelled' and data->>'post'=any($2::text[])",[page,body.posts]);
+   return Response.json({posts:r.rows.map(x=>x.post)});
+  }
+  if(action==='records'&&!body.view){
+   // Older clients can still see prior posts and avoid duplicate submissions.
    const r=await pool.query("select ref,kind,data,updated_at from public.ops_records where scope=$1 and kind in ('template','comment','tag') order by updated_at desc limit 500",[page]);
    return Response.json({items:r.rows,cron:true,info:await limits(page)});
+  }
+  if(action==='records'){
+   const offset=Number.isSafeInteger(body.offset)&&body.offset>=0?body.offset:0;
+   const history=body.view==='history';
+   const r=history?await pool.query(`select ref,kind,data-'detail'-'batch' as data,updated_at
+    from public.ops_records where scope=$1 and kind='comment' order by updated_at desc,ref limit 26 offset $2`,[page,offset])
+    :await pool.query("select ref,kind,data,updated_at from public.ops_records where scope=$1 and kind='template' order by updated_at desc limit 500",[page]);
+   return Response.json({items:history?r.rows.slice(0,25):r.rows,more:history&&r.rows.length>25,cron:true,info:await limits(page)});
   }
   if(action==='template'&&typeof name==='string'&&name.trim()&&name.length<=100&&typeof message==='string'&&message.trim()&&message.length<=3000){
    await saveRecord('template',page,crypto.randomUUID(),{name,message});return Response.json({ok:true})
@@ -89,7 +106,7 @@ export async function POST(req:Request){
    const r=await pool.query(`update public.ops_records set data=data||'{"state":"cancelled"}'::jsonb where kind='comment' and scope=$1 and ref=$2 and data->>'state'='queued'`,[page,id]);
    return r.rowCount?Response.json({ok:true}):fail('Lịch đã thay đổi. Kiểm tra lịch sử.');
   }
-  const cursor:Record<string,string>={limit:'50'};
+  const cursor:Record<string,string>={limit:action==='list'?'50':'25'};
   if(after){if(typeof after!=='string'||after.length>1500||after.includes('access_token'))throw Error();cursor.after=after}
   if(action==='posts'||action==='ads'){
    const ads=action==='ads';
@@ -97,7 +114,7 @@ export async function POST(req:Request){
    const token=ads?readToken():(await pageAccess(page)).token;
    const items=new Map<string,{id:string;title:string;ads:string[]}>();
    let next='';
-   for(let i=0;i<(ads?5:1);i++){
+   for(let i=0;i<(ads?2:1);i++){
     const res=await graph(token,ads?'act_'+account+'/ads':page+'/posts',{...cursor,fields:ads?'id,name,effective_status,creative{effective_object_story_id}':'id,message,created_time'});
     for(const row of res.data){
      const pid=ads?row.creative?.effective_object_story_id:row.id;if(!postOwned(page,pid))continue;
@@ -106,7 +123,7 @@ export async function POST(req:Request){
      items.set(pid,item);
     }
     next=res.paging?.next?res.paging.cursors?.after||'':'';
-    if(!next||next===cursor.after||items.size>=50)break;cursor.after=next;
+    if(!next||next===cursor.after||items.size>=25)break;cursor.after=next;
    }
    return Response.json({items:[...items.values()],after:next});
   }

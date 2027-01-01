@@ -1,14 +1,14 @@
 import {authClient,authorizeApi} from '@/lib/auth/server';
 import {pool} from '@/db';
-import {resolveIdentity} from '@/lib/auth/identity';
+import {resolveSession} from '@/lib/auth/identity';
 export const dynamic='force-dynamic';
 const json=Response.json;
 export async function GET(req:Request){
- const denied=await authorizeApi('operator');if(denied)return denied;
- const client=await authClient(),admin=(await resolveIdentity(client)).role==='admin';
+ const identity=await resolveSession(await authClient()),admin=identity.role==='admin';
+ if(!identity.authenticated||!identity.user||(!admin&&identity.role!=='operator'))return json({error:'Không đủ quyền.'},{status:403});
  if(new URL(req.url).searchParams.has('usage')){
   if(!admin)return json({admin:false,usage:[]});
-  const actor=(await client.auth.getUser()).data.user?.id;
+  const actor=identity.user.id;
   const usage=(await pool.query(`select c.id as media,u.account_id as account,u.video_id as video,u.state,u.updated_at,
     a.ad_id as ad,a.campaign_id as campaign,a.plan->>'campaignName' as name,a.plan->>'adsetName' as grp,a.plan->>'pageId' as page,
     a.plan#>>'{story,video_data,message}' as message,m.data->>'post' as post
@@ -16,7 +16,7 @@ export async function GET(req:Request){
     left join meta_post_ad_requests a on a.account_id=u.account_id and a.actor_id=$1 and a.status='completed' and a.plan#>>'{story,video_data,video_id}'=u.video_id
     left join ops_records m on m.kind='verified_post' and m.scope=a.plan->>'pageId' and m.ref=a.ad_id
     where u.actor_id=$1 order by u.updated_at desc`,[actor])).rows;
-  const ids=usage.map(u=>u.ad).filter(Boolean);
+  const ids=[...new Set(usage.map(u=>u.ad).filter(Boolean))];
   const days=ids.length?(await pool.query(`select distinct on (r->>'id',r->>'date',r->>'account') r->>'id' as id,r->>'account' as account,r->>'date' as date, data->>'currency' as currency,r->>'spend' as spend,r->>'clicks' as clicks,r->>'impressions' as impressions
     from ops_records cross join lateral jsonb_array_elements(case when jsonb_typeof(data->'rows')='array' then data->'rows' else '[]'::jsonb end) r
     where kind='report_day' and right(ref,10)>=to_char(current_date-31,'YYYY-MM-DD') and r->>'id'=any($1::text[]) order by r->>'id',r->>'date',r->>'account',updated_at desc`,[ids])).rows:[];

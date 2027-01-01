@@ -9,13 +9,13 @@ import { runRuleEngineScan } from "@/lib/rule-engine";
 import { jsonError, publicSettings, isDemoMode, demoOnlyError } from "@/lib/api-utils";
 import { CRON_JOB_METADATA } from "@/types/domain";
 
-export async function GET() {
+export async function GET(req:NextRequest) {
   const denied = await authorizeApi("admin");
   if (denied) return denied;
   try {
     await ensureSeeded();
     const [settingsRows, logs, alerts] = await Promise.all([
-      db.select().from(systemSettings).limit(1),
+      req.nextUrl.searchParams.has("logs")?Promise.resolve([]):db.select().from(systemSettings).limit(1),
       db.select().from(syncLogs).orderBy(desc(syncLogs.createdAt)).limit(30),
       db
         .select()

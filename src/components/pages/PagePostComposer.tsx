@@ -21,7 +21,7 @@ export function PagePostComposer({pageId,pageName,onPublishingBusyChange,history
  async function request(body:object){const r=await fetch('/api/meta/page-drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Không thể xử lý nháp.');return d;}
  async function publishRequest(body:object,file?:File){const form=file?new FormData():null;if(form&&file){form.set('payload',JSON.stringify(body));form.set('file',file);}const response=await fetch('/api/meta/page-publish',{method:'POST',...(form?{body:form}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),cache:'no-store'});const data=await response.json();return {ok:response.ok,data};}
  async function loadHistory(){try{const result=await publishRequest({action:'history',pageId});if(!result.ok)throw new Error(result.data.error||'Không thể tải lịch sử.');setHistory(result.data.requests);setHistoryError('');}catch{setHistoryError('Không thể tải lịch sử gửi. Không gửi lại nếu chưa kiểm tra trên Facebook.');}}
- useEffect(()=>{void loadHistory();},[pageId]);
+
  async function prepare(){
   let scheduledAt:string|undefined;
   if(timing==='scheduled'){const date=new Date(schedule);if(!schedule||!Number.isFinite(date.getTime())){setStatus('Vui lòng chọn thời gian hợp lệ.');return;}scheduledAt=date.toISOString();}
