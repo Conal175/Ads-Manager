@@ -4,7 +4,7 @@ import {createPageReader} from '@/lib/meta-pages';
 import {pool} from '@/db';
 import {validId} from '@/lib/meta-ad-management';
 import {saveRecord} from '@/lib/ops-server';
-import {version,readToken,pageAccess,graph,postOwned,deliver,type Job} from '@/lib/comment-service';
+import {permissions,auditPost,version,readToken,pageAccess,graph,postOwned,deliver,type Job} from '@/lib/comment-service';
 import {createHash} from 'node:crypto';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
@@ -32,6 +32,8 @@ export async function POST(req:Request){
     return Response.json({count:jobs.rowCount})
   }
   if(!validId(page))return fail('Chọn Fanpage.');
+  if(action==='permissions')return Response.json({lines:await permissions(page)});
+  if(action==='audit')return Response.json({lines:await auditPost(page,post)});
   if(action==='resolve'){
     const input=String(body.input||'');
     if(input.length>2000)return fail('Link quá dài.');
@@ -114,7 +116,10 @@ export async function POST(req:Request){
   const ref=createHash('sha256').update(JSON.stringify([post,job.comment,operation,job.message,job.attachment,operation==='send'?'':id])).digest('hex');
   const r=await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('comment',$1,$2,$3) on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now() where ops_records.data->>'state'='cancelled' returning ref`,[page,ref,JSON.stringify(job)]);
   if(!r.rowCount)return fail('Nội dung đã gửi hoặc chờ xử lý. Kiểm tra lịch sử để tránh trùng.');
-  if(!when&&!await deliver(page,ref))return fail('Chưa xác nhận được kết quả. Kiểm tra quyền Trang và bài gốc trước khi tiếp tục.');
+  if(!when&&!await deliver(page,ref)){
+   const row=(await pool.query("select data from ops_records where kind='comment' and scope=$1 and ref=$2",[page,ref])).rows[0]?.data;
+   return fail(row?.error||'Chưa xác nhận được kết quả. Đối chiếu trước khi thử lại.');
+  }
   return Response.json({ok:true});
  }catch(e){if(e instanceof Error&&/^Meta #/.test(e.message))return fail(e.message);return fail('Không thể hoàn tất. Kiểm tra quyền Trang, token và lịch sử trước khi thử lại.')}
 }
