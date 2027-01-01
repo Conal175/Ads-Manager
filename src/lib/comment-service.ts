@@ -18,9 +18,21 @@ export async function graph(token:string,path:string,params:Record<string,string
  return d;
 }
 export function postOwned(page:string,id:string){return /^\d{1,30}_\d{1,30}$/.test(id)&&id.startsWith(page+'_')}
-export type Job={stage?:string;detail?:CommentDetail;channel?:string;error?:string;attachment?:string;post:string;message:string;comment:string;when:string;operation:'send'|'hide'|'unhide'|'delete';state:string;result?:string};
+export type Job={batch?:string;gap?:number;position?:number;stage?:string;detail?:CommentDetail;channel?:string;error?:string;attachment?:string;post:string;message:string;comment:string;when:string;operation:'send'|'hide'|'unhide'|'delete';state:string;result?:string};
+// Apply the same guard to both pollers and the atomic claim. An overdue batch
+// must still wait for the previous delivery to finish plus the planned gap.
+export const seedDue = `j.data->>'state'='queued' and (j.data->>'when')::timestamptz<=now()
+ and (j.data->>'batch' is null or not exists (
+   select 1 from public.ops_records prior
+    where prior.kind='comment' and prior.scope=j.scope
+      and prior.data->>'batch'=j.data->>'batch'
+      and (prior.data->>'position')::int < (j.data->>'position')::int
+      and prior.data->>'state'<>'cancelled'
+      and (prior.data->>'state' in ('queued','sending')
+           or prior.updated_at + make_interval(mins => (j.data->>'gap')::int)>now())
+ ))`;
 export async function deliver(page:string,id:string){
- const result=await pool.query(`update public.ops_records set data=data||'{"state":"sending"}'::jsonb,updated_at=now() where kind='comment' and scope=$1 and ref=$2 and data->>'state'='queued' and (data->>'when')::timestamptz<=now() returning data`,[page,id]);
+ const result=await pool.query(`update public.ops_records as j set data=data||'{"state":"sending"}'::jsonb,updated_at=now() where kind='comment' and scope=$1 and ref=$2 and ${seedDue} returning data`,[page,id]);
  if(!result.rowCount)return false;
  const job:Job=result.rows[0].data;
  try{

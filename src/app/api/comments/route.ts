@@ -1,10 +1,11 @@
+import {timingError} from '@/lib/seed-timing';
 import {resolveInput} from '@/lib/seed-input';
 import {authClient,authorizeApi} from '@/lib/auth/server';
 import {createPageReader} from '@/lib/meta-pages';
 import {pool} from '@/db';
 import {validId} from '@/lib/meta-ad-management';
 import {saveRecord} from '@/lib/ops-server';
-import {permissions,auditPost,version,readToken,pageAccess,graph,postOwned,deliver,type Job} from '@/lib/comment-service';
+import {permissions,auditPost,version,readToken,pageAccess,graph,postOwned,deliver,seedDue,type Job} from '@/lib/comment-service';
 import {createHash} from 'node:crypto';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
@@ -27,7 +28,7 @@ export async function POST(req:Request){
    return Response.json({items:r.rows})
   }
   if(action==='tick'){
-    const jobs=await pool.query("select scope,ref from ops_records where kind='comment' and data->>'state'='queued' and data->>'operation'='send' and data->>'channel'='seed2' and (data->>'when')::timestamptz<=now() order by data->>'when' limit 2");
+    const jobs=await pool.query(`select scope,ref from public.ops_records j where kind='comment' and data->>'operation'='send' and data->>'channel'='seed2' and ${seedDue} order by data->>'when' limit 2`);
     for(const row of jobs.rows)await deliver(row.scope,row.ref);
     return Response.json({count:jobs.rowCount})
   }
@@ -58,7 +59,10 @@ export async function POST(req:Request){
     if(typeof s.message!=='string'||!s.message.trim()||s.message.length>3000||typeof s.attachment!=='string'||s.attachment.length>2048||s.attachment&&!/^https:\/\//.test(s.attachment)||!Number.isInteger(s.delay)||s.delay<0||s.delay>43200)return fail('Kiểm tra nội dung, link ảnh và số phút.');
     steps.push({message:s.message.trim(),attachment:s.attachment,delay:s.delay});
    }
-   await saveRecord('template',page,crypto.randomUUID(),{name:name.trim(),message:steps[0].message,steps});
+   const spacing=body.spacing??10;
+   const invalid=timingError(steps,spacing);
+   if(invalid)return fail(invalid);
+   await saveRecord('template',page,crypto.randomUUID(),{name:name.trim(),message:steps[0].message,steps,spacing});
    return Response.json({ok:true});
   }
   if(action==='records'){
@@ -113,6 +117,13 @@ export async function POST(req:Request){
    if(image.protocol!=='https:'||image.username||image.password||attachment.length>2048||operation!=='send')return fail('Chọn ảnh công khai dùng HTTPS.');
   }
   const job:Job={channel:body.channel==='seed2'?'seed2':undefined,post,attachment:attachment||undefined,comment:comment||'',operation,message:operation==='send'?message.trim():'',state:'queued',when:when||new Date().toISOString()};
+  if(body.batch!==undefined){
+   const {batch,position,gap}=body;
+   if(typeof batch!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(batch)||
+      job.channel!=='seed2'||operation!=='send'||!Number.isInteger(position)||position<0||position>=100||
+      !Number.isInteger(gap)||gap>43200||(position===0?gap!==0:gap<1||!when))return fail('Khoảng chờ Seeding không hợp lệ.');
+   Object.assign(job,{batch,position,gap});
+  }
   const ref=createHash('sha256').update(JSON.stringify([post,job.comment,operation,job.message,job.attachment,operation==='send'?'':id])).digest('hex');
   const r=await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('comment',$1,$2,$3) on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now() where ops_records.data->>'state'='cancelled' returning ref`,[page,ref,JSON.stringify(job)]);
   if(!r.rowCount)return fail('Nội dung đã gửi hoặc chờ xử lý. Kiểm tra lịch sử để tránh trùng.');
