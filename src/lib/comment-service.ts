@@ -63,7 +63,7 @@ export async function permissions(page:string){
  const scope=(name:string)=>!Array.isArray(scopes?.data)?'chưa xác minh':scopes.data.find((v:{permission:string})=>v.permission===name)?.status==='granted'?'đã cấp':'chưa thấy cấp';
  return ['Trang '+page+' · '+(active?.id===page?'Đúng danh tính':'Chưa xác minh danh tính'),
  direct?'Dùng token riêng của Trang. Các quyền bên dưới thuộc kết nối gốc.':'Dùng kết nối gốc để lấy quyền Trang',
- ...['pages_manage_engagement','pages_read_engagement','pages_show_list'].map(k=>k+' · '+scope(k)),
+ ...['pages_manage_engagement','pages_read_user_content','pages_read_engagement','pages_show_list'].map(k=>k+' · '+scope(k)),
  'Tác vụ trên Trang · '+(Array.isArray(task)?task.filter((t:unknown)=>typeof t==='string'&&/^[A-Z_]+$/.test(t)).join(', ')||'không có':'chưa xác minh (100 Trang đầu)')];
 }
 export async function auditPost(page:string,post:string){
