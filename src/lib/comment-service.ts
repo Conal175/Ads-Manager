@@ -1,3 +1,4 @@
+import {blocked,statusQuery} from './seed-control';
 import {CommentError,detail,type CommentDetail} from './meta-comment-diagnostics';
 import {resolvePageToken} from './page-publish-token';
 import {pool} from '@/db';
@@ -31,10 +32,24 @@ export const seedDue = `j.data->>'state'='queued' and (j.data->>'when')::timesta
       and (prior.data->>'state' in ('queued','sending')
            or prior.updated_at + make_interval(mins => (j.data->>'gap')::int)>now())
  ))`;
-export async function deliver(page:string,id:string){
- const result=await pool.query(`update public.ops_records as j set data=data||'{"state":"sending"}'::jsonb,updated_at=now() where kind='comment' and scope=$1 and ref=$2 and ${seedDue} returning data`,[page,id]);
- if(!result.rowCount)return false;
- const job:Job=result.rows[0].data;
+export async function deliver(page:string,id:string,batch?:string){
+ const client=await pool.connect();
+ let job:Job;
+ try{
+  await client.query('begin');
+  // Shared global lock plus exclusive per-page lock until the quota reservation commits.
+  await client.query('select pg_advisory_xact_lock_shared(73922,0)');
+  await client.query('select pg_advisory_xact_lock(73923,hashtext($1))',[page]);
+  const info=(await client.query(statusQuery,[page])).rows[0];
+  const result=await client.query(`update public.ops_records as j set data=data||'{"state":"sending"}'::jsonb,updated_at=now()
+    where kind='comment' and scope=$1 and ref=$2 and ${seedDue}
+    and ($3::text is null or data->>'batch'=$3)
+    and (data->>'operation'<>'send' or not $4::boolean) returning data`,[page,id,batch??null,blocked(info)]);
+  await client.query('commit');
+  if(!result.rowCount)return false;
+  job=result.rows[0].data;
+ }catch(e){await client.query('rollback');throw e}
+ finally{client.release()}
  try{
   job.stage='Quyền Trang';const {token}=await pageAccess(page);
   if(!postOwned(page,job.post))throw Error();

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
+import type {Limits} from '@/lib/seed-control';
 import {timingError,offsetFor,adjustWait} from '@/lib/seed-timing';
 import {uniquePosts} from '@/lib/seed-input';
 import '@/components/resources.css';
@@ -15,12 +16,20 @@ async function api(action:string,params:object={}){
 }
 export default function Seeding(){
  const [tab,T]=useState(0),[source,S]=useState(0),[page,P]=useState(''),[pages,Pages]=useState<{id:string;name:string}[]>([]),[ads,Ads]=useState<Ad[]>([]),[account,A]=useState(''),[raw,R]=useState(''),[rows,Rows]=useState<Target[]>([]),[picked,Pick]=useState<string[]>([]),[query,Q]=useState(''),[after,Next]=useState(''),[records,History]=useState<RecordRow[]>([]),[cron,Cron]=useState(false),[steps,Steps]=useState<Step[]>([blank()]),[name,N]=useState(''),[time,Time]=useState(''),[note,Note]=useState(''),[busy,B]=useState(false),[log,Log]=useState<string[]>([]),[ready,Ready]=useState(false);
+ const [info,Info]=useState<Limits|null>(null),[daily,Daily]=useState('');
+ async function control(target:'page'|'all'|'daily'){
+  if(!info)return;
+  const paused=target==='all'?!info.stopped:!info.paused;
+  if(target!=='daily'&&!confirm((paused?'Tạm dừng':'Tiếp tục')+(target==='all'?' lịch của tất cả Fanpage?':' lịch của Trang này?')+(paused?' Lượt đang gửi có thể hoàn tất.':' Các lượt quá hạn sẽ được xử lý lại.')))return;
+  await api('control',{page,target,paused,daily:Number(daily),confirmed:true});
+  Daily('');await history(page);Note('Đã cập nhật cài đặt Seeding.');
+ }
  const [spacing,Spacing]=useState(10);
  const live=useRef(''),lock=useRef(false);
  async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;B(true);Note('');try{await fn()}catch(e){Note((e as Error).message)}finally{lock.current=false;B(false)}}
- async function history(id:string){if(!/^\d{1,30}$/.test(id))return;const data=await api('records',{page:id});if(live.current===id){History(data.items);Cron(data.cron);Ready(true)}}
+ async function history(id:string){if(!/^\d{1,30}$/.test(id))return;const data=await api('records',{page:id});if(live.current===id){History(data.items);Info(data.info);Cron(data.cron);Ready(true)}}
  function reset(){Rows([]);Pick([]);Next('');Q('');Log([]);Note('')}
- function choose(id:string){if(id===live.current)return;live.current=id;P(id);reset();R('');History([]);Ready(false);Steps([blank()]);Spacing(10);N('');Time('');Cron(false)}
+ function choose(id:string){if(id===live.current)return;live.current=id;P(id);Info(null);Daily('');reset();R('');History([]);Ready(false);Steps([blank()]);Spacing(10);N('');Time('');Cron(false)}
  useEffect(()=>{
   let active=true;const p=new URLSearchParams(location.search),items=p.get('items')?.split(',').filter(Boolean);
   const id=p.get('page')||'',targets=p.get('posts')||'',ad=p.get('ad');
@@ -37,7 +46,7 @@ export default function Seeding(){
     Note('Đã nhận '+list.length+' quảng cáo. Kiểm tra bài theo từng Fanpage trước khi gửi.'+(list.length!==items.length?' Có mục chưa khớp lịch sử.':''));
    }else if(items)Note('Không tìm thấy quảng cáo đã hoàn thành của bạn.');
   }).catch(()=>{if(active)Note('Không tải được lịch sử Launcher.')});
-  const timer=setInterval(async()=>{if(document.visibilityState!=='visible'||lock.current)return;try{const d=await api('tick');if(active&&d.count)await history(live.current)}catch{if(active)Note('Chưa kiểm tra được hàng đợi. Hãy tải lại lịch sử.')}},60000);
+  const timer=setInterval(()=>{if(document.visibilityState==='visible'&&live.current&&!lock.current)void history(live.current).catch(()=>Note('Không tải được lịch mới.'))},60000);
   return()=>{active=false;clearInterval(timer)}
  },[]);
  useEffect(()=>{if(!page)return;const t=setTimeout(()=>history(page).catch(()=>Note('Không đọc được lịch sử. Hãy làm mới.')),350);return()=>clearTimeout(t)},[page]);
@@ -68,6 +77,7 @@ export default function Seeding(){
  const last=offsetFor(steps,spacing,Math.max(0,picked.length-1),steps.length-1);
  async function send(){
   if(invalid)throw Error(invalid);
+  if(info&&(info.paused||info.stopped||info.used>=info.daily)&&!time&&!steps[0].delay)throw Error('Đang dừng hoặc hết hạn mức. Hãy chọn thời gian gửi sau.');
   if(!ready||!count||count>100)throw Error('Chọn bài và giới hạn 100 lượt mỗi lần xác nhận.');
   if(steps.some(s=>!s.message.trim()||!Number.isInteger(s.delay)||s.delay<0||s.delay>43200||s.attachment&&!/^https:\/\//.test(s.attachment))||new Set(steps.map(x=>x.message.trim()+'|'+x.attachment)).size<steps.length)throw Error('Kiểm tra nội dung trống, trùng lặp, số phút hoặc URL ảnh HTTPS.');
   if((time||last)&&!cron)throw Error('Hệ thống chưa bật hẹn giờ.');
@@ -99,9 +109,18 @@ export default function Seeding(){
  <textarea placeholder="Thông tin bổ sung bằng Fanpage chính thức" maxLength={3000} value={s.message} onChange={e=>change(i,{message:e.target.value})}/>
  <input className="w-full" type="url" placeholder="Link ảnh công khai HTTPS (tùy chọn)" value={s.attachment} onChange={e=>change(i,{attachment:e.target.value})}/></div>)}
  <div className="rv-row"><button disabled={steps.length>=10} onClick={()=>Steps([...steps,{...blank(),delay:steps[steps.length-1].delay+10}])}>+ Bình luận</button><button disabled={!page||!name.trim()||!!timingError(steps,spacing)} onClick={()=>run(async()=>{await api('bundle',{page,name,steps,spacing});await history(page);Note('Đã lưu mẫu mới cho Trang.')})}>Lưu mẫu mới</button></div>
- {tab===0&&<><label>Bắt đầu theo giờ thiết bị <input disabled={!cron} type="datetime-local" value={time} onChange={e=>Time(e.target.value)}/></label><p className="rv-muted">{cron?'Để trống để tính thời gian chờ từ lúc xác nhận. Giữ tab Seeding ở phía trước để kiểm tra mỗi phút. Khi đóng, lịch nền chạy khoảng 08:00 giờ Việt Nam mỗi ngày, có thể gửi trễ.':'Chưa có lịch nền. Chỉ gửi ngay một lượt.'}</p></>}</section>;
+ {tab===0&&<><label>Bắt đầu theo giờ thiết bị <input disabled={!cron} type="datetime-local" value={time} onChange={e=>Time(e.target.value)}/></label><p className="rv-muted">{cron?'Để trống để tính thời gian chờ từ lúc xác nhận. Lịch chạy trên máy chủ kể cả khi tắt máy. Lượt quá hạn vẫn giữ khoảng cách giữa các bước.':'Chọn Fanpage để tải lịch.'}</p></>}</section>;
  return <main className="resourceV2"><fieldset disabled={busy} className="min-w-0"><div className="rv-row"><h1>Seeding</h1>{['Trình Seeding','Mẫu','Lịch & lịch sử'].map((s,i)=><button key={s} aria-pressed={tab===i} onClick={()=>{T(i);Note('');if(page)void run(()=>history(page))}}>{s}</button>)}</div>
  <div className="rv-row rv-panel"><b>Fanpage</b><select aria-label="Chọn Fanpage" value={page} onChange={e=>choose(e.target.value)}><option value="">Chọn Fanpage</option>{pages.map(p=><option value={p.id} key={p.id}>{p.name} · {p.id}</option>)}</select><input placeholder="Hoặc nhập ID Trang" value={page} onChange={e=>choose(e.target.value.replace(/\D/g,''))}/><button disabled={!page} onClick={()=>run(()=>history(page))}>Làm mới lịch sử</button><button disabled={!page} onClick={()=>run(async()=>Note((await api('permissions',{page})).lines.join('\n')))}>Kiểm tra quyền Trang</button></div>
+ {info&&ready&&<section className="rv-panel space-y-2">
+ <div className="rv-row"><b>{info.stopped?'Đã dừng toàn bộ':info.paused?'Trang đang tạm dừng':info.used>=info.daily?'Đã đạt giới hạn hôm nay':'Lịch nền 24/7'}</b>
+ <span>Hôm nay · {info.used}/{info.daily} lượt</span>
+ <label>Giới hạn mỗi ngày <input type="number" min={1} max={1000} className="w-24" value={daily||String(info.daily)} onChange={e=>Daily(e.target.value)}/></label>
+ <button disabled={!daily||!Number.isInteger(Number(daily))||Number(daily)<1||Number(daily)>1000} onClick={()=>run(()=>control('daily'))}>Lưu giới hạn</button>
+ <button onClick={()=>run(()=>control('page'))}>{info.paused?'Tiếp tục Trang':'Tạm dừng Trang'}</button>
+ <button onClick={()=>run(()=>control('all'))}>{info.stopped?'Tiếp tục tất cả':'Tạm dừng tất cả'}</button></div>
+ <p className="rv-muted">Tính cả lượt đang gửi và cần đối chiếu. Đặt lại lúc 00:00 giờ Việt Nam. Khi đạt giới hạn, lịch chờ sang ngày sau. Sau khi tiếp tục, lịch có thể chờ thêm 5 phút.</p>
+ </section>}
  {note&&<p role="status" className="rv-msg">{note}</p>}
  {tab===0?<><div className="rv-cols"><section className="rv-panel space-y-3"><div className="rv-row">{['Link / ID','Bài quảng cáo','Bài Fanpage'].map((s,i)=><button key={s} aria-pressed={source===i} onClick={()=>{S(i);reset()}}>{s}</button>)}</div>
  {source===0?<><textarea value={raw} onChange={e=>{reset();R(e.target.value)}} placeholder="Mỗi dòng một link Facebook /posts/ID, permalink, PageID_PostID, Post ID hoặc ad:ID"/><button className="rv-primary" disabled={!page||!raw.trim()} onClick={()=>run(resolve)}>Kiểm tra bài</button></>:<>

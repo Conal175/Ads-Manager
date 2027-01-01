@@ -1,3 +1,4 @@
+import {blocked,limits,wake} from '@/lib/seed-control';
 import {timingError} from '@/lib/seed-timing';
 import {resolveInput} from '@/lib/seed-input';
 import {authClient,authorizeApi} from '@/lib/auth/server';
@@ -5,7 +6,7 @@ import {createPageReader} from '@/lib/meta-pages';
 import {pool} from '@/db';
 import {validId} from '@/lib/meta-ad-management';
 import {saveRecord} from '@/lib/ops-server';
-import {permissions,auditPost,version,readToken,pageAccess,graph,postOwned,deliver,seedDue,type Job} from '@/lib/comment-service';
+import {permissions,auditPost,version,readToken,pageAccess,graph,postOwned,deliver,type Job} from '@/lib/comment-service';
 import {createHash} from 'node:crypto';
 export const maxDuration=60;
 const fail=(error:string)=>Response.json({error},{status:400});
@@ -27,12 +28,24 @@ export async function POST(req:Request){
    const r=await pool.query(`select ad_id as ad,account_id as account,plan->>'pageId' as page, plan->>'campaignName' as campaign,plan->>'adsetName' as grp,plan->>'adName' as name from meta_post_ad_requests where actor_id=$1 and status='completed' and ad_id is not null and (cardinality($2::text[])=0 or plan#>>'{batch,item}'=any($2::text[])) order by created_at desc limit 200`,[actor,keys]);
    return Response.json({items:r.rows})
   }
-  if(action==='tick'){
-    const jobs=await pool.query(`select scope,ref from public.ops_records j where kind='comment' and data->>'operation'='send' and data->>'channel'='seed2' and ${seedDue} order by data->>'when' limit 2`);
-    for(const row of jobs.rows)await deliver(row.scope,row.ref);
-    return Response.json({count:jobs.rowCount})
-  }
+  if(action==='tick')return Response.json({count:0});
   if(!validId(page))return fail('Chọn Fanpage.');
+  if(action==='control'&&confirmed===true){
+   const global=body.target==='all',daily=body.target==='daily';
+   if(daily?(!Number.isInteger(body.daily)||body.daily<1||body.daily>1000):(!['all','page'].includes(body.target)||typeof body.paused!=='boolean'))return fail('Kiểm tra giới hạn từ 1 đến 1000 lượt.');
+   const client=await pool.connect();
+   try{
+    await client.query('begin');
+    if(global)await client.query('select pg_advisory_xact_lock(73922,0)');
+    else await client.query('select pg_advisory_xact_lock(73923,hashtext($1))',[page]);
+    await client.query(`insert into public.ops_records(kind,scope,ref,data) values('seed_control',$1,$2,$3)
+      on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now()`,
+      [global?'*':page,daily?'daily':'pause',JSON.stringify(daily?{daily:body.daily}:{paused:body.paused})]);
+    await client.query('commit');
+   }catch(e){await client.query('rollback');throw e}
+   finally{client.release()}
+   return Response.json({ok:true});
+  }
   if(action==='permissions')return Response.json({lines:await permissions(page)});
   if(action==='audit')return Response.json({lines:await auditPost(page,post)});
   if(action==='resolve'){
@@ -67,7 +80,7 @@ export async function POST(req:Request){
   }
   if(action==='records'){
    const r=await pool.query("select ref,kind,data,updated_at from public.ops_records where scope=$1 and kind in ('template','comment','tag') order by updated_at desc limit 500",[page]);
-   return Response.json({items:r.rows,cron:!!process.env.CRON_SECRET});
+   return Response.json({items:r.rows,cron:true,info:await limits(page)});
   }
   if(action==='template'&&typeof name==='string'&&name.trim()&&name.length<=100&&typeof message==='string'&&message.trim()&&message.length<=3000){
    await saveRecord('template',page,crypto.randomUUID(),{name,message});return Response.json({ok:true})
@@ -111,11 +124,12 @@ export async function POST(req:Request){
    await saveRecord('tag',page,comment,{tag,post});return Response.json({ok:true})
   }
   if(action!=='submit'||confirmed!==true||!['send','hide','unhide','delete'].includes(operation)||typeof message!=='string'||message.length>3000||(operation==='send'?!message.trim():!comment))return fail('Kiểm tra nội dung và xác nhận thao tác.');
-  if(when&&(!process.env.CRON_SECRET||operation!=='send'||!Number.isFinite(Date.parse(when))||Date.parse(when)<=Date.now()))return fail('Kiểm tra lịch và cấu hình CRON_SECRET.');
+  if(when&&(operation!=='send'||!Number.isFinite(Date.parse(when))||Date.parse(when)<=Date.now()))return fail('Kiểm tra thời gian lên lịch.');
   if(attachment){
    const image=new URL(attachment);
    if(image.protocol!=='https:'||image.username||image.password||attachment.length>2048||operation!=='send')return fail('Chọn ảnh công khai dùng HTTPS.');
   }
+  if(!when&&operation==='send'&&blocked(await limits(page)))return fail('Đã tạm dừng hoặc hết hạn mức hôm nay. Chưa gửi.');
   const job:Job={channel:body.channel==='seed2'?'seed2':undefined,post,attachment:attachment||undefined,comment:comment||'',operation,message:operation==='send'?message.trim():'',state:'queued',when:when||new Date().toISOString()};
   if(body.batch!==undefined){
    const {batch,position,gap}=body;
@@ -125,9 +139,15 @@ export async function POST(req:Request){
    Object.assign(job,{batch,position,gap});
   }
   const ref=createHash('sha256').update(JSON.stringify([post,job.comment,operation,job.message,job.attachment,operation==='send'?'':id])).digest('hex');
+  if(when&&job.channel==='seed2'){
+   job.batch??=crypto.randomUUID();
+   try{await wake({page,ref,batch:job.batch},(Date.parse(when)-Date.now())/1000)}
+   catch{ return fail('Vercel chưa nhận lịch nền. Chưa lưu lượt này.'); }
+  }
   const r=await pool.query(`insert into public.ops_records(kind,scope,ref,data) values('comment',$1,$2,$3) on conflict(kind,scope,ref) do update set data=excluded.data,updated_at=now() where ops_records.data->>'state'='cancelled' returning ref`,[page,ref,JSON.stringify(job)]);
   if(!r.rowCount)return fail('Nội dung đã gửi hoặc chờ xử lý. Kiểm tra lịch sử để tránh trùng.');
   if(!when&&!await deliver(page,ref)){
+   await pool.query("update public.ops_records set data=data||jsonb_build_object('state','cancelled') where scope=$1 and kind='comment' and ref=$2 and data->>'state'='queued'",[page,ref]);
    const row=(await pool.query("select data from ops_records where kind='comment' and scope=$1 and ref=$2",[page,ref])).rows[0]?.data;
    return fail(row?.error||'Chưa xác nhận được kết quả. Đối chiếu trước khi thử lại.');
   }
