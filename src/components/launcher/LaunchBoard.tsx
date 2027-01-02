@@ -7,6 +7,7 @@ import React,{useState,useRef,useEffect} from 'react';
 import {distinctNames,distribute,duplicate,totals,issue,changeScope,type Entry,type Draft,type Level} from '@/lib/launcher-board';
 import {campaigns} from '@/lib/meta-report';
 import type {CreativeDTO} from '@/types/domain';
+import {libraryHandoff,matchLibraryHandoff} from '@/lib/launcher-library-handoff';
 import {BatchMedia} from './BatchMedia';
 import {BatchReview} from './BatchReview';
 import './board.css';
@@ -17,15 +18,17 @@ type Props={repairBase:()=>void;base:Draft;media:CreativeDTO[];rows:Entry[];upda
 export function LaunchBoard({repairBase,base,media,rows,update,label,open,children,save,state,locked}:Props){
  const [modal,show]=useState(''),[edit,setEdit]=useState<{key:string;level:Level}>(),[busy,lock]=useState(false);
  const [selected,pick]=useState<string[]>([]),[fold,toggle]=useState<string[]>([]),[hide,omit]=useState<number[]>([]),[q,search]=useState(''),[notice,note]=useState('');
+ const [handoff,setHandoff]=useState<number[]>([]);
  const [copy,setCopy]=useState<{items:Entry[],level:Level}>();
  const [destination,place]=useState<Entry>(),[allocating,wait]=useState(false);
  const allocatingRef=useRef(false);
  const dialog=useRef<HTMLDialogElement>(null);
- useEffect(()=>{const p=new URLSearchParams(location.search);if(p.has('adAccount')||p.has('copy'))show('Thiết lập');if(p.has('library'))note('Đã nhận lựa chọn từ Thư viện. Kiểm tra sản phẩm, tài khoản rồi nhấn Chọn media.')},[]);
+ useEffect(()=>{const p=new URLSearchParams(location.search);if(p.has('adAccount')||p.has('copy'))show('Thiết lập');const received=libraryHandoff(p);setHandoff(received.ids);if(received.error)note(received.error)},[]);
  useEffect(()=>{if(modal)dialog.current?.showModal()},[modal]);
  const seedLink=(entries:Entry[])=>{const ids=entries.filter(e=>e.done).map(e=>e.item);return ids.length?<a href={'/comments?items='+ids.join(',')} target="_blank" rel="noreferrer">Seeding {ids.length}</a>:null};
  const stats=totals(rows),chosen=rows.filter(r=>selected.includes(r.item));
  const enabled=!!base.productCode&&!!base.adAccountIds.length;
+ const received=matchLibraryHandoff(handoff,media,base.productCode);
  const visible=rows.filter(r=>[r.p.generatedCampaignName,r.p.generatedAdsetName,r.p.generatedAdName,label(r.p.adAccountIds[0])].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
  function close(){if(!busy){show('');place(undefined);setEdit(undefined);note('')}}
  async function commit(next:Entry[],after?:()=>void){
@@ -104,10 +107,11 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
  </div>}
  <div className="bar">{seedLink(chosen)}<button onClick={()=>configure()}>{enabled?base.productCode+' · '+base.adAccountIds.length+' TK · Thiết lập':'Thiết lập chung'}</button>
  {base.adAccountIds.length>0&&<MetaSubmit key={base.adAccountIds[0]} scheduled={false} clearSchedule={()=>{}} account={base.adAccountIds[0]} payload={base}/>}
- <button disabled={!enabled} onClick={()=>show('Chọn media và phân bổ')}>Chọn media</button>
+ <button disabled={!enabled||locked} onClick={()=>show('Chọn media và phân bổ')}>Chọn media</button>
  <button onClick={()=>configure()}>+ Chiến dịch</button>
  <small style={{marginRight:'auto'}}>{state}</small><button disabled={locked} onClick={save}>Lưu nháp</button>
  </div>
+ {handoff.length>0&&<div className="bar" role="status"><strong>Nhận {handoff.length} Media từ Thư viện</strong><span>{received.media.length?received.media.map(m=>m.creativeCode).join(', '):locked?'Đang chờ dữ liệu hoặc chọn bản nháp.':received.error}</span><button disabled={locked} onClick={()=>enabled&&!received.error?show('Chọn media và phân bổ'):configure()}>{enabled&&!received.error?'Xem lựa chọn':'Thiết lập tài khoản / sản phẩm'}</button><button onClick={()=>setHandoff([])}>Bỏ lựa chọn chuyển sang</button></div>}
  <div className="summary">{['Chiến dịch','Nhóm','Quảng cáo','Ngân sách/ngày','Cần kiểm tra'].map((t,i)=><div key={t}><small>{t}</small><b>{[stats.campaigns,stats.groups,rows.length,stats.budget.toLocaleString('vi-VN')+' ₫'+(stats.unknown?' *':''),rows.filter(r=>!r.done&&(r.hold||issue(r.p))).length][i]}</b></div>)}</div>
  {stats.unknown>0&&<small>* Chưa gồm {stats.unknown} ngân sách thiếu hoặc trọn đời.</small>}
  <div className="bar"><input type="search" placeholder="Tìm tên hoặc tài khoản" value={q} onChange={e=>{search(e.target.value);pick([])}}/>
@@ -154,7 +158,7 @@ export function LaunchBoard({repairBase,base,media,rows,update,label,open,childr
  <p>Để trống để giữ nguyên. Mặc định chỉ điền phần còn thiếu.</p>
  <textarea name="text" placeholder="Văn bản chính"/><input name="headline" placeholder="Tiêu đề"/><input name="desc" placeholder="Mô tả"/><input name="url" placeholder="URL website"/>
  <select name="cta"><option value="">Giữ nút hiện tại</option>{ctas(chosen[0].p.advancedSettings.destinationType,chosen[0].p.objective).map(k=><option value={k} key={k}>{buttons[k]||k}</option>)}</select>
- <label><input type="checkbox" name="overwrite"/>Ghi đè giá trị đang có</label><button>Áp dụng cho {chosen.length} bài</button></form>:<BatchMedia base={destination?.p||base} fixed={!!destination} media={media} add={v=>commit(distinctNames(rows,destination?v.map(x=>({...x,campaign:destination.campaign,group:destination.group})):v))}/>}
+ <label><input type="checkbox" name="overwrite"/>Ghi đè giá trị đang có</label><button>Áp dụng cho {chosen.length} bài</button></form>:<BatchMedia base={destination?.p||base} fixed={!!destination} media={media} handoff={destination?[]:handoff} add={v=>commit(distinctNames(rows,destination?v.map(x=>({...x,campaign:destination.campaign,group:destination.group})):v),()=>{if(!destination)setHandoff([])})}/>}
  </dialog>}
  </section>
 }

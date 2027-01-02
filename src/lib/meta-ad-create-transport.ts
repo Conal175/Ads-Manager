@@ -19,7 +19,7 @@ async function dispatch(token:string,version:string,step:AdCreateStep,fetcher:ty
  // Only a well-formed Meta client-error rejection is definite. Timeouts, rate limits,
  // server failures and unexpected replies remain unknown and must never be retried automatically.
  const error=data.error && typeof data.error==='object'&&!Array.isArray(data.error)?data.error as Record<string,unknown>:null;
- const detail=metaDetail(error,response.status,version),field=detail.fields[0];
+ const detail=metaDetail(error,response.status,version,token.trim()),field=detail.fields[0];
  if(response.status>=400&&response.status<500&&response.status!==429&&error&&typeof error.code==='number'&&[10,100,190,200].includes(error.code)&&error.is_transient!==true)return {status:'rejected',detail,code:error.code,...(field?{field}:{}),...(typeof error.error_subcode==='number'&&Number.isSafeInteger(error.error_subcode)?{subcode:error.error_subcode}:{})};
  return {status:'unknown',detail};
 }

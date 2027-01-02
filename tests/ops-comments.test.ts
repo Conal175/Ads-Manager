@@ -9,14 +9,18 @@ test('Page comment delivery checks post and parent, claims once and never retrie
  const {pool}=await import('../src/db');
  assert.ok(postOwned('11','11_22'));assert.ok(!postOwned('11','111_22'));
  let claimed=false,writes=0,parent='11_22',state='',unknown=false;
- t.mock.method(pool,'query',async(sql:string,params:string[])=>{
+ let commits=0;
+ t.mock.method(pool,'connect',async()=>({release:()=>{},query:async(sql:string)=>{
+  if(sql.includes('count(*)::int used'))return {rows:[{paused:false,stopped:false,daily:20,used:0}]};
+  if(sql==='commit'){commits++;return {rows:[]}}
   if(sql.startsWith('update')){
    if(claimed)return {rowCount:0};
    claimed=true;
    return {rowCount:1,rows:[{data:{post:'11_22',comment:'22_33',operation:'send',message:'test'}}]};
   }
-  state=JSON.parse(params[3]).state;return {rowCount:1};
- });
+  return {rows:[]};
+ }}));
+ t.mock.method(pool,'query',async(_sql:string,params:string[])=>{state=JSON.parse(params[3]).state;return {rowCount:1}});
  t.mock.method(globalThis,'fetch',async(url:URL,options:RequestInit)=>{
   if(options.method==='POST'){
    assert.equal(url.pathname,'/v24.0/22_33/comments');writes++;
@@ -33,5 +37,5 @@ test('Page comment delivery checks post and parent, claims once and never retrie
  assert.equal(await deliver('11','other'),false);assert.equal(writes,1);
  claimed=false;unknown=true;parent='11_22';
  assert.equal(await deliver('11','unknown'),false);assert.equal(state,'verify');
- assert.equal(await deliver('11','unknown'),false);assert.equal(writes,2);
+ assert.equal(await deliver('11','unknown'),false);assert.equal(writes,2);assert.equal(commits,5);
 });

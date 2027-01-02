@@ -7,7 +7,7 @@ test('launcher preflight depends only on fields that affect it and aborts obsole
  assert.match(page,/signal:controller.signal/);assert.match(page,/controller\.abort\(\)/);assert.match(page,/id !== preflightRequest\.current/);
  for(const [,field] of payload.matchAll(/advancedSettings\.(\w+)/g))assert(['groupPeriod','groupTotal','endTime','budgetLevel','budgetType','budgetAmount','metaVideoId'].includes(field));
  assert.doesNotMatch(payload,/\.\.\.advancedSettings|advancedSettings[:,}]/);
- assert.match(page,/const payload = buildPayload\(\);[\s\S]*action:"save_draft",\.\.\.payload/);
+ assert.match(page,/const payload = \{\.\.\.buildPayload\(\),board\};[\s\S]*action:"save_draft",\.\.\.payload/);
 });
 test('legacy rules do not load until opened and are not overwritten when reopening',()=>{
  const ui=read('src/components/reports/GlobalRules.tsx');assert.match(ui,/if\(!legacyOpen\)return/);assert.match(ui,/loadedOld\.current=true/);assert.match(ui,/loadedLegacy\.current=true/);assert.match(ui,/onToggle=\{e=>setLegacyOpen\(e\.currentTarget\.open\)\}/);

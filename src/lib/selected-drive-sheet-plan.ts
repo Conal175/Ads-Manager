@@ -27,3 +27,19 @@ export function planSelectedDriveSheet(values:unknown[][], files:SelectedSheetFi
   result.changes=changes;result.reason=changes.length?'Có thay đổi cần xác nhận':'Đã khớp';return result;
  });
 }
+
+type SheetReview<F extends SelectedSheetFile>={hash:string;rows:SelectedSheetChange[];selected:F[]};
+export type SelectedSheetWrite={range:string;values:string[][]};
+/** Apply only a re-read, identical review. No writes during preview; no retry on uncertain writes. */
+export async function applySelectedSheetReview<F extends SelectedSheetFile>(expected:string,first:SheetReview<F>,title:string,
+ snapshot:()=>Promise<SheetReview<F>>,allowed:()=>boolean,write:(updates:SelectedSheetWrite[])=>Promise<void>,
+ saveName:(file:F)=>Promise<void>){
+ if(!allowed())return {ok:false as const,error:'Không đồng bộ thủ công từ 03:00–04:00 giờ Việt Nam.'};
+ if(first.hash!==expected)return {ok:false as const,error:'Drive hoặc Sheet đã thay đổi. Hãy xem trước lại.'};
+ const second=await snapshot();
+ if(second.hash!==first.hash||!allowed())return {ok:false as const,error:'Dữ liệu hoặc khung giờ đã thay đổi. Hãy xem trước lại.'};
+ const updates=second.rows.flatMap(r=>r.changes.map(c=>({range:`'${title}'!${c.column}${r.row}`,values:[[c.after]]})));
+ if(updates.length)await write(updates);
+ for(const f of second.selected.filter(f=>second.rows.some(r=>r.fileId===f.id&&(r.reason==='Đã khớp'||r.changes.length>0))))await saveName(f);
+ return {ok:true as const,updatedCells:updates.length,rows:second.rows};
+}

@@ -19,6 +19,6 @@ export async function validateAdset(token:string,version:string,account:string,c
   if(res.ok&&data?.success===true&&!data.error&&!data.id)return {at,status:'valid',api_version:version};
   const error=data?.error&&typeof data.error==='object'?data.error:null;
   return {at,status:error&&res.status>=400&&res.status<500&&res.status!==429&&!error.is_transient?'rejected':'unknown',
-   detail:metaDetail(error,res.status,version)};
+   detail:metaDetail(error,res.status,version,token.trim())};
  }catch{return {at,status:'unknown',api_version:version}}
 }

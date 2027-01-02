@@ -17,6 +17,6 @@ test('private endpoints guard auth; AI requires opt in and deletes only its own 
  const ai=read('src/app/api/creatives/[id]/analyze/route.ts');
  assert.match(ai,/b.confirm!==true/);assert.match(ai,/method:'DELETE'/);
  const workspace=read('src/app/api/creatives/workspace/route.ts');
- assert.match(workspace,/sameOrigin/);assert.match(workspace,/for update/);
- assert.match(workspace,/l.source==='candidate'/);
+ assert.match(workspace,/sameOrigin/);assert.match(workspace,/writeMediaReview/);
+ const mutation=read('src/lib/media-workspace-mutations.ts');assert.match(mutation,/for update/);assert.match(mutation,/link.source!=='candidate'/);assert.match(mutation,/link.reviewKey!==reviewKey/);
 });

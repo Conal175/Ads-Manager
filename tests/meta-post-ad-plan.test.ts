@@ -12,7 +12,7 @@ test('uses a header for token, sends once, returns only safe results',async()=>{
  const step=postAdStep(plan,'campaign',{});let n=0;
  const fake:typeof fetch=async(url,init)=>{n++;assert(!String(url).includes('secret'));assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer secret');assert.equal(new URLSearchParams(String(init?.body)).get('status'),'PAUSED');return Response.json({id:'111'});};
  assert.deepEqual(await sendPausedAdStep('secret','v24.0',step,fake),{status:'accepted',id:'111'});assert.equal(n,1);
- assert.deepEqual(await sendPausedAdStep('secret','v24.0',step,async()=>Response.json({error:{code:100,message:'secret'}},{status:400})),{status:'rejected',code:100});
- for(const fetcher of [async()=>{throw Error('timeout')},async()=>Response.json({error:{code:2}},{status:500}),async()=>Response.json({error:{code:4}},{status:429}),async()=>Response.json({success:true})])assert.deepEqual(await sendPausedAdStep('secret','v24.0',step,fetcher),{status:'unknown'});
+ const rejected=await sendPausedAdStep('secret','v24.0',step,async()=>Response.json({error:{code:100,message:'secret',error_user_msg:'bad secret',fbtrace_id:'secret'}},{status:400}));assert.equal(rejected.status,'rejected');assert.equal(rejected.status==='rejected'&&rejected.code,100);assert(!JSON.stringify(rejected).includes('secret'));
+ for(const fetcher of [async()=>{throw Error('timeout')},async()=>Response.json({error:{code:2}},{status:500}),async()=>Response.json({error:{code:4}},{status:429}),async()=>Response.json({success:true})])assert.equal((await sendPausedAdStep('secret','v24.0',step,fetcher)).status,'unknown');
  await assert.rejects(sendPausedAdStep('secret','v24.0',{...step,params:{...step.params,status:'ACTIVE'}},fake));
 });

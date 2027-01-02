@@ -3,7 +3,7 @@ import {GoogleAuth} from 'google-auth-library';
 import {pool} from '@/db';
 import {authorizeApi} from '@/lib/auth/server';
 import {manualSyncAllowed} from '@/lib/media-sheet-bulk';
-import {planSelectedDriveSheet} from '@/lib/selected-drive-sheet-plan';
+import {applySelectedSheetReview,planSelectedDriveSheet} from '@/lib/selected-drive-sheet-plan';
 import {previewDriveInventory} from '@/services/drive-inventory';
 
 export const dynamic='force-dynamic';
@@ -51,16 +51,12 @@ export async function POST(request:Request){
   }
   const first=await snapshot();
   if(body.action==='preview')return Response.json(first,{headers});
-  if(!manualSyncAllowed(new Date()))return Response.json({error:'Không đồng bộ thủ công từ 03:00–04:00 giờ Việt Nam.'},{status:409});
-  if(first.hash!==body.hash)return Response.json({error:'Drive hoặc Sheet đã thay đổi. Hãy xem trước lại.'},{status:409});
-  const second=await snapshot();
-  if(second.hash!==first.hash||!manualSyncAllowed(new Date()))return Response.json({error:'Dữ liệu hoặc khung giờ đã thay đổi. Hãy xem trước lại.'},{status:409});
-  const updates=second.rows.flatMap(r=>r.changes.map(c=>({range:`'${title}'!${c.column}${r.row}`,values:[[c.after]]})));
-  if(updates.length){writing=true;await client.request({url:`${base}/values:batchUpdate`,method:'POST',timeout:15000,retry:false,data:{valueInputOption:'RAW',data:updates}});writing=false;}
-  // Only names of selected files verified against the current catalog may be refreshed.
-  for(const file of second.selected.filter(f=>second.rows.some(r=>r.fileId===f.id && (r.reason==='Đã khớp'||r.changes.length>0))))await db.query('update public.creatives set file_name=$1 where drive_file_id=$2',[file.name,file.id]);
+  const result=await applySelectedSheetReview(body.hash as string,first,title,snapshot,()=>manualSyncAllowed(new Date()),async updates=>{
+   writing=true;await client.request({url:`${base}/values:batchUpdate`,method:'POST',timeout:15000,retry:false,data:{valueInputOption:'RAW',data:updates}});writing=false;
+  },async file=>{await db.query('update public.creatives set file_name=$1 where drive_file_id=$2',[file.name,file.id])});
+  if(!result.ok)return Response.json({error:result.error},{status:409});
   await db.query('COMMIT');
-  return Response.json({updatedCells:updates.length,rows:second.rows},{headers});
+  return Response.json({updatedCells:result.updatedCells,rows:result.rows},{headers});
  }catch(e){console.error('selected sheet sync failed',e instanceof Error?e.message:'unknown');return Response.json({error:writing?'Chưa rõ kết quả ghi Sheet. Kiểm tra Sheet trước khi thử lại.':body.action==='apply'?'Không thể hoàn tất. Nếu đã nhập kho hoặc ghi Sheet, hãy kiểm tra trước khi xem lại.':'Không thể xem trước: kiểm tra kết nối, mã trùng và cấu trúc Sheet.'},{status:502});}
  finally{await db.query('ROLLBACK').catch(()=>{});db.release();}
 }

@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {matchLibraryHandoff} from '@/lib/launcher-library-handoff';
 import {cachedReports} from '@/lib/report-device';
 import {normalizeResult,type Row} from '@/lib/meta-report';
 import {campaignsFor,resolveRule,testGroup} from '@/lib/campaign-advice';
@@ -10,7 +11,7 @@ async function read(action:string){
  const res=await fetch('/api/operations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
  if(!res.ok)throw Error();return res.json();
 }
-export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;media:CreativeDTO[];add:(v:Entry[])=>void}){
+export function BatchMedia({base,media,add,fixed,handoff=[]}:{fixed?:boolean;base:Draft;media:CreativeDTO[];add:(v:Entry[])=>void;handoff?:number[]}){
  const [reuse,useSaved]=useState(false);
  const [chosen,pick]=useState<number[]>([]),[query,search]=useState(''),[status,filter]=useState(''),[content,write]=useState(''),[cross,mix]=useState(false);
  const size=Number(base.advancedSettings.structure?.slice(2))||50;
@@ -36,14 +37,15 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
  const videos=media.filter(m=>m.product?.code===base.productCode&&m.mediaType.toLowerCase()===(image?'image':'video'));
  const [hint,Hint]=useState('');
  useEffect(()=>{
-  const param=new URLSearchParams(location.search).get('library');if(!param||fixed)return;
-  const ids=param.split(',').map(Number);const matches=media.filter(m=>ids.includes(m.id)&&m.product?.code===base.productCode);
-  const photo=matches[0]?.mediaType.toLowerCase()==='image';mode(photo);
-  if(!photo)pick(matches.filter(m=>m.mediaType.toLowerCase()==='video').map(m=>m.id));
-  else {const eligible=matches.filter(m=>m.mediaType==='image'&&available(m).length===1);setPosts(Object.fromEntries(eligible.map(m=>[m.id,available(m)[0].effectiveObjectStoryId])));pick(eligible.map(m=>m.id));}
-  Hint(photo?'Ảnh cần chọn bài viết có sẵn của đúng Trang.':'Đã khớp '+matches.length+'/'+ids.length+' media theo sản phẩm.');
+  if(!handoff.length||fixed)return;
+  const result=matchLibraryHandoff(handoff,media,base.productCode);
+  if(result.error){Hint(result.error);return}
+  const matches=result.media,photo=matches[0]?.mediaType==='image';mode(photo);
+  if(!photo)pick(matches.map(m=>m.id));
+  else {const eligible=matches.filter(m=>available(m).length===1);setPosts(Object.fromEntries(eligible.map(m=>[m.id,available(m)[0].effectiveObjectStoryId])));pick(eligible.map(m=>m.id));}
+  Hint(photo?'Ảnh cần chọn bài viết có sẵn của đúng Trang. Đã nhận '+matches.length+' ảnh.':'Đã khớp '+matches.length+'/'+handoff.length+' media theo sản phẩm.');
  },[]);
- const selected=chosen.map(id=>videos.find(m=>m.id===id)).filter((m):m is CreativeDTO=>!!m);
+ const selected=chosen.map(id=>videos.find(m=>m.id===id)).filter((m):m is CreativeDTO=>!!m&&(!image||available(m).some(p=>p.effectiveObjectStoryId===posts[m.id])));
  const texts:string[]=[];
  const count=selected.length*(cross&&texts.length?texts.length:1)*base.adAccountIds.length;
  const plan=count>0&&count<=50&&Number.isInteger(per)&&Number.isInteger(groups)&&per>=1&&groups>=1?distribute(base,selected,texts,cross,per,groups):[];

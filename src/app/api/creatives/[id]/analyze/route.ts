@@ -1,9 +1,22 @@
 import {createHash} from 'node:crypto';
 import {authorizeApi} from '@/lib/auth/server';
+import {db} from '@/db';
+import {systemSettings} from '@/db/schema';
+import {resolveEffectiveSecrets} from '@/lib/api-utils';
+import {mediaAiReadiness} from '@/lib/media-ai-readiness';
 import {catalogMedia,mediaDrive} from '@/services/media-drive';
 export const maxDuration=300;
 const base='https://generativelanguage.googleapis.com';
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
+async function configStatus(){
+ const [settings]=await db.select({aiProvider:systemSettings.aiProvider,aiApiKey:systemSettings.aiApiKey}).from(systemSettings).limit(1);
+ const {aiProvider,aiApiKey}=resolveEffectiveSecrets(settings);
+ return mediaAiReadiness(aiProvider,aiApiKey);
+}
+export async function GET(){
+ const denied=await authorizeApi('admin');if(denied)return denied;
+ try{return json(await configStatus())}catch{return json({ready:false,reason:'Không đọc được cấu hình AI. Hãy kiểm tra Cài đặt & kết nối.'},503)}
+}
 export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
  const denied=await authorizeApi('admin',true);if(denied)return denied;
  let remote='',key='';const started=Date.now();
@@ -12,6 +25,7 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
  try{
   const b=await req.json(),id=Number((await params).id);
   if(b.confirm!==true||!Number.isSafeInteger(id)||id<=0)return json({error:'Cần xác nhận gửi file sang nhà cung cấp AI.'},400);
+  const readiness=await configStatus();if(!readiness.ready)return json({error:readiness.reason},409);
   const c=await catalogMedia(id);if(!c)return json({error:'Không tìm thấy Media.'},404);
   const d=await mediaDrive(),model=d.secrets.aiProvider;
   key=d.secrets.aiApiKey;
