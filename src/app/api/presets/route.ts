@@ -1,17 +1,24 @@
+import {catalogVersion} from "@/lib/catalog-version";
+import {campaignTemplate} from "@/lib/launcher-quick";
+import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { adPresets } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 
-export async function GET() {
+export async function GET(req:Request) {
+  const denied = await authorizeApi("operator");
+  if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('presets',req);
+    if(unchanged)return unchanged;
     const presets = await db
       .select()
       .from(adPresets)
       .orderBy(asc(adPresets.presetType), asc(adPresets.code));
-    return NextResponse.json({ presets });
+    return NextResponse.json({ presets },{headers});
   } catch (err) {
     console.error("GET /api/presets error:", err);
     return NextResponse.json({ error: "Lỗi tải danh sách mẫu cấu hình." }, { status: 500 });
@@ -19,12 +26,14 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await authorizeApi("operator", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
     const code = String(body.code || "").trim().toUpperCase();
     const name = String(body.name || "").trim();
-    const presetType = body.presetType === "message" ? "message" : "target";
+    const presetType = body.presetType === "campaign" ? "campaign" : body.presetType === "message" ? "message" : "target";
 
     if (!code || !name) {
       return NextResponse.json(
@@ -38,13 +47,14 @@ export async function POST(req: NextRequest) {
         ? JSON.parse(body.configJson)
         : body.configJson ?? {};
 
+    if(presetType==='message' && body.pageMetaId && !/^\d{1,30}$/.test(String(body.pageMetaId)))return NextResponse.json({error:'ID Trang không hợp lệ.'},{status:400});
     const [created] = await db
       .insert(adPresets)
       .values({
         presetType,
         code,
         name,
-        configJson,
+        configJson:presetType==="campaign"?campaignTemplate(configJson):presetType==='message'&&body.pageMetaId?{...configJson,pageMetaId:String(body.pageMetaId)}:configJson,
       })
       .returning();
 
@@ -59,6 +69,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await authorizeApi("operator", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const { searchParams } = new URL(req.url);

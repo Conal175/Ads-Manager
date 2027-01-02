@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+test('copy flow is explicit, review-first, sequential and limited to drafts',()=>{const ui=readFileSync('src/components/launcher/AdDraftCopies.tsx','utf8');for(const token of ['Xem lại tất cả bản nháp','window.confirm','action:\'save_draft\'','for(const copy of copies)','Kết quả lưu chưa rõ','chưa hỗ trợ lấy quảng cáo','beforeunload'])assert(ui.toLowerCase().includes(token.toLowerCase()),token);assert(!ui.includes("action:'launch'"));});

@@ -1,5 +1,6 @@
 "use client";
 
+import {WorkspaceTabs} from "@/components/reports/WorkspaceTabs";
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BarChart3, RefreshCw, Film, Flame, DollarSign } from "lucide-react";
@@ -56,7 +57,7 @@ function ReportsInner() {
   const [heatmapDim, setHeatmapDim] = useState<HeatmapDimension>("hour");
 
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+
   const [banner, setBanner] = useState<string | null>(null);
 
   const [showSalesModal, setShowSalesModal] = useState(false);
@@ -135,44 +136,6 @@ function ReportsInner() {
     loadReports();
   }, [loadReports]);
 
-  const handleRefreshNow = async () => {
-    setRefreshing(true);
-    setBanner(null);
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "refresh_insights" }),
-      });
-      const json = await res.json();
-      if (res.ok) {
-        setBanner(json.message);
-        await loadReports();
-      }
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const handleSyncSheets = async () => {
-    setRefreshing(true);
-    setBanner(null);
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "sync_sheets" }),
-      });
-      const json = await res.json();
-      if (res.ok) {
-        setBanner(json.message);
-        await loadReports();
-      }
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const handleSaveManualSales = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/reports", {
@@ -198,21 +161,21 @@ function ReportsInner() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Trung tâm Báo cáo Đa tầng & Đối soát Lợi nhuận thực
+            Báo cáo nội bộ
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Truy vấn tức thì từ PostgreSQL nội bộ (không nghẽn Rate Limit Meta). Ghép đúng phiên bản KPI theo từng ngày.
+            Xem số liệu đã lưu trong hệ thống và đối soát doanh thu theo ngày.
           </p>
         </div>
         <button
-          onClick={handleRefreshNow}
-          disabled={refreshing}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
+          onClick={()=>void loadReports()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800 shadow-sm disabled:opacity-60"
         >
           <RefreshCw
-            className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+            className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
           />
-          {refreshing ? "Đang đồng bộ..." : "Làm mới ngay"}
+          {loading ? "Đang xử lý..." : "Tải lại số liệu"}
         </button>
       </div>
 
@@ -220,21 +183,21 @@ function ReportsInner() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 gap-1">
+          <div className="pulse-tools">
             {[
-              { id: "hierarchy" as const, label: "Insights 3 Cấp", icon: BarChart3 },
-              { id: "creatives" as const, label: "Creative Xuyên TK", icon: Film },
-              { id: "breakdowns" as const, label: "Heatmap Lát cắt", icon: Flame },
+              { id: "hierarchy" as const, label: "Phân cấp quảng cáo", icon: BarChart3 },
+              { id: "creatives" as const, label: "Nội dung đa tài khoản", icon: Film },
+              { id: "breakdowns" as const, label: "Bản đồ nhiệt", icon: Flame },
               {
                 id: "profit" as const,
-                label: "Đối soát Lợi nhuận thực",
+                label: "Đối soát lợi nhuận",
                 icon: DollarSign,
               },
             ].map((t) => {
               const Icon = t.icon;
               return (
                 <button
-                  key={t.id}
+                  key={t.id} aria-pressed={tab===t.id}
                   onClick={() => setTab(t.id)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                     tab === t.id
@@ -325,8 +288,6 @@ function ReportsInner() {
       ) : (
         <RealProfitSection
           profitRows={profitRows}
-          refreshing={refreshing}
-          onSyncSheets={handleSyncSheets}
           onOpenManualModal={() => setShowSalesModal(true)}
         />
       )}
@@ -345,6 +306,8 @@ function ReportsInner() {
 
 export default function ReportsPage() {
   return (
+    <>
+    <WorkspaceTabs active="reports"/>
     <Suspense
       fallback={
         <div className="h-96 bg-white rounded-xl border border-slate-200 animate-pulse" />
@@ -352,5 +315,6 @@ export default function ReportsPage() {
     >
       <ReportsInner />
     </Suspense>
+    </>
   );
 }

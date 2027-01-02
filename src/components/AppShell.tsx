@@ -1,190 +1,93 @@
 "use client";
+import React,{useState,useEffect} from 'react';
+import dynamic from 'next/dynamic';
+const Monitor=dynamic(()=>import('./reports/Operations').then(m=>m.Operations));
+import Link from 'next/link';
+import {usePathname} from 'next/navigation';
+import type {AppRole} from '@/lib/auth/policy';
+import {workspaceFor,visibleGroups} from '@/lib/workspace-nav';
+import {PanelLeftClose,PanelLeftOpen,Plus,Package,ChartColumn,LayoutDashboard,Settings2,Film,BarChart3,Menu,X,Layers3,PanelsTopLeft,SlidersHorizontal,ListChecks,MessagesSquare} from 'lucide-react';
 
-import React, { useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  ShieldCheck,
-  Package,
-  Film,
-  Rocket,
-  BarChart3,
-  Zap,
-  Activity,
-  Menu,
-  X,
-  Lock,
-} from "lucide-react";
-
-const NAV_ITEMS = [
-  {
-    href: "/",
-    label: "Tổng quan & AI Briefing",
-    shortDesc: "Bản tin 07:30 & Pacing",
-    icon: LayoutDashboard,
-  },
-  {
-    href: "/assets",
-    label: "Tài sản & Kết nối Meta",
-    shortDesc: "API, BM, TKQC, Page, Pixel",
-    icon: ShieldCheck,
-  },
-  {
-    href: "/products",
-    label: "Sản phẩm & KPI Tài chính",
-    shortDesc: "CPO, Versioning, Pacing",
-    icon: Package,
-  },
-  {
-    href: "/creatives",
-    label: "Kho Creative & Post ID",
-    shortDesc: "Drive Metadata & Cache",
-    icon: Film,
-  },
-  {
-    href: "/launcher",
-    label: "Trình Lên Ads (3 Luồng)",
-    shortDesc: "Đẩy PAUSED & Auto-Name",
-    icon: Rocket,
-  },
-  {
-    href: "/reports",
-    label: "Báo cáo & Lợi nhuận thực",
-    shortDesc: "3 cấp, Heatmap, Sheets",
-    icon: BarChart3,
-  },
-  {
-    href: "/actions",
-    label: "Trung tâm Đề xuất",
-    shortDesc: "Kill, Scale, Fatigue, Leak",
-    icon: Zap,
-  },
-  {
-    href: "/system",
-    label: "Telegram & Hệ thống",
-    shortDesc: "Cron Jobs & Rate Limit",
-    icon: Activity,
-  },
-];
-
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f8fafc]">
-      {/* Mobile Top Bar */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-white border-b border-slate-200">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-            AP
-          </div>
-          <div>
-            <div className="text-sm font-bold text-slate-900 leading-tight">
-              AdsPulse OS
-            </div>
-            <div className="text-[11px] text-slate-500">Meta Ads & Lợi nhuận thực</div>
-          </div>
-        </Link>
-        <button
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-          aria-label="Mở menu điều hướng"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
-      </header>
-
-      {/* Mobile Drawer Backdrop */}
-      {mobileOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-30 bg-slate-900/40"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-[256px] shrink-0 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        }`}
-      >
-        <div className="h-16 px-4 flex items-center gap-3 border-b border-slate-100">
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-            AP
-          </div>
-          <div className="min-w-0">
-            <div className="text-[15px] font-bold text-slate-900 tracking-tight truncate">
-              AdsPulse OS
-            </div>
-            <div className="text-[11px] font-medium text-slate-500 truncate">
-              Meta Ads Ops & Profit Hub
-            </div>
-          </div>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`group flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
-                  active
-                    ? "bg-blue-50 text-blue-700 font-semibold border border-blue-100"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent"
-                }`}
-              >
-                <Icon
-                  className={`w-[18px] h-[18px] shrink-0 ${
-                    active
-                      ? "text-blue-600"
-                      : "text-slate-400 group-hover:text-slate-600"
-                  }`}
-                />
-                <div className="min-w-0">
-                  <div className="text-[13px] leading-tight truncate">
-                    {item.label}
-                  </div>
-                  <div
-                    className={`text-[11px] truncate mt-0.5 ${
-                      active ? "text-blue-600/80 font-normal" : "text-slate-400"
-                    }`}
-                  >
-                    {item.shortDesc}
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Safety Footer Badge */}
-        <div className="p-3 border-t border-slate-100 space-y-2">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200/70">
-            <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-            <div className="text-[11px] text-emerald-800 leading-snug">
-              <span className="font-semibold">Chế độ an toàn:</span> Mọi lệnh lên
-              Ads khóa cứng <code className="font-mono font-bold">PAUSED</code>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 min-w-0">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {children}
-        </div>
-      </main>
-    </div>
-  );
+const icons={'/':LayoutDashboard,'/actions':ListChecks,'/launcher':Plus,'/ad-accounts':BarChart3,
+ '/ad-accounts/rules':SlidersHorizontal,'/ad-accounts/evaluation':ChartColumn,'/creatives':Film,
+ '/comments':MessagesSquare,'/pages':PanelsTopLeft,'/products':Package,'/assets':Settings2};
+export function AppShell({children}:{children:React.ReactNode}){
+ const pathname=usePathname();
+ const monitor=pathname==='/actions'||pathname==='/ad-accounts/evaluation';
+ const [session,verify]=useState({id:'',path:'',mounted:false});
+ const positions=React.useRef<Record<string,number>>({});
+ React.useLayoutEffect(()=>{
+  if(monitor&&session.path===pathname)window.scrollTo(0,positions.current[pathname]||0);
+  const save=()=>{if(monitor&&session.path===pathname)positions.current[pathname]=window.scrollY};
+  window.addEventListener('scroll',save);return()=>window.removeEventListener('scroll',save)
+ },[pathname,session.path,monitor]);
+ const [compact,setCompact]=useState(false);
+ useEffect(()=>{try{setCompact(localStorage.getItem('nav-compact')==='1')}catch{}},[]);
+ function toggleMenu(){
+  setCompact(!compact);
+  try{localStorage.setItem('nav-compact',compact?'0':'1')}catch{}
+ }
+ const [mobileOpen,setMobileOpen]=useState(false);
+ const [role,setRole]=useState<AppRole|null>(null);
+ const [failed,setFailed]=useState(false);
+ const current=workspaceFor(pathname);
+ const standalone=['/login','/register','/no-access','/privacy-policy','/terms-of-service','/data-deletion'].includes(pathname)||pathname.startsWith('/auth/');
+ useEffect(()=>{
+  if(standalone){verify({id:'',path:'',mounted:false});return;}
+  const abort=new AbortController();
+  setFailed(false);
+  fetch('/api/auth/me',{cache:'no-store',signal:abort.signal}).then(r=>r.ok?r.json():null).then(data=>{
+   if(!abort.signal.aborted){verify(prev=>({id:data?.profile?.id||'',path:pathname,mounted:!!data?.profile?.id&&(monitor||prev.mounted&&prev.id===data.profile.id)}));setRole(data?.role??null);setFailed(!data?.role)}
+  }).catch(()=>{if(!abort.signal.aborted){verify({id:"",path:"",mounted:false});setRole(null);setFailed(true)}});
+  return ()=>abort.abort();
+ },[pathname,standalone]);
+ useEffect(()=>setMobileOpen(false),[pathname]);
+ useEffect(()=>{
+  if(!mobileOpen)return;
+  const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobileOpen(false)};
+  window.addEventListener('keydown',close);return ()=>window.removeEventListener('keydown',close);
+ },[mobileOpen]);
+ const launcher=pathname==='/launcher';
+ if(standalone)return <>{children}</>;
+ return <div className="min-h-screen lg:flex bg-[#f4f7f8]">
+  <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:hidden">
+   <button type="button" aria-label="Mở menu" aria-expanded={mobileOpen} aria-controls="app-navigation" onClick={()=>setMobileOpen(true)} className="p-2"><Menu size={20}/></button>
+   <span className="text-sm font-semibold">{current?.label}</span>
+  </header>
+  {mobileOpen&&<button type="button" aria-label="Đóng menu" className="fixed inset-0 z-[35] bg-slate-950/40 lg:hidden" onClick={()=>setMobileOpen(false)}/>}
+  <aside id="app-navigation" className={`app-sidebar ${compact?"is-compact":""} fixed top-0 left-0 z-40 h-dvh w-60 max-w-[86vw] shrink-0 flex-col lg:sticky lg:flex ${mobileOpen?'flex':'hidden'}`}>
+   <div className="flex items-center gap-3 px-5 py-5">
+    <span className="brand-mark"><Layers3 size={20}/></span>
+    <span className="font-bold tracking-tight text-slate-900">Ads Manager<span className="text-teal-600">.</span></span>
+    <button type="button" className="ml-auto p-1 lg:hidden" aria-label="Đóng điều hướng" onClick={()=>setMobileOpen(false)}><X size={18}/></button>
+   </div>
+   <nav aria-label="Điều hướng chính" className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">
+    {failed&&<button className="p-3 text-sm text-teal-700" onClick={()=>location.reload()}>Tải lại menu</button>}
+    {visibleGroups(role).map(({group,items})=><section key={group} aria-label={group} className="mb-4 space-y-1">
+      <h2 className="px-3 py-1 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500">{group}</h2>
+      {items.map(item=>{
+       const Icon=icons[item.href],active=current?.href===item.href;
+       return <Link prefetch={false} title={item.label} aria-label={item.label} key={item.href} href={item.href} onNavigate={event=>{
+         if(launcher && (active||!window.dispatchEvent(new Event('launcher:leave',{cancelable:true}))))event.preventDefault();
+         setMobileOpen(false);
+        }} aria-current={active?'page':undefined}
+        className={`nav-entry ${active?'nav-entry-active':''}`}>
+        <span className="nav-icon"><Icon size={17}/></span>
+        <span className="text-[13px] font-semibold">{item.label}</span>
+       </Link>
+      })}
+    </section>)}
+   </nav>
+   <button type="button" onClick={toggleMenu} aria-label={compact?'Mở rộng menu':'Thu gọn menu'} title={compact?'Mở rộng menu':'Thu gọn menu'} className="toggle-menu hidden lg:flex">
+    {compact?<PanelLeftOpen size={18}/>:<><PanelLeftClose size={18}/> Thu gọn menu</>}
+   </button>
+  </aside>
+  <main className={launcher?'min-w-0 flex-1 bg-[#f3f7f7]':'app-content min-w-0 flex-1'}>
+   <div hidden={!monitor||session.path!==pathname} className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 lg:p-8">
+    {session.mounted&&<Monitor key={session.id+role} recommendations={pathname==='/actions'}/>}
+   </div>
+   {monitor?failed?<p>Không xác minh được phiên đăng nhập.</p>:null:launcher?children:<div className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 lg:p-8">{children}</div>}
+  </main>
+ </div>
 }
+

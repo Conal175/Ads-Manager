@@ -1,3 +1,6 @@
+import {catalogVersion} from "@/lib/catalog-version";
+import { authorizeApi } from "@/lib/auth/server";
+import { isDemoMode, demoOnlyError } from "@/lib/api-utils";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { metaAssets, syncLogs, systemSettings } from "@/db/schema";
@@ -6,14 +9,18 @@ import { ensureSeeded } from "@/lib/seed";
 import { dispatchTelegramAlert } from "@/lib/telegram";
 import { getMetaAccountStatusInfo } from "@/lib/format";
 
-export async function GET() {
+export async function GET(req:Request) {
+  const denied = await authorizeApi("operator");
+  if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('assets',req);
+    if(unchanged)return unchanged;
     const assets = await db
       .select()
       .from(metaAssets)
       .orderBy(asc(metaAssets.assetType), asc(metaAssets.id));
-    return NextResponse.json({ assets });
+    return NextResponse.json({ assets },{headers});
   } catch (err) {
     console.error("GET /api/assets error:", err);
     return NextResponse.json({ error: "Lỗi tải danh sách tài sản Meta." }, { status: 500 });
@@ -21,6 +28,8 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const denied = await authorizeApi("operator", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
@@ -46,6 +55,7 @@ export async function PATCH(req: NextRequest) {
     if (typeof isMonitored === "boolean") {
       updatePayload.isMonitored = isMonitored;
     }
+    if (typeof accountStatus === "number" && !isDemoMode()) return demoOnlyError();
     if (typeof accountStatus === "number") {
       updatePayload.accountStatus = accountStatus;
       updatePayload.disableReason =
@@ -89,6 +99,9 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function POST() {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
+    if (!isDemoMode()) return demoOnlyError();
   try {
     await ensureSeeded();
     const started = Date.now();

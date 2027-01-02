@@ -5,6 +5,7 @@ import { Trash2, Plus } from "lucide-react";
 import type { AdPresetDTO } from "@/types/domain";
 
 interface PresetsManagerSectionProps {
+  pages:{metaId:string;name:string}[];pageId:string;onPageChange:(id:string)=>void;
   presetsList: AdPresetDTO[];
   newPreset: {
     presetType: "target" | "message";
@@ -23,7 +24,7 @@ interface PresetsManagerSectionProps {
 }
 
 export function PresetsManagerSection({
-  presetsList,
+  presetsList,pages,pageId,onPageChange,
   newPreset,
   onChangeNewPreset,
   onCreatePreset,
@@ -46,12 +47,12 @@ export function PresetsManagerSection({
                       : "bg-purple-50 text-purple-700"
                   }`}
                 >
-                  {p.presetType === "target" ? "Mẫu Target" : "Mẫu Tin nhắn"}
+                  {p.presetType === "target" ? "Mẫu Target" : p.presetType==="campaign"?"Mẫu chiến dịch":"Mẫu Tin nhắn"}
                 </span>
                 <span className="font-mono text-xs font-bold text-slate-900">
                   {p.code}
                 </span>
-                <span className="text-xs text-slate-600 ml-2">— {p.name}</span>
+                <span className="text-xs text-slate-600 ml-2">— {p.name}{p.presetType==='message'&&typeof p.configJson?.pageMetaId==='string'&&p.configJson.pageMetaId?' · Trang '+p.configJson.pageMetaId:''}</span>
               </div>
               <button
                 onClick={() => onDeletePreset(p.id)}
@@ -74,28 +75,7 @@ export function PresetsManagerSection({
           Tạo Mẫu cấu hình mới (Meta API JSON)
         </h3>
         <form onSubmit={onCreatePreset} className="space-y-3 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Loại mẫu
-            </label>
-            <select
-              value={newPreset.presetType}
-              onChange={(e) =>
-                onChangeNewPreset({
-                  ...newPreset,
-                  presetType: e.target.value as "target" | "message",
-                })
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-300"
-            >
-              <option value="target">
-                Mẫu Nhắm chọn đối tượng (Target Preset)
-              </option>
-              <option value="message">
-                Mẫu Tin nhắn chào & Câu hỏi gợi ý
-              </option>
-            </select>
-          </div>
+          <p>Mẫu đối tượng</p>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
               Mã Preset (dùng ghép Auto-Naming)
@@ -124,7 +104,7 @@ export function PresetsManagerSection({
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">
-              Cấu trúc JSON chuẩn Meta Marketing API
+              JSON cấu hình nháp (chưa kiểm chứng với Meta)
             </label>
             <textarea
               rows={8}

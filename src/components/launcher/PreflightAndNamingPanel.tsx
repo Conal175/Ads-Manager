@@ -2,13 +2,10 @@
 
 import React from "react";
 import {
-  Bookmark,
   ShieldCheck,
   XCircle,
   AlertTriangle,
   CheckCircle2,
-  Save,
-  Rocket,
 } from "lucide-react";
 import type { PreflightCheckItem, TranslatedMetaError } from "@/lib/meta-errors";
 
@@ -21,52 +18,28 @@ interface PreflightAndNamingPanelProps {
   translatedError: TranslatedMetaError | null;
   launching: boolean;
   launchSteps: Array<{ step: string; status: string; detail: string }>;
+  onFixField: (field: string) => void;
   onSaveDraft: () => void;
   onLaunchPaused: () => void;
+  advancedChecks?: React.ReactNode;
 }
 
 export function PreflightAndNamingPanel({
-  generatedCampaignName,
-  generatedAdsetName,
-  generatedAdName,
   preflightChecks,
   canLaunch,
   translatedError,
   launching,
   launchSteps,
-  onSaveDraft,
-  onLaunchPaused,
+  onFixField,
+  advancedChecks,
 }: PreflightAndNamingPanelProps) {
   return (
     <div className="lg:col-span-5 space-y-5">
-      <div className="bg-slate-900 text-white rounded-xl p-4 space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
-          <Bookmark className="w-3.5 h-3.5" />
-          Tự động đặt tên chuẩn (Auto-Naming Real-time)
-        </div>
-        <div className="space-y-2 text-xs font-mono">
-          <div>
-            <div className="text-[10px] text-slate-400">CAMPAIGN NAME</div>
-            <div className="text-emerald-300 break-all">
-              {generatedCampaignName}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] text-slate-400">AD SET NAME</div>
-            <div className="text-blue-200 break-all">{generatedAdsetName}</div>
-          </div>
-          <div>
-            <div className="text-[10px] text-slate-400">AD NAME</div>
-            <div className="text-amber-200 break-all">{generatedAdName}</div>
-          </div>
-        </div>
-      </div>
-
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-600" />
-            Kiểm tra an toàn (Pre-flight Check)
+            Kiểm tra
           </h3>
           <span
             className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
@@ -75,12 +48,13 @@ export function PreflightAndNamingPanel({
                 : "bg-red-50 text-red-700"
             }`}
           >
-            {canLaunch ? "Đủ điều kiện đẩy" : "Có lỗi cần sửa"}
+            {!preflightChecks.length?"Chưa có kết quả":canLaunch ? "Kiểm tra nội bộ đạt" : "Cần rà soát"}
           </span>
         </div>
 
-        <div className="space-y-2">
-          {preflightChecks.map((chk) => (
+        {preflightChecks.some(c=>c.level==='error'||(c.level==='warning'&&c.field!=='status'))&&<details open={preflightChecks.some(c=>c.level==='error')} className="rounded-lg border p-3 text-xs"><summary className="cursor-pointer font-semibold">{preflightChecks.filter(c=>c.level==='error').length} lỗi · {preflightChecks.filter(c=>c.level==='warning'&&c.field!=='status').length} cảnh báo</summary>
+        <div className="mt-3 space-y-2">
+          {preflightChecks.filter(c=>c.level==='error'||(c.level==='warning'&&c.field!=='status')).map((chk) => (
             <div
               key={chk.id}
               className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
@@ -101,10 +75,11 @@ export function PreflightAndNamingPanel({
               <div>
                 <div className="font-semibold">{chk.title}</div>
                 <div className="text-[11px] opacity-85 mt-0.5">{chk.detail}</div>
+                {chk.level !== 'pass' && chk.field !== 'status' && <button type="button" onClick={() => onFixField(chk.field)} className="mt-1 font-semibold underline">Sửa ngay</button>}
               </div>
             </div>
           ))}
-        </div>
+        </div></details>}
 
         {translatedError && (
           <div className="p-3.5 rounded-xl bg-red-50 border-2 border-red-300 text-xs text-red-900 space-y-1">
@@ -124,31 +99,12 @@ export function PreflightAndNamingPanel({
           </div>
         )}
 
-        <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-          <button
-            type="button"
-            onClick={onSaveDraft}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200"
-          >
-            <Save className="w-4 h-4" />
-            Lưu bản nháp
-          </button>
-          <button
-            type="button"
-            onClick={onLaunchPaused}
-            disabled={launching}
-            className="flex-[1.5] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
-          >
-            <Rocket className="w-4 h-4" />
-            {launching
-              ? "Đang đẩy lên Meta..."
-              : "Đẩy Ads (status = PAUSED)"}
-          </button>
-        </div>
+        {advancedChecks}
+
       </div>
 
       {launchSteps.length > 0 && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
+        <details><summary className="cursor-pointer text-sm">Chi tiết kỹ thuật</summary><div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2.5">
           <div className="text-xs font-bold text-emerald-900">
             Nhật ký chuỗi lệnh Meta Marketing API vừa thực thi:
           </div>
@@ -164,7 +120,7 @@ export function PreflightAndNamingPanel({
               <div className="text-[11px] text-slate-600 mt-0.5">{s.detail}</div>
             </div>
           ))}
-        </div>
+        </div></details>
       )}
     </div>
   );

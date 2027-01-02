@@ -1,3 +1,6 @@
+import {catalogVersion} from "@/lib/catalog-version";
+import { authorizeApi } from "@/lib/auth/server";
+import { isDemoMode, demoOnlyError, resolveEffectiveSecrets } from "@/lib/api-utils";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
@@ -10,10 +13,17 @@ import {
 } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
+import { previewDriveInventory, driveFolderAccess } from "@/services/drive-inventory";
+import { matchDriveInventory } from "@/lib/drive-inventory";
+import { indexByCreative } from "@/lib/creative-index";
 
-export async function GET() {
+export async function GET(req:Request) {
+  const denied = await authorizeApi("operator");
+  if (denied) return denied;
   try {
     await ensureSeeded();
+    const {headers,unchanged}=await catalogVersion('creatives',req);
+    if(unchanged)return unchanged;
     const [allCreatives, allProducts, allCache, allPosts] = await Promise.all([
       db.select().from(creatives).orderBy(desc(creatives.createdAt)),
       db.select().from(products),
@@ -22,12 +32,14 @@ export async function GET() {
     ]);
 
     const productMap = new Map(allProducts.map((p) => [p.id, p]));
+    const cacheByCreative = indexByCreative(allCache);
+    const postsByCreative = indexByCreative(allPosts);
 
     const enriched = allCreatives.map((c) => ({
       ...c,
       product: productMap.get(c.productId) ?? null,
-      mediaCache: allCache.filter((m) => m.creativeId === c.id),
-      posts: allPosts.filter((p) => p.creativeId === c.id),
+      mediaCache: cacheByCreative.get(c.id) ?? [],
+      posts: postsByCreative.get(c.id) ?? [],
     }));
 
     return NextResponse.json({
@@ -35,7 +47,7 @@ export async function GET() {
       mediaCache: allCache,
       posts: allPosts,
       products: allProducts,
-    });
+    },{headers});
   } catch (err) {
     console.error("GET /api/creatives error:", err);
     return NextResponse.json({ error: "Lỗi tải kho Creative." }, { status: 500 });
@@ -43,11 +55,49 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await authorizeApi("operator", true);
+  if (denied) return denied;
   try {
-    await ensureSeeded();
     const body = await req.json();
 
+    if (body.action === "drive_folders") {
+      const [settings] = await db.select().from(systemSettings).limit(1);
+      const secrets = resolveEffectiveSecrets(settings);
+      if (!secrets.googleDriveRootFolderId || !secrets.googleServiceAccountJson) return NextResponse.json({error:"Chưa cấu hình Drive."}, {status:400});
+      try {
+        const list = await driveFolderAccess(secrets.googleServiceAccountJson, secrets.googleDriveRootFolderId);
+        const folderType = 'application/vnd.google-apps.folder';
+        const products = (await list(secrets.googleDriveRootFolderId)).filter(f => f.mimeType === folderType);
+        if (!body.productId) return NextResponse.json({folders: products.map(({id,name}) => ({id,name}))});
+        const product = products.find(f => f.id === body.productId);
+        if (!product) return NextResponse.json({error:'Thư mục sản phẩm không hợp lệ.'},{status:400});
+        const folders = (await list(product.id)).filter(f => f.mimeType === folderType && !!f.name.trim());
+        return NextResponse.json({folders: folders.map(({id,name}) => ({id,name}))});
+      } catch { return NextResponse.json({error:'Không thể đọc danh sách thư mục Drive.'},{status:502}); }
+    }
+
+    if (body.action === "preview_drive") {
+      const [settings] = await db.select().from(systemSettings).limit(1);
+      const secrets = resolveEffectiveSecrets(settings);
+      if (!secrets.googleDriveRootFolderId || !secrets.googleServiceAccountJson) return NextResponse.json({error:"Chưa cấu hình thư mục Drive hoặc Service Account."}, {status:400});
+      if (!body.scope || typeof body.scope.productId !== 'string' || typeof body.scope.folderId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(body.scope.productId) || !/^[A-Za-z0-9_-]+$/.test(body.scope.folderId)) return NextResponse.json({error:'Vui lòng chọn thư mục để quét.'},{status:400});
+      try {
+        const [preview, productRows, creativeRows] = await Promise.all([
+          previewDriveInventory(secrets.googleServiceAccountJson, secrets.googleDriveRootFolderId, body.scope),
+          db.select({ id: products.id, code: products.code }).from(products),
+          db.select({ id: creatives.id, productId: creatives.productId, driveFileId: creatives.driveFileId, creativeCode: creatives.creativeCode }).from(creatives),
+        ]);
+        const matched = matchDriveInventory(preview.files, productRows, creativeRows);
+        return NextResponse.json({...matched, warnings:preview.warnings, message:"Chỉ xem trước metadata, chưa nhập hay thay đổi dữ liệu."}, {headers:{"Cache-Control":"private, no-store"}});
+      } catch {
+        return NextResponse.json({error:"Không thể đọc đầy đủ thư mục Drive. Kiểm tra quyền, cấu trúc, giới hạn quét và cấu hình Google."}, {status:502});
+      }
+    }
+
+    await ensureSeeded();
+
     if (body.action === "sync_drive") {
+    if (!isDemoMode()) return demoOnlyError();
       const started = Date.now();
       const [settings] = await db.select().from(systemSettings).limit(1);
       const allProducts = await db.select().from(products);
@@ -103,8 +153,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Manual add Creative metadata from Drive File ID
-    const fileSizeMb = Number(body.fileSizeMb) || 32;
+    // Manual metadata must identify a real product and file; never stringify missing values.
+    if ([body.creativeCode, body.driveFileId, body.fileName].some(value => typeof value !== "string" || !value.trim()) || !Number.isSafeInteger(Number(body.productId)) || Number(body.productId) <= 0) {
+      return NextResponse.json({ error: "Mã Creative, sản phẩm, ID file và tên file là bắt buộc." }, { status: 400 });
+    }
+    const fileSizeMb = body.fileSizeMb == null ? 32 : Number(body.fileSizeMb);
+    const durationSec = body.durationSec == null ? 30 : Number(body.durationSec);
+    if (!Number.isFinite(fileSizeMb) || fileSizeMb < 0 || !Number.isSafeInteger(durationSec) || durationSec < 0) return NextResponse.json({ error: "Kích thước hoặc thời lượng không hợp lệ." }, { status: 400 });
     const [inserted] = await db
       .insert(creatives)
       .values({
@@ -117,7 +172,7 @@ export async function POST(req: NextRequest) {
         fileName: String(body.fileName).trim(),
         mediaType: body.mediaType === "image" ? "image" : "video",
         fileSizeMb,
-        durationSec: Number(body.durationSec) || 30,
+        durationSec,
         thumbnailUrl: String(body.thumbnailUrl || ""),
         hookAngle: String(body.hookAngle || ""),
         lifecycleStatus: String(body.lifecycleStatus || "cho_test"),
@@ -136,6 +191,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const denied = await authorizeApi("operator", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
@@ -160,3 +217,4 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Lỗi cập nhật Creative." }, { status: 500 });
   }
 }
+

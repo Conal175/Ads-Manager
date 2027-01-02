@@ -1,11 +1,14 @@
+import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { systemSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
-import { jsonError, resolveEffectiveSecrets } from "@/lib/api-utils";
+import { jsonError, resolveEffectiveSecrets, publicSettings } from "@/lib/api-utils";
 
 export async function GET() {
+  const denied = await authorizeApi("operator");
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const [settings] = await db.select().from(systemSettings).limit(1);
@@ -14,7 +17,7 @@ export async function GET() {
     return NextResponse.json({
       settings: settings
         ? {
-            ...settings,
+            ...publicSettings(settings),
             aiProvider:
               settings.aiProvider === "openai"
                 ? "gemini-2.5-flash"
@@ -30,6 +33,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
@@ -42,21 +47,21 @@ export async function PUT(req: NextRequest) {
       updatedAt: new Date(),
     };
 
-    if (typeof body.metaSystemUserToken === "string")
-      updateData.metaSystemUserToken = body.metaSystemUserToken.trim();
+    if (typeof body.metaSystemUserToken === "string" && body.metaSystemUserToken.trim() !== "")
+      return jsonError("Không lưu token Meta qua biểu mẫu. Dùng biến môi trường bảo mật.", 400);
     if (typeof body.metaBusinessManagerId === "string")
       updateData.metaBusinessManagerId = body.metaBusinessManagerId.trim();
     if (typeof body.googleDriveRootFolderId === "string")
       updateData.googleDriveRootFolderId = body.googleDriveRootFolderId.trim();
     if (typeof body.googleSheetsUrl === "string")
       updateData.googleSheetsUrl = body.googleSheetsUrl.trim();
-    if (typeof body.googleServiceAccountJson === "string")
+    if (typeof body.googleServiceAccountJson === "string" && body.googleServiceAccountJson.trim() !== "")
       updateData.googleServiceAccountJson = body.googleServiceAccountJson;
-    if (typeof body.telegramBotToken === "string")
+    if (typeof body.telegramBotToken === "string" && body.telegramBotToken.trim() !== "")
       updateData.telegramBotToken = body.telegramBotToken.trim();
     if (typeof body.telegramChatId === "string")
       updateData.telegramChatId = body.telegramChatId.trim();
-    if (typeof body.aiApiKey === "string")
+    if (typeof body.aiApiKey === "string" && body.aiApiKey.trim() !== "")
       updateData.aiApiKey = body.aiApiKey.trim();
     if (typeof body.aiProvider === "string")
       updateData.aiProvider = body.aiProvider;
@@ -80,7 +85,7 @@ export async function PUT(req: NextRequest) {
 
     const secrets = resolveEffectiveSecrets(updated);
     return NextResponse.json({
-      settings: { ...updated, envKeyDetected: secrets.envKeyDetected },
+      settings: { ...publicSettings(updated), envKeyDetected: secrets.envKeyDetected },
     });
   } catch (err) {
     console.error("PUT /api/settings error:", err);

@@ -1,3 +1,4 @@
+import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { syncLogs, systemSettings, telegramAlerts } from "@/db/schema";
@@ -5,14 +6,16 @@ import { desc, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 import { dispatchTelegramAlert } from "@/lib/telegram";
 import { runRuleEngineScan } from "@/lib/rule-engine";
-import { jsonError } from "@/lib/api-utils";
+import { jsonError, publicSettings, isDemoMode, demoOnlyError } from "@/lib/api-utils";
 import { CRON_JOB_METADATA } from "@/types/domain";
 
-export async function GET() {
+export async function GET(req:NextRequest) {
+  const denied = await authorizeApi("admin");
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const [settingsRows, logs, alerts] = await Promise.all([
-      db.select().from(systemSettings).limit(1),
+      req.nextUrl.searchParams.has("logs")?Promise.resolve([]):db.select().from(systemSettings).limit(1),
       db.select().from(syncLogs).orderBy(desc(syncLogs.createdAt)).limit(30),
       db
         .select()
@@ -22,7 +25,7 @@ export async function GET() {
     ]);
 
     return NextResponse.json({
-      settings: settingsRows[0] ?? null,
+      settings: settingsRows[0] ? publicSettings(settingsRows[0]) : null,
       logs,
       alerts,
     });
@@ -33,6 +36,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
@@ -42,6 +47,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "simulate_rate_limit") {
+      if (!isDemoMode()) return demoOnlyError();
       const targetPct = Math.min(
         100,
         Math.max(5, Number(body.rateLimitPct) || 82)
@@ -71,7 +77,7 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({
-        settings: updated,
+        settings: publicSettings(updated),
         message: throttleMode
           ? `Tải API chạm ${targetPct}% (>75%) — Hệ thống đã tự động giãn chu kỳ đồng bộ!`
           : `Tải API ở mức an toàn (${targetPct}%) — Chu kỳ đồng bộ hoạt động bình thường.`,
@@ -86,11 +92,10 @@ export async function POST(req: NextRequest) {
         body: `Kết nối Telegram Bot hoạt động ổn định. Hạn mức API Meta hiện tại: ${settings.metaRateLimitPct}%. Nhấn liên kết bên dưới để mở trang giám sát hệ thống.`,
         deepLinkPath: "/system",
       });
-      return NextResponse.json({
-        ok: true,
-        result,
-        message: "Đã gửi tin nhắn kiểm tra qua Telegram Bot.",
-      });
+      if (!result.skipped && result.alert.deliveryStatus !== "sent") {
+        return NextResponse.json({ error: "Không gửi được tin nhắn Telegram. Hãy kiểm tra cấu hình và kết nối.", result }, { status: 502 });
+      }
+      return NextResponse.json({ ok: true, result, message: "Đã gửi tin nhắn kiểm tra qua Telegram Bot." });
     }
 
     if (body.action === "run_job") {
@@ -103,6 +108,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      if (!isDemoMode()) return demoOnlyError();
       const isThrottled = settings.throttleMode && jobName.startsWith("meta_");
       await db.insert(syncLogs).values({
         jobName,

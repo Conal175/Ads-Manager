@@ -1,0 +1,18 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/operations",
+      "schedule": "0 1 * * *"
+    }
+  ],
+  "functions": {
+    "src/app/api/cron/seeding/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "seed-wakeup"
+        }
+      ]
+    }
+  }
+}

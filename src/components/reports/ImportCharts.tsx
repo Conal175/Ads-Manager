@@ -1,0 +1,23 @@
+"use client";
+import type { ReportRow } from "@/lib/meta-csv-report";
+import { summarizeMeta } from "@/lib/meta-csv-report";
+import { chartMetricValue, type ChartMetric, type ChartMetricInput } from "@/lib/report-chart-metrics";
+
+import { ObjectiveRanking } from "./ObjectiveRanking";
+
+type Entry = ChartMetricInput & { label:string };
+const number = (n:number) => new Intl.NumberFormat("vi-VN",{maximumFractionDigits:2}).format(n);
+function Chart({ title, entries, metric, suffix, explanation }: {title:string;entries:Entry[];metric:ChartMetric;suffix:string;explanation?:string}) {
+  const isCost=metric==='costPerMessage'||metric==='costPerPurchase';
+  const eligible=entries.map(entry=>({entry,value:chartMetricValue(entry,metric)})).filter((x):x is {entry:Entry;value:number}=>x.value!==null&&(isCost?x.value>=0:x.value>0)).sort((a,b)=>isCost?a.value-b.value:b.value-a.value);
+  const sorted=eligible.slice(0,10), max=Math.max(0,...sorted.map(x=>x.value));
+  return <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">{title}</h2><p className="mt-1 text-xs text-slate-500">Tối đa 10 mục {isCost?'có chi phí thấp nhất':'có giá trị cao nhất'}; theo bộ lọc hiện tại. {explanation}</p>{sorted.length ? <div className="mt-4 space-y-3">{sorted.map(({entry,value},i)=><div key={`${entry.label}-${i}`}><div className="flex justify-between gap-3 text-xs"><span className="min-w-0 break-all text-slate-700">{entry.label}</span><span className="shrink-0 font-semibold text-slate-900">{number(value)}{suffix}</span></div><div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-indigo-500" style={{width:`${max?value/max*100:0}%`}} /></div></div>)}</div>:<p className="mt-4 text-sm text-slate-500">Không có giá trị dương để hiển thị.</p>}</section>;
+}
+export function ImportCharts({ rows }: {rows:ReportRow[]}) {
+  const ads=summarizeMeta(rows), media=new Map<string,Entry>(), campaigns=new Map<string,Entry>(), ages=new Map<string,Entry>(), genders=new Map<string,Entry>();
+  const add=(map:Map<string,Entry>,key:string,label:string,r:ChartMetricInput)=>{let e=map.get(key);if(!e){e={label,spend:0,impressions:0,clicks:0,messages:0,purchases:0};map.set(key,e);}e.spend+=r.spend;e.impressions+=r.impressions;e.clicks+=r.clicks;e.messages+=r.messages;e.purchases+=r.purchases;};
+  for(const ad of ads) if(ad.mediaCode) add(media,ad.mediaCode,ad.mediaCode,ad);
+  for(const r of rows){add(campaigns,JSON.stringify([[r.accountId?'id':'name',r.accountId||r.account],[r.campaignId?'id':'name',r.campaignId||r.campaign]]),`${r.account} · ${r.campaign}`,r);add(ages,r.age||'Không xác định',r.age||'Không xác định',r);add(genders,r.gender||'Không xác định',r.gender||'Không xác định',r);}
+  const c=[...campaigns.values()], a=[...ages.values()], m=[...media.values()];
+  return <><div><h2 className="text-lg font-bold text-slate-900">Phân tích chi tiết</h2><p className="text-sm text-slate-500">Biểu đồ media chỉ gồm tên đúng mẫu sản phẩm_Mã media_định dạng; chưa đối chiếu danh mục media. Số liệu theo kỳ của file, không phải dữ liệu Meta trực tiếp. Ô trống tin nhắn hoặc lượt mua được tạm tính 0; cần kiểm tra nguồn trước khi đánh giá.</p></div><ObjectiveRanking rows={rows}/><p className="text-sm text-slate-600">Các biểu đồ số lượng bên dưới mô tả quy mô, không phải bảng xếp hạng hiệu quả.</p><div className="grid gap-4 xl:grid-cols-2"><Chart title="Chi tiêu theo media" entries={m} metric="spend" suffix=" ₫"/><Chart title="Tin nhắn theo media" entries={m} metric="messages" suffix=""/><Chart title="Chi tiêu theo campaign" entries={c} metric="spend" suffix=" ₫"/><Chart title="Tin nhắn theo campaign" entries={c} metric="messages" suffix=""/><Chart title="Chi phí mỗi tin nhắn theo campaign" entries={c} metric="costPerMessage" suffix=" ₫" explanation="Chi tiêu chia tổng tin nhắn; campaign không có tin nhắn không được xếp hạng. Chi phí thấp hơn được xếp trước."/><Chart title="CTR theo campaign" entries={c} metric="ctr" suffix="%" explanation="Tổng click (tất cả) chia tổng hiển thị; không xếp hạng campaign không có hiển thị."/><Chart title="Lượt mua theo campaign" entries={c} metric="purchases" suffix=""/><Chart title="Chi phí mỗi lượt mua theo campaign" entries={c} metric="costPerPurchase" suffix=" ₫" explanation="Chi tiêu chia tổng lượt mua; không xếp hạng campaign không có lượt mua. Đây không phải lợi nhuận hay doanh thu."/><Chart title="Chi tiêu theo độ tuổi" entries={a} metric="spend" suffix=" ₫"/><Chart title="Tin nhắn theo độ tuổi" entries={a} metric="messages" suffix=""/><Chart title="Chi tiêu theo giới tính" entries={[...genders.values()]} metric="spend" suffix=" ₫"/></div></>;
+}

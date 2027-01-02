@@ -4,11 +4,11 @@ import React from "react";
 import {
   CheckCircle2,
   XCircle,
-  KeyRound,
   Save,
   PlugZap,
   Sparkles,
 } from "lucide-react";
+import MetaReadConnection from "./MetaReadConnection";
 import { GEMINI_MODELS, type SettingsDTO } from "@/types/domain";
 
 interface ApiConnectionsFormProps {
@@ -30,101 +30,15 @@ export function ApiConnectionsForm({
 }: ApiConnectionsFormProps) {
   return (
     <form onSubmit={onSave} className="space-y-6">
-      {/* 1. Meta Graph API */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="w-5 h-5 text-blue-600" />
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                1. Meta Marketing API (System User Token)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Kiểm tra qua <code>/debug_token</code> & <code>/me/permissions</code> xác thực đủ 4 quyền: ads_read, ads_management, pages_read_engagement, pages_show_list.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onTestService("meta")}
-            disabled={testingService === "meta"}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
-          >
-            <PlugZap className="w-3.5 h-3.5" />
-            {testingService === "meta" ? "Đang kiểm tra..." : "Kiểm tra kết nối Meta"}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Meta System User Token
-            </label>
-            <input
-              type="text"
-              value={settings.metaSystemUserToken}
-              onChange={(e) =>
-                onChange({ ...settings, metaSystemUserToken: e.target.value })
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="EAA..."
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              ID Business Manager (BM ID)
-            </label>
-            <input
-              type="text"
-              value={settings.metaBusinessManagerId}
-              onChange={(e) =>
-                onChange({ ...settings, metaBusinessManagerId: e.target.value })
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-
-        {settings.connectionStatuses?.meta && (
-          <div
-            className={`p-3 rounded-lg text-xs border ${
-              settings.connectionStatuses.meta.ok
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                : "bg-red-50 border-red-200 text-red-800"
-            }`}
-          >
-            <div className="font-semibold flex items-center gap-1.5">
-              {settings.connectionStatuses.meta.ok ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              ) : (
-                <XCircle className="w-4 h-4 text-red-600" />
-              )}
-              {settings.connectionStatuses.meta.message}
-            </div>
-            {Array.isArray(settings.connectionStatuses.meta.details?.permissions) && (
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {(settings.connectionStatuses.meta.details.permissions as string[]).map(
-                  (perm) => (
-                    <span
-                      key={perm}
-                      className="px-2 py-0.5 rounded bg-white border border-emerald-200 font-mono text-[11px] text-emerald-700"
-                    >
-                      ✓ {perm}
-                    </span>
-                  )
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Kiểm tra kết nối dùng cấu hình đã lưu, không tự lưu các thay đổi đang nhập. Hãy chủ động lưu trước khi kiểm tra cấu hình mới.</p>
+      <MetaReadConnection />
 
       {/* 2. Google Drive & Google Sheets */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              2. Google Drive (Kho Creative) & Google Sheets (Đối soát Lợi nhuận)
+              Google Drive và Google Sheets
             </h2>
             <p className="text-xs text-slate-500">
               Xác thực bằng Service Account JSON để quét siêu dữ liệu video và đọc trang tính đơn hàng thực tế.
@@ -221,7 +135,7 @@ export function ApiConnectionsForm({
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-base font-bold text-slate-900">
-              3. Telegram Bot (Cảnh báo 2 luồng)
+              Thông báo Telegram
             </h2>
             <button
               type="button"
@@ -269,11 +183,13 @@ export function ApiConnectionsForm({
         </div>
 
         <div className="bg-white rounded-xl border border-blue-200 p-5 shadow-xs space-y-4">
+          <h2 className="text-base font-bold">Ngân sách quảng cáo</h2>
+          <details><summary className="cursor-pointer text-sm font-semibold">Nâng cao · Gemini</summary>
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-blue-600" />
               <h2 className="text-base font-bold text-slate-900">
-                4. Google Gemini AI & Trần an toàn ngân sách
+                Google Gemini AI
               </h2>
             </div>
             <button
@@ -341,6 +257,7 @@ export function ApiConnectionsForm({
             </div>
           )}
 
+          </details>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Trần cảnh báo an toàn ngân sách ngày khi lên Ads (VNĐ)
@@ -367,7 +284,7 @@ export function ApiConnectionsForm({
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-60"
         >
           <Save className="w-4 h-4" />
-          {saving ? "Đang lưu..." : "Lưu toàn bộ cấu hình API"}
+          {saving ? "Đang lưu..." : "Lưu kết nối"}
         </button>
       </div>
     </form>

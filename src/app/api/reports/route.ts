@@ -1,3 +1,5 @@
+import { authorizeApi } from "@/lib/auth/server";
+import { isDemoMode, demoOnlyError } from "@/lib/api-utils";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
@@ -10,9 +12,12 @@ import { and, eq } from "drizzle-orm";
 import { ensureSeeded } from "@/lib/seed";
 import { getDaysAgoIso, getTodayIso } from "@/lib/format";
 import { jsonError } from "@/lib/api-utils";
+import { isValidDate } from "@/lib/kpi-validation";
 import { queryMultiLevelReports } from "@/services/reports-service";
 
 export async function GET(req: NextRequest) {
+  const denied = await authorizeApi("admin");
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const { searchParams } = new URL(req.url);
@@ -31,12 +36,15 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
     const [settings] = await db.select().from(systemSettings).limit(1);
 
     if (body.action === "refresh_insights") {
+    if (!isDemoMode()) return demoOnlyError();
       const started = Date.now();
       const today = getTodayIso();
       const todayRows = await db
@@ -81,6 +89,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "sync_sheets") {
+    if (!isDemoMode()) return demoOnlyError();
       const started = Date.now();
       await db.insert(syncLogs).values({
         jobName: "google_sheets",
@@ -100,9 +109,12 @@ export async function POST(req: NextRequest) {
     if (body.action === "upsert_sales") {
       const reportDate = String(body.reportDate || getTodayIso());
       const productId = Number(body.productId);
-      const ordersClosed = Math.max(0, Number(body.ordersClosed) || 0);
-      const actualRevenue = Math.max(0, Number(body.actualRevenue) || 0);
-      const returnedOrders = Math.max(0, Number(body.returnedOrders) || 0);
+      const ordersClosed = Number(body.ordersClosed ?? 0);
+      const actualRevenue = Number(body.actualRevenue ?? 0);
+      const returnedOrders = Number(body.returnedOrders ?? 0);
+      if (!isValidDate(reportDate) || !Number.isSafeInteger(productId) || productId <= 0 || !Number.isSafeInteger(ordersClosed) || ordersClosed < 0 || ordersClosed > 2147483647 || !Number.isSafeInteger(returnedOrders) || returnedOrders < 0 || returnedOrders > ordersClosed || !Number.isSafeInteger(actualRevenue) || actualRevenue < 0 || actualRevenue > 1_000_000_000_000) {
+        return jsonError("Ngày, sản phẩm, doanh thu hoặc số đơn không hợp lệ; số đơn hoàn không được vượt số đơn chốt.", 400);
+      }
       const actualReturnRatePct =
         ordersClosed > 0
           ? Number(((returnedOrders / ordersClosed) * 100).toFixed(1))

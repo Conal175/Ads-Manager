@@ -1,3 +1,4 @@
+import { authorizeApi } from "@/lib/auth/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { actionRecommendations, systemSettings } from "@/db/schema";
@@ -6,6 +7,8 @@ import { ensureSeeded } from "@/lib/seed";
 import { runRuleEngineScan } from "@/lib/rule-engine";
 
 export async function GET() {
+  const denied = await authorizeApi("operator");
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const [recommendations, settingsRows] = await Promise.all([
@@ -27,6 +30,8 @@ export async function GET() {
 }
 
 export async function POST() {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const scanResult = await runRuleEngineScan();
@@ -47,6 +52,8 @@ export async function POST() {
 }
 
 export async function PATCH(req: NextRequest) {
+  const denied = await authorizeApi("admin", true);
+  if (denied) return denied;
   try {
     await ensureSeeded();
     const body = await req.json();
@@ -78,8 +85,8 @@ export async function PATCH(req: NextRequest) {
       note?: string;
     };
 
-    if (!id || !decision) {
-      return NextResponse.json({ error: "Thiếu ID hoặc trạng thái xử lý." }, { status: 400 });
+    if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0 || !["resolved", "dismissed", "open"].includes(decision)) {
+      return NextResponse.json({ error: "ID hoặc trạng thái xử lý không hợp lệ." }, { status: 400 });
     }
 
     const now = new Date();
@@ -99,6 +106,7 @@ export async function PATCH(req: NextRequest) {
       .where(eq(actionRecommendations.id, Number(id)))
       .returning();
 
+    if (!updated) return NextResponse.json({ error: "Không tìm thấy đề xuất." }, { status: 404 });
     return NextResponse.json({
       ok: true,
       recommendation: updated,

@@ -2,13 +2,11 @@
 
 import React from "react";
 import {
-  RefreshCw,
   CheckCircle2,
   AlertTriangle,
   CreditCard,
   Globe,
   Cpu,
-  BellRing,
 } from "lucide-react";
 import {
   formatCompactVnd,
@@ -20,18 +18,12 @@ import type { MetaAssetDTO } from "@/types/domain";
 
 interface AssetsHealthSectionProps {
   assets: MetaAssetDTO[];
-  syncing: boolean;
-  onSyncAssets: () => void;
   onToggleMonitor: (asset: MetaAssetDTO) => void;
-  onSimulateStatusChange: (asset: MetaAssetDTO, nextStatus: number) => void;
 }
 
 export function AssetsHealthSection({
   assets,
-  syncing,
-  onSyncAssets,
   onToggleMonitor,
-  onSimulateStatusChange,
 }: AssetsHealthSectionProps) {
   const adAccounts = assets.filter((a) => a.assetType === "ad_account");
   const fanpages = assets.filter((a) => a.assetType === "fanpage");
@@ -44,20 +36,13 @@ export function AssetsHealthSection({
           <div>
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-blue-600" />
-              Tài khoản Quảng cáo (owned_ad_accounts & client_ad_accounts)
+              Tài khoản quảng cáo
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Chỉ các tài khoản bật công tắc <strong>Theo dõi</strong> mới được kéo báo cáo định kỳ để tiết kiệm Rate Limit Meta.
+              Dữ liệu đã lưu. Quản lý lịch báo cáo tại Tổng quan.
             </p>
           </div>
-          <button
-            onClick={onSyncAssets}
-            disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Đang đồng bộ BM..." : "Đồng bộ Tài sản"}
-          </button>
+
         </div>
 
         <div className="overflow-x-auto">
@@ -66,11 +51,10 @@ export function AssetsHealthSection({
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-4">Theo dõi</th>
                 <th className="py-3 px-4">Tài khoản & ID</th>
-                <th className="py-3 px-4">Trạng thái (account_status)</th>
-                <th className="py-3 px-4">Thẻ thanh toán (funding_source)</th>
+                <th className="py-3 px-4">Trạng thái</th>
+                <th className="py-3 px-4">Thanh toán</th>
                 <th className="py-3 px-4 text-right">Đã chi tiêu / Giới hạn</th>
                 <th className="py-3 px-4 text-right">Hạn mức ngày</th>
-                <th className="py-3 px-4 text-right">Kiểm thử cảnh báo</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -149,24 +133,7 @@ export function AssetsHealthSection({
                     <td className="py-3.5 px-4 text-right tabular-nums text-xs font-semibold text-slate-800">
                       {formatVnd(acc.dailySpendLimit)}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {acc.accountStatus === 1 ? (
-                        <button
-                          onClick={() => onSimulateStatusChange(acc, 9)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100"
-                        >
-                          <BellRing className="w-3 h-3" />
-                          Giả lập lỗi thẻ
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => onSimulateStatusChange(acc, 1)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
-                        >
-                          Khôi phục Active
-                        </button>
-                      )}
-                    </td>
+
                   </tr>
                 );
               })}

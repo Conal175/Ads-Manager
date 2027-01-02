@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {buildDetailedVideoReport} from '../src/lib/video-report';
+import {reportInsights} from '../src/lib/report-insights';
+import type {ReportRow} from '../src/lib/meta-csv-report';
+const base:ReportRow={accountId:'1',campaignId:'2',adsetId:'3',adId:'4',postId:'55_66',account:'A',campaign:'0312_MESS_GI_11_C15',adset:'S',ad:'GI_M197_1202(1)_VID',age:'35-44',gender:'male',currency:'VND',spend:100,impressions:10,clicks:1,messages:2,purchases:0,registrations:null,messagesBlank:false,purchasesBlank:true,registrationsBlank:true,start:'2026-12-01',end:'2026-12-15'};
+const catalog=[{productCode:'GI',code:'M197',productName:'GI',type:'video',fileName:'M197.mp4'}];
+test('matches new name and keeps IDs without inferring missing values',()=>{const report=buildDetailedVideoReport([base],[base],catalog,true);assert.equal(report.videos.length,1);assert.equal(report.videos[0].details[0].adId,'4');assert.deepEqual([...report.videos[0].details[0].postIds],['55_66']);});
+test('blank can be zero with consent but missing registration column stays missing',()=>{const blank={...base,age:'45-54',messages:0,messagesBlank:true};assert.equal(buildDetailedVideoReport([base,blank],[base,blank],catalog,false).videos[0].objectives[0].missing,true);assert.equal(buildDetailedVideoReport([base,blank],[base,blank],catalog,true).videos[0].objectives[0].cost,100);assert.equal(reportInsights([base,blank],[base,blank],true).campaigns[0].cost,100);assert.equal(buildDetailedVideoReport([{...base,campaign:'0312_CONVERSION_GI_11_C15'}],[{...base,campaign:'0312_CONVERSION_GI_11_C15'}],catalog,true).videos[0].objectives[2].missing,true);});
+test('ambiguous media code and duplicate partitions are excluded',()=>{const ambiguous={...base,ad:'GI_M197_M198_VID'};assert.equal(buildDetailedVideoReport([ambiguous],[ambiguous],catalog,true).videos.length,0);assert.equal(buildDetailedVideoReport([base,base],[base,base],catalog,true).videos.length,0);});
