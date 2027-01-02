@@ -32,7 +32,7 @@ export function DriveVideoPreviewModal({
     >
       {creative && (
         <div className="space-y-4">
-          <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-800 aspect-video flex flex-col items-center justify-center text-center p-6 relative">
+          <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-800 aspect-video flex flex-col items-center justify-center text-center relative">
             {creative.driveFileId.startsWith("1Drive") ? (
               <div className="space-y-3 max-w-md">
                 <div className="w-14 h-14 mx-auto rounded-full bg-blue-600/20 border border-blue-400/40 flex items-center justify-center text-blue-400">
@@ -65,7 +65,7 @@ export function DriveVideoPreviewModal({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <a className="text-blue-600 underline text-sm" href={'https://drive.google.com/file/d/'+encodeURIComponent(creative.driveFileId)+'/view'} target="_blank" rel="noreferrer">Mở trực tiếp trên Google Drive nếu khung xem trước không phát được ↗</a><div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
               <div className="font-bold text-slate-800">
                 Bộ đệm Video (meta_media_cache): {creative.mediaCache.length} tài khoản
@@ -226,6 +226,7 @@ export function PullFanpagePostModal({
 
 export interface NewCreativeFormState {
   creativeCode: string;
+  mediaType: string;
   productId: string;
   driveFileId: string;
   driveFolderPath: string;
@@ -293,7 +294,7 @@ export function AddDriveCreativeModal({
               ))}
             </select>
           </div>
-          <div className="col-span-2">
+          <div className="col-span-2"><label className="block font-semibold text-slate-700 mb-1">Loại Media</label><select value={form.mediaType} onChange={e=>onChange({...form,mediaType:e.target.value})} className="w-full px-3 py-2 rounded-lg border border-slate-300"><option value="video">Video</option><option value="image">Ảnh</option></select></div><div className="col-span-2">
             <label className="block font-semibold text-slate-700 mb-1">
               Google Drive File ID
             </label>

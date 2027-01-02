@@ -40,6 +40,7 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
   const ids=param.split(',').map(Number);const matches=media.filter(m=>ids.includes(m.id)&&m.product?.code===base.productCode);
   const photo=matches[0]?.mediaType.toLowerCase()==='image';mode(photo);
   if(!photo)pick(matches.filter(m=>m.mediaType.toLowerCase()==='video').map(m=>m.id));
+  else {const eligible=matches.filter(m=>m.mediaType==='image'&&available(m).length===1);setPosts(Object.fromEntries(eligible.map(m=>[m.id,available(m)[0].effectiveObjectStoryId])));pick(eligible.map(m=>m.id));}
   Hint(photo?'Ảnh cần chọn bài viết có sẵn của đúng Trang.':'Đã khớp '+matches.length+'/'+ids.length+' media theo sản phẩm.');
  },[]);
  const selected=chosen.map(id=>videos.find(m=>m.id===id)).filter((m):m is CreativeDTO=>!!m);
@@ -65,7 +66,7 @@ export function BatchMedia({base,media,add,fixed}:{fixed?:boolean;base:Draft;med
  const grade=({good:'Hiệu quả',normal:'Bình thường',poor:'Kém hiệu quả'} as Record<string,string>)[status];
  if(status&&(status==='unused'?!!stats.length:status==='page'?!available(m).length:grade?!stats.some(x=>x.grade===grade):status!==m.lifecycleStatus))return null;
  return <div key={m.id}><label><input type="checkbox" disabled={image&&!posts[m.id]} checked={chosen.includes(m.id)} onChange={e=>pick(e.target.checked?[...chosen,m.id]:chosen.filter(i=>i!==m.id))}/>
- {m.thumbnailUrl&&<img width="150" alt="" src={m.thumbnailUrl}/>} {m.creativeCode} · {m.fileName}</label>
+ {<img width="150" loading="lazy" decoding="async" alt="" src={'/api/creatives/'+m.id+'/thumbnail'} onError={e=>{e.currentTarget.style.display='none'}}/>} {m.creativeCode} · {m.fileName}</label>
  {image&&<select aria-label={'Chọn bài '+m.creativeCode} value={posts[m.id]||''} onChange={e=>{setPosts({...posts,[m.id]:e.target.value});if(!e.target.value)pick(chosen.filter(v=>v!==m.id))}}>
  <option value="">{available(m).length?'Chọn bài viết':'Chưa có bài trên Trang'}</option>{available(m).map(p=><option key={p.id} value={p.effectiveObjectStoryId}>{p.effectiveObjectStoryId} · {p.primaryText?.slice(0,45)}</option>)}</select>}
  <a target="_blank"  rel="noreferrer" href={'https://drive.google.com/file/d/'+encodeURIComponent(m.driveFileId)+'/view'}>Xem ↗</a>

@@ -1,9 +1,10 @@
 import type { CreativeDTO } from '../types/domain';
+import {searchText} from './media-workspace';
 
 export type CreativeFilters = { search: string; product: string; status: string; mediaType: string; size: string; sort: string };
 
 export function filterAndSortCreatives(items: CreativeDTO[], filters: CreativeFilters): CreativeDTO[] {
-  const search = filters.search.trim().toLocaleLowerCase('vi');
+  const search = searchText(filters.search);
   const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
   const result = items.filter(c => {
     if (filters.product !== 'ALL' && c.product?.code !== filters.product) return false;
@@ -11,7 +12,7 @@ export function filterAndSortCreatives(items: CreativeDTO[], filters: CreativeFi
     if (filters.mediaType !== 'ALL' && c.mediaType !== filters.mediaType) return false;
     if (filters.size === 'large' && !c.sizeWarning) return false;
     if (filters.size === 'normal' && c.sizeWarning) return false;
-    return !search || [c.creativeCode, c.fileName, c.driveFolderPath, c.product?.code, c.product?.name, c.hookAngle].some(v => v?.toLocaleLowerCase('vi').includes(search));
+    return !search || [c.creativeCode, c.fileName, c.driveFolderPath, c.product?.code, c.product?.name, c.hookAngle].some(v => v&&searchText(v).includes(search));
   });
   result.sort((a,b) => {
     let order = 0;

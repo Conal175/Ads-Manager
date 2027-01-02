@@ -55,6 +55,7 @@ export default function CreativesHubPage() {
 
   const [newCreative, setNewCreative] = useState<NewCreativeFormState>({
     creativeCode: "",
+    mediaType: "video",
     productId: "",
     driveFileId: "",
     driveFolderPath: `Kho_Ads/SP01/${new Date().toISOString().slice(0, 7)}`,
@@ -65,29 +66,24 @@ export default function CreativesHubPage() {
   });
 
   const loadData = useCallback(async () => {
+    // Render the catalog without waiting for the heavier report/history query.
+    const usage = fetch('/api/creatives/workspace').then(async r => {
+      if(!r.ok)throw Error('Không đọc được lịch sử.');
+      const d=await r.json();Info({...d,days:d.days||[],unavailable:false});
+    }).catch(()=>Info(previous=>({...previous,usage:[],days:[],unavailable:true})));
     try {
       const crRes=await fetch('/api/creatives');
       if(!crRes.ok)throw Error('Không tải được thư viện.');
       const crJson=await crRes.json();
       setCreativesList(crJson.creatives||[]);
       setProductsList(crJson.products||[]);
-      const r=await fetch('/api/library?usage=1');
-      if(!r.ok)throw Error('Không đọc được lịch sử. Số liệu chưa xác minh.');
-      const d=await r.json();Info({...d,days:d.days||[]});
-      if ((crJson.products || []).length > 0) {
-        setNewCreative((prev) => ({
-          ...prev,
-          productId: String(crJson.products[0].id),
-        }));
-      }
+      if ((crJson.products || []).length > 0) setNewCreative(prev=>({...prev,productId:prev.productId||String(crJson.products[0].id)}));
     } catch (error) {
       setBanner(error instanceof Error ? error.message : "Không thể tải dữ liệu kho.");
       throw error;
-    } finally {
-      setLoading(false);
-    }
+    } finally {setLoading(false);}
+    await usage;
   }, []);
-
   useEffect(() => {
     void loadData().catch(() => {});
   }, [loadData]);
@@ -124,31 +120,41 @@ export default function CreativesHubPage() {
       setSheetPlan(json);
     } catch(e) {setBanner(e instanceof Error ? e.message : 'Không thể xem trước Sheet.');} finally {setPlanningSheet(false);}
   };
+  const handleImportOnly = async () => {
+    if (!drivePreview || importingDrive || !selectedDriveIds.length) return;
+    const selected=drivePreview.files.filter(f=>selectedDriveIds.includes(f.id)&&f.status==='new');
+    if(!selected.length)return;
+    if(!window.confirm('Nhập metadata '+selected.length+' file mới vào kho? Không cập nhật Google Sheets hoặc thay đổi file Drive.'))return;
+    setImportingDrive(true);setBanner(null);setSheetPlan(null);setSyncStatus('Đang nhập metadata vào kho...');
+    try{
+      const res=await fetch('/api/creatives/import-drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,selected,scope:{productId:driveProductFolder,folderId:driveFolder}})});
+      const d=await res.json();if(!res.ok)throw Error(d.error||'Không thể nhập kho.');
+      const message=d.message||'Đã nhập metadata Media.';
+      setSyncStatus(message);setBanner(message);setSyncResults(null);
+      await loadData();
+      // Re-scan; retain only verified file IDs from this selection for optional Sheets sync.
+      const scan=await fetch('/api/creatives',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'preview_drive',scope:{productId:driveProductFolder,folderId:driveFolder}})});
+      const next=await scan.json();if(!scan.ok){setDrivePreview(null);setSelectedDriveIds([]);throw Error('Đã nhập kho, cần quét lại Drive trước khi đồng bộ Sheet.')}
+      setDrivePreview(next);setSelectedDriveIds(selectedDriveIds.filter(id=>next.files.some((f:{id:string;status:string})=>f.id===id&&f.status==='existing')));
+    }catch(e){setSyncStatus((e instanceof Error?e.message:'Không rõ kết quả.')+' Kiểm tra kho trước khi thử lại.');setBanner(e instanceof Error?e.message:'Không hoàn tất nhập kho.');}
+    finally{setImportingDrive(false);}
+  };
+
   const handleImportDrive = async () => {
-    if (!drivePreview || !sheetPlan || importingDrive || !selectedDriveIds.length) return;
-    if (!window.confirm('Xác nhận nhập file mới vào kho và cập nhật Sheet theo bảng xem trước? Đảm bảo không ai sửa Sheet trong lúc đồng bộ.')) return;
-    setImportingDrive(true); setBanner(null); setSyncStatus('Đang kiểm tra và nhập file mới vào kho. Vui lòng không đóng trang hoặc nhấn lại.');
-    let stage = 'nhập kho';
+    if (!drivePreview || !sheetPlan || importingDrive || !selectedDriveIds.length || drivePreview.files.some(f=>selectedDriveIds.includes(f.id)&&f.status==='new')) return;
+    if (!window.confirm('Xác nhận chỉ cập nhật Sheet theo bảng xem trước? Không chỉnh Sheet trong lúc đồng bộ.')) return;
+    setImportingDrive(true);setBanner(null);setSyncStatus('Đang cập nhật Sheet. Vui lòng không đóng trang hoặc nhấn lại.');
     try {
-      const selected=drivePreview.files.filter(f=>selectedDriveIds.includes(f.id) && f.status==='new');
-      if(selected.length){
-        const res=await fetch('/api/creatives/import-drive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,selected,scope:{productId:driveProductFolder,folderId:driveFolder}})});
-        const json=await res.json();if(!res.ok)throw new Error(json.error || 'Không thể nhập kho.');
-      }
-      stage = 'cập nhật Sheet';
-      setSyncStatus('Đang cập nhật Sheet. Vui lòng không đóng trang hoặc nhấn lại.');
       const res=await fetch('/api/creatives/selected-sheet-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'apply',confirm:true,hash:sheetPlan.hash,ids:selectedDriveIds,scope:{productId:driveProductFolder,folderId:driveFolder}})});
-      const json=await res.json();if(!res.ok)throw new Error(`${json.error} File mới có thể đã được nhập vào kho; hãy kiểm tra và xem trước lại.`);
-      const message = `Đã đồng bộ ${json.updatedCells} ô Sheet. Dòng không khớp được bỏ qua; hãy kiểm tra lại Sheet.`;
+      const json=await res.json();if(!res.ok)throw new Error(json.error);
+      const message = `Đã đồng bộ ${json.updatedCells} ô Sheet. Dòng không khớp được bỏ qua.`;
       setSyncResults(Array.isArray(json.rows) ? json.rows : null);
       setSheetPlan(null);setDrivePreview(null);setSelectedDriveIds([]);setSyncStatus(message);setBanner(message);
-      try { await loadData(); } catch { setSyncStatus(`${message} Không thể tải lại danh sách kho; hãy làm mới trang để kiểm tra.`); }
+      await loadData();
     } catch(e) {
-      const detail = e instanceof Error ? e.message : 'Lỗi không xác định.';
-      const message = `Không hoàn tất bước ${stage}: ${detail} Kết quả có thể chưa đầy đủ; hãy kiểm tra kho và Sheet, sau đó xem trước lại trước khi thử. Không nhấn lại ngay.`;
+      const message='Không hoàn tất bước cập nhật Sheet: '+(e instanceof Error?e.message:'Lỗi không xác định.')+' Kiểm tra Sheet trước khi xem lại; không nhấn lại ngay.';
       setSheetPlan(null);setSyncStatus(message);setBanner(message);
-    }
-    finally {setImportingDrive(false);}
+    } finally {setImportingDrive(false);}
   };
 
   const handleLifecycleChange = async (
@@ -179,7 +185,7 @@ export default function CreativesHubPage() {
       setShowAddCreativeModal(false);
       setBanner("Đã thêm siêu dữ liệu Creative Drive vào PostgreSQL.");
       await loadData().catch(() => {});
-    }
+    } else { const data=await res.json().catch(()=>({}));setBanner(data.error||"Không thể thêm Media."); }
   };
 
   const filteredCreatives = filterAndSortCreatives(creativesList, {
@@ -188,8 +194,8 @@ export default function CreativesHubPage() {
 
  return (<div className="resourceV2 space-y-4">
  <div className="rv-row"><h1>Thư viện nội dung</h1>{['Media','Content','Đồng bộ'].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>{if(i===1)openCopy(true);setTab(i)}}>{name}</button>)}<a className="rv-btn" href="/api/creatives/export">Xuất CSV</a></div>
- <FeedbackBanner message={banner} onClose={()=>setBanner(null)}/>
- <div hidden={tab!==2}><section className="rv-panel space-y-3"><h2>Drive & Google Sheets</h2><p>Chọn thư mục, kiểm tra trùng và xem trước thay đổi trước khi ghi.</p>
+ <FeedbackBanner variant="info" message={banner} onClose={()=>setBanner(null)}/>
+ <div hidden={tab!==2}><section className="rv-panel space-y-3"><h2>Drive & Google Sheets</h2><p>Nhập metadata từ Drive độc lập với Google Sheets. Chỉ cập nhật Sheet khi bạn xem trước và xác nhận riêng.</p>
  <div className="rv-row"><button className="rv-primary" onClick={()=>{setFolderPicker(true);void loadFolders()}}>Chọn thư mục Drive</button><button onClick={()=>void loadData().catch(()=>{})}>Đọc lại kho & lịch sử Launcher</button><a className="rv-btn" href="/assets?tab=connections">Kết nối</a></div></section>
       {folderPicker && <section className="rounded-xl border border-slate-200 bg-white p-4 text-sm space-y-3">
         <div className="flex justify-between gap-3"><h2 className="font-semibold">Chọn thư mục cần quét</h2><button type="button" onClick={() => setFolderPicker(false)} className="text-blue-700">Đóng</button></div>
@@ -216,9 +222,9 @@ export default function CreativesHubPage() {
         </div>
         <ul className="mt-3 max-h-64 overflow-auto divide-y divide-slate-100">{orderDrivePreview(drivePreview.files, hideExistingDrive).map((f,i) => <li key={`${f.id}-${i}`} className="py-2 break-all"><label><input type="checkbox" className="mr-2" disabled={!['new','existing'].includes(f.status) || importingDrive || planningSheet || (!selectedDriveIds.includes(f.id) && selectedDriveIds.length >= 50)} checked={selectedDriveIds.includes(f.id)} onChange={e => {setSheetPlan(null); setSelectedDriveIds(current => e.target.checked ? [...current, f.id] : current.filter(id => id !== f.id));}} />{f.productCode} / {f.month} / {f.name} <span className="text-slate-400">({f.mimeType})</span> — {driveStatusLabel[f.status] ?? f.status}{f.sizeBytes && Number(f.sizeBytes) >= 80_000_000 ? ' · ≥ 80 MB' : ''}</label></li>)}</ul>
         <p className="mt-3 text-slate-500">Chọn tối đa 50 file mới hoặc đã có mỗi lần. File trùng mã hoặc không rõ không thể chọn. Tên file phải bắt đầu bằng mã media duy nhất, ví dụ M001_ten.mp4. Mục trùng được bỏ qua; nếu file thay đổi hoặc không rõ sản phẩm, lượt nhập sẽ dừng để kiểm tra.</p>
-        <button type="button" onClick={handlePlanSheet} disabled={!selectedDriveIds.length || importingDrive || previewingDrive || planningSheet} className="mt-3 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{planningSheet ? 'Đang kiểm tra…' : `Xem trước đồng bộ (${selectedDriveIds.length})`}</button>
+        <button type="button" onClick={handleImportOnly} disabled={!drivePreview.files.some(f=>selectedDriveIds.includes(f.id)&&f.status==='new')||importingDrive||planningSheet||previewingDrive} className="mt-3 mr-2 rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Nhập kho Drive (không ghi Sheet)</button><button type="button" onClick={handlePlanSheet} disabled={!selectedDriveIds.length || drivePreview.files.some(f=>selectedDriveIds.includes(f.id)&&f.status==='new') || importingDrive || previewingDrive || planningSheet} className="mt-3 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{planningSheet ? 'Đang kiểm tra…' : `Xem trước đồng bộ Sheet (${selectedDriveIds.length})`}</button>
         {syncStatus && <div role="status" aria-live="polite" className="mt-4 rounded-lg border border-blue-300 bg-blue-50 p-3 text-blue-950 break-words">{syncStatus}</div>}
-        {sheetPlan && <div className="mt-4 rounded-lg border border-amber-300 p-3 space-y-2"><h3 className="font-semibold">Xác nhận thay đổi trên Sheet</h3><p>Nếu Sheet đã có tên, tên hiện tại và tên Drive được hiển thị bên dưới, kể cả khi trùng. Ô công thức hoặc thông tin xung đột được bỏ qua. Xác nhận chỉ sau khi kiểm tra; không chỉnh Sheet trong lúc đồng bộ. Thay đổi tên ở cột P có thể làm thay đổi tên ADS theo công thức trong Sheet, không đổi tên quảng cáo trên Meta.</p><div className="max-h-80 overflow-auto">{sheetPlan.rows.map(r=><div key={r.fileId} className="border-t py-2 break-all"><strong>{r.code || r.fileId} {r.row ? `· dòng ${r.row}` : ''}</strong> — {r.reason}<p>Tên Sheet: {r.existingName || '—'} · Tên Drive: {r.driveName}</p>{r.changes.map(c=><p key={c.column}>Cột {c.column}: {c.before || '—'} → {c.after}</p>)}</div>)}</div><button type="button" onClick={handleImportDrive} disabled={importingDrive} className="rounded-lg bg-emerald-700 px-4 py-2 text-white font-semibold disabled:opacity-50">{importingDrive?'Đang đồng bộ…':'Xác nhận đồng bộ kho và Sheet'}</button></div>}
+        {sheetPlan && <div className="mt-4 rounded-lg border border-amber-300 p-3 space-y-2"><h3 className="font-semibold">Xác nhận thay đổi trên Sheet</h3><p>Nếu Sheet đã có tên, tên hiện tại và tên Drive được hiển thị bên dưới, kể cả khi trùng. Ô công thức hoặc thông tin xung đột được bỏ qua. Xác nhận chỉ sau khi kiểm tra; không chỉnh Sheet trong lúc đồng bộ. Thay đổi tên ở cột P có thể làm thay đổi tên ADS theo công thức trong Sheet, không đổi tên quảng cáo trên Meta.</p><div className="max-h-80 overflow-auto">{sheetPlan.rows.map(r=><div key={r.fileId} className="border-t py-2 break-all"><strong>{r.code || r.fileId} {r.row ? `· dòng ${r.row}` : ''}</strong> — {r.reason}<p>Tên Sheet: {r.existingName || '—'} · Tên Drive: {r.driveName}</p>{r.changes.map(c=><p key={c.column}>Cột {c.column}: {c.before || '—'} → {c.after}</p>)}</div>)}</div><button type="button" onClick={handleImportDrive} disabled={importingDrive} className="rounded-lg bg-emerald-700 px-4 py-2 text-white font-semibold disabled:opacity-50">{importingDrive?'Đang đồng bộ…':'Xác nhận chỉ cập nhật Sheet'}</button></div>}
         {drivePreview.warnings.length > 0 && <details className="mt-3 text-amber-700"><summary>{drivePreview.warnings.length} mục bị bỏ qua</summary><ul className="max-h-40 overflow-auto">{drivePreview.warnings.slice(0,100).map((w,i)=><li key={i}>{w}</li>)}</ul></details>}
       </section>}
 
@@ -235,7 +241,7 @@ export default function CreativesHubPage() {
           ))}
         </div>
       ) : (
-        <MediaBoard info={info}
+        <MediaBoard info={info} onReload={loadData}
           creatives={filteredCreatives}
           allCreativesCount={creativesList.length}
           sizeWarningCount={creativesList.filter((c) => c.sizeWarning).length}
